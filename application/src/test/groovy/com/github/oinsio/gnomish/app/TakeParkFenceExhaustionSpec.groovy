@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.*
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
@@ -9,11 +8,14 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import java.nio.file.Files
 import java.nio.file.Path
@@ -36,13 +38,15 @@ class TakeParkFenceExhaustionSpec extends HostResumeReplicationSpecBase {
     // Scenario: git/git-task-persistence / Fence exhaustion leaves the marker to the confirm protocol
     def "an exhausted fence parks anyway, with the origin-behind note in the report"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
 
         when:
         def result = resume(parkingChain())
 
         then: 'the outcome commit records the park with the marker owed'
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Escalated, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Escalated, TrackerWrite.OWED)
+        })
 
         then: 'the fence exhausts its attempts and answers a note, touching no lifecycle write'
         1 * branches.fenceParkDelivery(CLONE_DIR, 'PROJ-1') >> new ParkDeliveryVerdict.Undelivered(BEHIND_NOTE)
@@ -65,7 +69,7 @@ class TakeParkFenceExhaustionSpec extends HostResumeReplicationSpecBase {
     def "a deferred park's re-post carries the fence's origin-behind note"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, true))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(new RecordedOutcome.Escalated(report), report, true), StartStates.at('build')))
         def executor = new ScriptedExecutor([completedRound()])
 
         when:
@@ -87,7 +91,7 @@ class TakeParkFenceExhaustionSpec extends HostResumeReplicationSpecBase {
     def "a deferred park whose fence reports delivered carries no note"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, true))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(new RecordedOutcome.Escalated(report), report, true), StartStates.at('build')))
 
         when:
         resume(chain(new ScriptedExecutor([completedRound()])))

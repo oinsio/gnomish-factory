@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
@@ -90,7 +91,7 @@ class StageAttemptLoopSpec extends Specification {
         executor.scripted << completed(ExecutorUsage.none())
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Escalated(CannotVerify) naming the failing check with its reason and details'
         outcome instanceof TaskOutcome.Escalated
@@ -142,7 +143,7 @@ class StageAttemptLoopSpec extends Specification {
                 new ToolTrace(new AttemptKey('TASK-1', 'build', 0), []), [])
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the round records the executor as its transform entry, verbatim'
         def record = outcome.finalState().attempts()[0]
@@ -167,7 +168,7 @@ class StageAttemptLoopSpec extends Specification {
         executor.scripted << completed(ExecutorUsage.none())
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the executor was called exactly once'
         executor.requests.size() == 1
@@ -194,7 +195,7 @@ class StageAttemptLoopSpec extends Specification {
         executor.scripted << completed(ExecutorUsage.none())
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the round is recorded with startedAt = the begin reading, not the advanced clock'
         // read from persistence: a passing round advances and resets finalState().attempts(), but
@@ -230,7 +231,7 @@ class StageAttemptLoopSpec extends Specification {
         ExecutorUsage.none(), new ToolTrace(new AttemptKey('TASK-1', 'build', 0), []), [])
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the DecisionNeeded round records the begin instant'
         def record = outcome.finalState().attempts()[0]
@@ -266,7 +267,7 @@ class StageAttemptLoopSpec extends Specification {
         }
 
         when: 'the run is driven to a pass'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'three rounds were recorded, each carrying the begin instant of its own round'
         // the third round passes and advances (resetting finalState().attempts()); the last persisted

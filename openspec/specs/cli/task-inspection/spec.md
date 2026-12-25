@@ -48,7 +48,7 @@ Provide read-only `status` and `usage` commands that inspect a task's git-persis
 
 ### Requirement: Task list mode
 `gnomish status --dir <clone>` without a task argument SHALL print a minimal table over all `gnomish/*` branches — local and remote-tracking, deduplicated per task with the local tip preferred when both exist — task, stage, attempts, outcome — with a `--json` variant.
-**Implements**: FR10, UX3 of fix-terminal-receipt-convergence; FR13 of add-git-workflow; FR16 of harden-task-branch-contract; FR13 of harden-logging-observability
+**Implements**: FR10, UX3 of fix-terminal-receipt-convergence; FR13 of add-git-workflow; FR16 of harden-task-branch-contract; FR13 of harden-logging-observability; FR13 of fix-torn-pair-read
 **Notes**: An empty table means "verified: no tasks", never "could not look".
 
 #### Scenario: Overview of all tasks
@@ -66,6 +66,10 @@ Provide read-only `status` and `usage` commands that inspect a task's git-persis
 #### Scenario: One bad branch never kills the listing
 - **WHEN** one `gnomish/*` branch carries an unparseable `state.json` while two others are healthy
 - **THEN** the two healthy tasks render normally and the bad branch renders as a single diagnostic row naming its shape
+
+#### Scenario: A branch whose register git refused to read is one row
+- **WHEN** the register of one `gnomish/*` branch names an object the clone does not hold while two other branches are healthy
+- **THEN** the two healthy tasks render normally, and the third renders as one row that names the branch, says that it could not be read and gives git's reason
 
 #### Scenario: A failed enumeration is an error, not an empty table
 - **WHEN** the ref listing behind the table cannot be obtained at all

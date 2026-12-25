@@ -12,8 +12,8 @@ import spock.lang.Specification
 
 /**
  * FR6, FR4, FR13 of harden-logging-observability: {@link MidRoundPollLog} is the single sink every
- * mid-round poll failure reaches — the tip-resolution evidence {@link VerifiedTip#failureReason}
- * builds out of git's stderr, and the harvest failures that carry in-container output — so it is
+ * mid-round poll failure reaches — the refusal a tip resolution carries git's stderr in, and the
+ * harvest failures that carry in-container output — so it is
  * the layer that owns routing that untrusted text through {@code LogText}. The obligation was
  * carried only by the code and its comment; these are its pins.
  */

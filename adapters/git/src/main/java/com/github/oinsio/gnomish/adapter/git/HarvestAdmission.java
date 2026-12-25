@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory;
  * of an admitted snapshot — so running an admission twice equals running it once.
  *
  * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR5, FR21, FR23 of add-sandbox-core; FR21 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR12 of fix-torn-pair-read.
  */
 final class HarvestAdmission {
 
@@ -68,8 +68,7 @@ final class HarvestAdmission {
      */
     String quarantined(String taskId) {
         String quarantine = FactoryRegisterRefs.quarantine(taskId).name();
-        return VerifiedTip.required(
-                quarantine, "rev-parse", runner.run(cloneDir, "rev-parse", "--verify", "--quiet", quarantine));
+        return VerifiedTip.existing(quarantine, new RefLookup(runner).id(cloneDir, quarantine));
     }
 
     /**

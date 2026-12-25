@@ -66,10 +66,13 @@ hand-synchronized pair: `LawSourceContractSpec` runs both over identical
 trees and asserts one verdict.
 
 `LawBinding` (module `:application`) is the value the use-case layer states:
-`workingTree(repositoryRoot)`, `atRevision(repositoryRoot, revision)`, or
-`atCheckout(repositoryRoot)` — never a bare commit id, because peeling a
-revision needs git, and because resume (below) has a ref *name* before its
-narrow fetch and only a commit after it. The adapter-side factory resolves
+`workingTree(repositoryRoot)`, `atRevision(repositoryRoot, revision)`,
+`atRef(repositoryRoot, refName)` or `atCommit(repositoryRoot, commit)`. A
+revision is stated as it is, because peeling it needs git, and because resume
+(below) has a ref *name* before its narrow fetch and only a commit after it.
+`atRef` takes a full ref name and is read as exactly that ref, so a tag whose
+name is the ref's full name cannot answer for it. `atCommit` is the shape a
+binding takes once it was peeled, so opening the law again is a lookup. The adapter-side factory resolves
 the revision to a commit id exactly once, at the point the law source is
 opened, and returns the law source and that id together — so the law and
 the external-check pin come from one SHA by construction. This closes two

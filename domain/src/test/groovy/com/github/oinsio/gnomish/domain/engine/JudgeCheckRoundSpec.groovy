@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -80,7 +81,7 @@ class JudgeCheckRoundSpec extends Specification {
         judges.scripted.addAll(first)
 
         when: 'the one round the stage allows is driven'
-        new Engine().run(twoJudges(), CONTEXT, TaskState.atStageStart('review'), WORKSPACE, ports())
+        new Engine().run(twoJudges(), CONTEXT, StartStates.at('review'), WORKSPACE, ports())
 
         then: 'the judges of the first round were asked in declaration order, the second only after the first passed'
         judges.calls*.checkId() == asked
@@ -112,7 +113,7 @@ class JudgeCheckRoundSpec extends Specification {
         judges.scripted << new VerdictAnswer.Malformed(UntrustedText.agent('no JSON object'))
 
         when:
-        def outcome = new Engine().run(twoJudges(), CONTEXT, TaskState.atStageStart('review'), WORKSPACE, ports())
+        def outcome = new Engine().run(twoJudges(), CONTEXT, StartStates.at('review'), WORKSPACE, ports())
 
         then:
         outcome instanceof TaskOutcome.Escalated
@@ -153,7 +154,7 @@ class JudgeCheckRoundSpec extends Specification {
                 new RecordingEventListener(), persistence, VirtualTimeEquipment.on(new VirtualClock()), RoundIdentity.inPlace())
 
         when:
-        new Engine().run(agentAndProgramJudges(), CONTEXT, TaskState.atStageStart('review'), WORKSPACE, routed)
+        new Engine().run(agentAndProgramJudges(), CONTEXT, StartStates.at('review'), WORKSPACE, routed)
 
         then: 'each judge request went to the entry its block resolved to'
         judges.calls*.executorName() == [

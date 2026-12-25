@@ -12,7 +12,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -105,7 +105,7 @@ class HostRoundTokenSpec extends Specification implements BareGitRepoFixture, Ap
         runner.run(
                 new RunOrder(cloneDir, null, new PipelineDefinition('1', new AutonomyLimits(3), [stage()]), false),
                 new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then: 'the task branch holds two round commits, the second one\'s state recording both rounds'
         def branch = 'refs/heads/' + TaskIdSanitizer.branchName(TASK)
@@ -138,7 +138,7 @@ class HostRoundTokenSpec extends Specification implements BareGitRepoFixture, Ap
         when:
         runner.run(new RunOrder(cloneDir, null, CommandStagePipeline.law(), false),
                 new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then: 'two command rounds and one agent round each left their commit on the task branch'
         def branch = 'refs/heads/' + TaskIdSanitizer.branchName(TASK)

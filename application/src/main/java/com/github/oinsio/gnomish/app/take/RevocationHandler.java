@@ -25,8 +25,8 @@ import java.nio.file.Path;
  * since a failed salvage is a genuine local-durability problem, not something this handler can
  * paper over; best-effort closing push of the branch and its factory register ({@link
  * TaskBranchGit#pushClosingBestEffort}, which never throws); post a
- * structural "work stopped" note ({@link RevocationStopNote}, naming the salvage or the discard);
- * release the claim. The tracker's logical state is deliberately
+ * structural "work stopped" note ({@link RevocationStopNote}, naming the salvage, or that the
+ * leftovers stayed out of every commit); release the claim. The tracker's logical state is deliberately
  * left untouched (FR15) — revocation may have been caused by a human closing the task or claiming
  * it directly, and this handler must not fight that action, only stop working and get out of the
  * way. None of {@code park}, {@code recordAbort}, or {@code finish} are ever called here: this is

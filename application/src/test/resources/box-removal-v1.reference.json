@@ -1,0 +1,44 @@
+{
+  "version" : 1,
+  "dryRun" : false,
+  "entries" : [ {
+    "box" : {
+      "projectId" : "a1b2c3d4e5f6a7b8",
+      "taskKey" : "gh-7",
+      "mode" : "tracked",
+      "role" : "main",
+      "recognized" : true,
+      "condition" : "stopped",
+      "objects" : [ "gnomish-box-gh-7-k3m9", "gnomish-guard-gh-7-k3m9", "gnomish-vol-gh-7-k3m9", "gnomish-net-gh-7-k3m9" ],
+      "ageSeconds" : 273600
+    },
+    "result" : "removed",
+    "left" : [ ]
+  }, {
+    "box" : {
+      "projectId" : "a1b2c3d4e5f6a7b8",
+      "taskKey" : "gh-8",
+      "mode" : "manual",
+      "role" : "judge",
+      "recognized" : true,
+      "condition" : "running",
+      "objects" : [ "gnomish-box-gh-8-j-p2q7", "gnomish-guard-gh-8-j-p2q7" ],
+      "ageSeconds" : 5700
+    },
+    "result" : "skippedRunning",
+    "left" : [ ]
+  }, {
+    "box" : {
+      "projectId" : "f0e1d2c3b4a59687",
+      "taskKey" : "gh-9",
+      "mode" : "tracked",
+      "role" : "main",
+      "recognized" : true,
+      "condition" : "remnant",
+      "objects" : [ "gnomish-vol-gh-9-z8x1" ],
+      "ageSeconds" : 1036800
+    },
+    "result" : "left",
+    "left" : [ "gnomish-vol-gh-9-z8x1" ]
+  } ]
+}

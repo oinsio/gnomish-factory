@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -28,7 +29,7 @@ class VerifyClassificationSpec extends VerifyOrchestratorSpecBase {
         def orchestrator = orchestrator(builtinRunner, commandRunner, externalClient, judges)
 
         when: 'the single-check verify list for this row is verified'
-        def result = orchestrator.verify(VerifyingStages.of([check] as List<VerifyCheck>), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator.verify(VerifyingStages.of([check] as List<VerifyCheck>), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the last (and only) check verdict is of the class the table prescribes'
         def verdict = result.results().last().verdict()

@@ -1,18 +1,22 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.nio.file.Files
 import java.nio.file.Path
@@ -129,7 +133,7 @@ class GitTaskBranchesSpec extends Specification implements BareGitRepoFixture, T
         startTask('PROJ-9')
 
         expect:
-        branches.classifyShape(cloneDir, 'PROJ-9') instanceof BranchShape.Created
+        branches.classifyShape(cloneDir, 'PROJ-9') == new BranchShape.Run(new RunState.Created())
 
         and: 'a branch that exists nowhere is Bare — the shape the take routes to a fresh claim'
         branches.classifyShape(cloneDir, 'NO-SUCH') instanceof BranchShape.Bare
@@ -139,17 +143,17 @@ class GitTaskBranchesSpec extends Specification implements BareGitRepoFixture, T
         given:
         seedTask('PROJ-10')
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        repository.recordOutcome('PROJ-10', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-10', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         registerTip(cloneDir, 'PROJ-10')
 
         expect:
-        branches.classifyShape(cloneDir, 'PROJ-10') instanceof BranchShape.Parked
+        branches.classifyShape(cloneDir, 'PROJ-10') == new BranchShape.Run(new RunState.Parked())
 
         and: 'the outcome commit without its cleanup behind it is the kill-window shape, not delivery'
         seedTask('PROJ-11')
-        repository.recordOutcome('PROJ-11', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-11', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         registerTip(cloneDir, 'PROJ-11')
-        branches.classifyShape(cloneDir, 'PROJ-11') instanceof BranchShape.CompletedUncleaned
+        branches.classifyShape(cloneDir, 'PROJ-11') == new BranchShape.Run(new RunState.CompletedUncleaned())
     }
 
     def "list delegates to TaskBranchLister and returns the rows it found"() {
@@ -176,10 +180,10 @@ class GitTaskBranchesSpec extends Specification implements BareGitRepoFixture, T
         given: 'a delivered task branch, whose tip no longer carries the state files'
         def finalState = seedTask('PROJ-6')
         new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-                .recordOutcome('PROJ-6', new TaskOutcome.Completed(finalState, FinalContextFixture.ANY), TrackerWrite.OWED)
+                .apply('PROJ-6', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(finalState, FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         when:
-        DeliveredBranchState delivered = branches.readDelivered(cloneDir, 'PROJ-6')
+        DeliveredBranchState delivered = (branches.readDelivered(cloneDir, 'PROJ-6') as DeliveredRecord.Read).state()
 
         then:
         delivered.context().taskId() == 'PROJ-6'

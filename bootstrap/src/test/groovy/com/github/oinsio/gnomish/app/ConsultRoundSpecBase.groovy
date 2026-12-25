@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.DecisionPromptBuilder
 import com.github.oinsio.gnomish.adapter.agent.runner.AgentCheckBinding
 import com.github.oinsio.gnomish.adapter.agent.runner.FakeDialect
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
-import com.github.oinsio.gnomish.app.port.TaskRepository
+import com.github.oinsio.gnomish.app.port.LifecycleEvents
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException.Unavailability
@@ -58,8 +58,8 @@ abstract class ConsultRoundSpecBase extends JudgeDispatchSpecBase {
     int gitCalls = 0
     /** What the agent's launch throws instead of answering; {@code null} for an answer. */
     Throwable launchFailure
-    /** The task repository a decided consult is recorded through; {@code null} for the in-place run. */
-    TaskRepository decisionLog
+    /** The lifecycle port a decided consult is applied through; {@code null} when the assembly attached none. */
+    LifecycleEvents decisionLog
     /** The process the agent's launch returns instead of the answering one; {@code null} for the answer. */
     Process agentProcess
     final List<String> asked = []
@@ -85,7 +85,7 @@ abstract class ConsultRoundSpecBase extends JudgeDispatchSpecBase {
         def registry = ExecutorRegistry.of(DescribedLaws.none(), new PipelineDefinition('1', new AutonomyLimits(1), [], null, []),
         law, equipment(), BuiltInEntriesFixture.of(new VirtualClock()), null, RegistryEntry.agent(runners, law, checks))
         new ConsultRound(registry, new DecisionPromptBuilder(law), DescribedExecutors.none(),
-                decisionLog == null ? null : new DecisionLog(decisionLog, AdvisoryNote.NONE),
+                decisionLog == null ? DecisionLog.unattached() : new DecisionLog(decisionLog, AdvisoryNote.NONE),
                 new InfrastructureRetry(VirtualTimeEquipment.create()))
     }
 

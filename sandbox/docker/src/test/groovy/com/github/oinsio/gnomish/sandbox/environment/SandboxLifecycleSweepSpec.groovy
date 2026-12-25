@@ -41,7 +41,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         given: 'an alive main box container plus its own volume and network'
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok("gnomish-box-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
@@ -71,7 +71,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         given:
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok('')
@@ -94,14 +94,14 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         then:
         verdicts.size() == 1
         verdicts[0].category() == SweepVerdictCategory.DISPOSED_AGED
-        1 * disposal.dispose('orphan')
+        1 * disposal.disposeEach('orphan') >> [Disposal.GONE]
     }
 
     def "a container-less network remnant is independently evaluated and aged-reaped"() {
         given:
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok('')
@@ -124,14 +124,14 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         then:
         verdicts.size() == 1
         verdicts[0].category() == SweepVerdictCategory.DISPOSED_AGED
-        1 * disposal.dispose('orphan')
+        1 * disposal.disposeEach('orphan') >> [Disposal.GONE]
     }
 
     def "a same-keyed guard container never suppresses independent evaluation of the main box's own volume"() {
         given: 'no real main-box container exists for k1 — only its guard, which shares the key'
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok("gnomish-guard-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=guard,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
@@ -169,7 +169,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         given: 'the container listing fails, while the volume of a live manual box lists fine'
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return DockerResult.of(1, '', 'Error response from daemon: filter failed')
@@ -189,7 +189,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         then: 'nothing is judged and nothing is removed; the pass is retried on the next tick'
         thrown(DockerUnavailableException)
         verdicts.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     // NFR-O3: the outage reaches the caller instead of being swallowed here, so an aborted pass

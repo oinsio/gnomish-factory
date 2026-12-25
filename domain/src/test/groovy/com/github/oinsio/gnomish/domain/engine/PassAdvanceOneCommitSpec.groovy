@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.time.Instant
 
 /**
@@ -32,7 +33,7 @@ class PassAdvanceOneCommitSpec extends PersistenceOrderingSpecBase {
         executor.scripted << completed()
 
         when: 'the run is driven through both stages'
-        new Engine().run(pipeline(build, test), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(build, test), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the first round was persisted once, positioned at the NEXT stage'
         persistence.entries[0].state.position() == new Position.AtStage('test')
@@ -56,11 +57,12 @@ class PassAdvanceOneCommitSpec extends PersistenceOrderingSpecBase {
         def test = stage('test', 5, [builtin('files_exist')])
         builtinRunner.scripted << new Verdict.Pass(null, [])
         executor.scripted << completed()
-        def recorded = TaskState.atStageStart('build')
-                .recordPassAndAdvance(passedRound(), new Position.AtStage('test'), ExecutorVersions.none())
+        def definition = pipeline(build, test)
+        def recorded = StartStates.at('build')
+                .recordPassAndAdvance(passedRound(), build, definition, ExecutorVersions.none())
 
         when: 'a fresh instance resumes from exactly that state'
-        def outcome = new Engine().run(pipeline(build, test), CONTEXT, recorded, WORKSPACE, ports())
+        def outcome = new Engine().run(definition, CONTEXT, recorded, WORKSPACE, ports())
 
         then: 'exactly one round ran, and it was the following stage — not the green one'
         executor.requests.size() == 1

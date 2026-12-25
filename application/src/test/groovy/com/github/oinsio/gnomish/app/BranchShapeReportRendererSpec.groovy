@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import spock.lang.Specification
 
 /**
@@ -25,7 +26,7 @@ class BranchShapeReportRendererSpec extends Specification {
         where:
         shape || label
         new BranchShape.Delivered() || 'Delivered'
-        new BranchShape.Created() || 'Created'
+        new BranchShape.Run(new RunState.Created()) || 'Created'
     }
 
     // FR16, UX4: Bare used to sit in the table above, and that was the defect. It is the shape an

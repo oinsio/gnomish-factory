@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -27,7 +28,7 @@ class EngineEventSpec extends Specification {
     }
 
     private static TaskState sampleState() {
-        TaskState.atStageStart('build')
+        StartStates.at('build')
     }
 
     private static ToolTrace sampleTrace() {

@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException
 import com.github.oinsio.gnomish.app.port.git.BoxGitVersionRefusedException
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException
+import com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.app.port.git.GitSalvageFailedException
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
@@ -119,6 +120,15 @@ class TypedExceptionMessageSpec extends Specification {
                 { String raw -> UntrustedText.factory(raw) },
                 { UntrustedText carried ->
                     new BranchLocationUnavailableException('GF-1', carried)
+                }
+            ],
+            [
+                // Factory prose around git's stderr, quoted through the log exit (FR15 of
+                // fix-torn-pair-read).
+                'BranchUndeliveredException',
+                { String raw -> UntrustedText.factory(raw) },
+                { UntrustedText carried ->
+                    new BranchUndeliveredException('GF-1', carried)
                 }
             ],
             [

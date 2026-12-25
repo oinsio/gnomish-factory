@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.GitAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitTaskRepository
 import com.github.oinsio.gnomish.adapter.git.HostRoundPersistence
+import com.github.oinsio.gnomish.adapter.git.PlumbingCommitFixture
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
@@ -13,11 +14,13 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -36,8 +39,11 @@ import spock.lang.TempDir
  * <p>Before/after snapshot covers: current branch, HEAD sha, working-copy porcelain status, the
  * local branch list, and the worktree list. The only permitted mutation is the appearance of the
  * {@code refs/remotes/origin/gnomish/<task>} tracking ref.
+ *
+ * <p>FR15 of fix-torn-pair-read (design D13): a branch origin carries and the fetch cannot deliver is
+ * shown from the clone's earlier copy, with a line that says so.
  */
-class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixture, StdoutCaptureFixture {
+class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixture, StdoutCaptureFixture, PlumbingCommitFixture {
 
     @TempDir
     Path tempDir
@@ -63,13 +69,13 @@ class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixtur
     private void buildTaskBranch(RegisteredClone seed, String taskId) {
         Path repo = seed.clonePath()
         new GitTaskRepository(runner, seed, ClaimEpochSource.NONE, new VirtualClock()).createTask(
-                new TaskContext(taskId, UntrustedText.tracker('Fix the thing'), UntrustedText.tracker('Body'), []), TaskStart.commit(repo, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+                new TaskContext(taskId, UntrustedText.tracker('Fix the thing'), UntrustedText.tracker('Body'), []), TaskStart.commit(repo, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def worktree = TaskWorktreePath.resolve(seed, taskId)
         def trace = new ToolTrace(new AttemptKey(taskId, 'implement', 0), [
             new ToolCall(0, 'bash', Instant.parse('2026-07-18T09:00:00Z'), Duration.ofMillis(100))
         ])
         def passed = round(taskId, 'implement', 0, AttemptRecord.Result.PASSED, 500, 100)
-        def state = TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none())
+        def state = StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none())
         HostRoundPersistence.over(runner, worktree, taskId, ClaimEpochSource.NONE).persist(taskId, RoundStates.withRound(state, trace.key()), trace)
     }
 
@@ -78,7 +84,7 @@ class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixtur
             branch : gitOutput(clone, 'symbolic-ref', '--short', 'HEAD'),
             head : gitOutput(clone, 'rev-parse', 'HEAD'),
             porcelain : gitOutput(clone, 'status', '--porcelain'),
-            localRefs : gitOutput(clone, 'for-each-ref', 'refs/heads/'),
+            localRefs : gitOutput(clone, 'for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads/'),
             worktrees : gitOutput(clone, 'worktree', 'list', '--porcelain'),
         ]
     }
@@ -168,5 +174,56 @@ class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixtur
         and:
         def after = snapshot()
         after == before
+    }
+
+    // Scenario: git/git-task-persistence / An inspection shows the earlier copy of a branch the fetch did not deliver
+    def "FR15: gnomish #command shows the earlier copy of a branch the fetch did not deliver, and says why"() {
+        given: 'the clone holds an earlier copy of the branch, and origin has a later one'
+        fetchFromOrigin(clone, 'refs/heads/gnomish/PROJ-1:refs/remotes/origin/gnomish/PROJ-1')
+        fetchFromOrigin(clone, 'refs/gnomish-factory/PROJ-1:refs/gnomish-factory/PROJ-1')
+        def earlier = gitOutput(clone, 'rev-parse', 'refs/remotes/origin/gnomish/PROJ-1')
+        def seed = tempDir.resolve('seed')
+        def later = plumbCommit(seed, 'refs/heads/gnomish/PROJ-1', 'later')
+        gitOutput(seed, 'push', 'origin', later + ':refs/heads/gnomish/PROJ-1')
+
+        and: 'a ref of no task names an object the clone does not hold, which fails every fetch'
+        loseCommitOf(clone, 'refs/heads/unrelated')
+        def before = snapshot()
+        def logs = LogCaptureSupport.attach('com.github.oinsio.gnomish.adapter.git.UnrefreshedTrackingRead')
+
+        when:
+        def output = captureStdout {
+            run(command)
+        }
+
+        then: 'the earlier copy is shown, and the clone is as it was'
+        output.contains(shown)
+        gitOutput(clone, 'rev-parse', 'refs/remotes/origin/gnomish/PROJ-1') == earlier
+        snapshot() == before
+
+        and: "one line names the task and the ref, and says that origin answered and what git reported"
+        logs.list.size() == 1
+        def line = logs.list[0].formattedMessage
+        line.startsWith(OperatorEvent.TRACKING_PAIR_NOT_REFRESHED.head())
+        line.contains('taskId=PROJ-1')
+        line.contains('refs/remotes/origin/gnomish/PROJ-1')
+        line.contains('origin carries gnomish/PROJ-1')
+        line.contains('fatal: bad object refs/heads/unrelated')
+
+        cleanup:
+        logs?.detach()
+
+        where:
+        command | shown
+        'status' | 'Task: PROJ-1'
+        'usage' | 'implement'
+    }
+
+    private void run(String command) {
+        def args = new DefaultApplicationArguments(command, '--dir=' + clone, 'PROJ-1')
+        def scope = RegisteredCloneFixture.scope(registeredClone)
+        command == 'status'
+                ? new StatusCommand(TaskGitFixture.realClaimless(), scope, liveConsole()).run(args)
+                : new UsageCommand(TaskGitFixture.realClaimless(), scope, liveConsole(), new VirtualClock()).run(args)
     }
 }

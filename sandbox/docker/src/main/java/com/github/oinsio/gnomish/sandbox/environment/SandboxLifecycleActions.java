@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
-import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
 import java.util.List;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -11,36 +10,39 @@ import org.slf4j.LoggerFactory;
  * The two Docker actions {@link SandboxLifecycleDecision} takes on an unowned object: stop (by the
  * object's own name — safe for any role, never touches a sibling) and dispose. Guard and
  * seed-helper share their environment key's namespace with an unrelated main box (same key), so a
- * bundled {@link TaskEnvironmentDisposal#dispose} would wrongly destroy it too — only the one named
+ * bundled {@link KeyDisposal#disposeEach} would wrongly destroy it too. So only the one named
  * object is removed for those two roles, and an {@link ObjectRole#UNRECOGNIZED} object is removed
  * by its own name and kind for the same reason (its name matches no factory pattern, so the key's
  * triple is somebody else's). Judge and verification own an exclusive {@code -j}/{@code -v} key, so
- * the whole triple is disposed together; a main box owns its key exclusively too.
+ * every box of the key is disposed whole; a main box owns its key exclusively too.
  *
  * <p>Every action reports whether it actually happened (NFR-R1, `sandbox-lifecycle` "No verdict is
  * distinct from no claims"): a non-zero {@code docker} exit is a failed action, never a silent
- * success the verdict and the ledger would then report as {@code disposed}. The key-triple path
- * runs through the best-effort port, which reports nothing, so its outcome is read back from the
- * object itself — still present means the dispose did not take.
+ * success the verdict and the ledger would then report as {@code disposed}. The key path takes the
+ * answer of every box of the key from the one owner of "is the box gone" (design D22 of
+ * model-task-run-aggregate): a box that left an object, or a key of which no box was found, is a
+ * disposal that did not take.
  *
  * <p>Before either removal path, the guard the removal takes is read through {@link SweptGuardRead}
  * (design D17 of fix-egress-denial-channel): the guard itself, removed by its own name, or the
  * guard of every box of the key whose triple is disposed. It is the last moment its log exists.
  *
- * <p>Implements FR18, NFR-O3, NFR-R5 of fix-egress-denial-channel.
+ * <p>Implements FR18, NFR-O3, NFR-R5 of fix-egress-denial-channel; FR21 of model-task-run-aggregate.
  */
 final class SandboxLifecycleActions {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxLifecycleActions.class);
 
     private final DockerCli docker;
-    private final TaskEnvironmentDisposal disposal;
+    private final KeyDisposal disposal;
     private final SweptGuardRead guards;
+    private final KeptBoxes boxes;
 
-    SandboxLifecycleActions(DockerCli docker, TaskEnvironmentDisposal disposal) {
+    SandboxLifecycleActions(DockerCli docker, KeyDisposal disposal) {
         this.docker = docker;
         this.disposal = disposal;
         this.guards = new SweptGuardRead(docker);
+        this.boxes = new KeptBoxes(docker);
     }
 
     /**
@@ -54,18 +56,34 @@ final class SandboxLifecycleActions {
 
     /**
      * Reads the guard the removal takes, then disposes {@code object}: by its own name for the
-     * roles that share a key and by the whole key triple otherwise. An unreadable guard is removed
+     * roles that share a key and as every box of the key otherwise. An unreadable guard is removed
      * all the same (NFR-R5 of fix-egress-denial-channel).
      *
-     * @return whether the object is gone afterwards, and the count of the guard's denials
+     * @return whether the object is gone afterwards, and the count of the guard's denials: for the
+     *     key path, gone only when a box of the key was found and every box found answered gone
      */
     Removal dispose(SandboxLifecycleClassification c, ListedDockerObject object) {
         Integer guardDenials = guards.beforeRemoval(c, object);
         if (c.role().removedByOwnName()) {
-            return new Removal(succeeded(() -> docker.run(remove(object)), "removal", object), guardDenials);
+            return new Removal(removeByOwnName(object), guardDenials);
         }
-        bestEffort(() -> disposal.dispose(c.environmentKey()), "dispose of " + c.environmentKey());
-        return new Removal(gone(object), guardDenials);
+        List<Disposal> answers = disposal.disposeEach(c.environmentKey());
+        // A box that left an object, or a key of which no box was found, is the collapse of a refused
+        // removal: the pass's verdict for this object reaches the operator (FR12 of
+        // harden-logging-observability), and the disposal's own DEBUG lines name the failed steps.
+        boolean gone = !answers.isEmpty() && answers.stream().allMatch(Disposal.Gone.class::isInstance);
+        return new Removal(gone, guardDenials);
+    }
+
+    /**
+     * Removes the object by its own name and kind, as the sweep removes a guard, a helper, a probe or
+     * an unrecognized object; the operator's removal of the whole host removes an unrecognized object
+     * the same way (design D21 of model-task-run-aggregate).
+     *
+     * @return whether the runtime accepted the removal
+     */
+    boolean removeByOwnName(ListedDockerObject object) {
+        return succeeded(() -> docker.run(remove(object)), "removal", object);
     }
 
     /**
@@ -95,25 +113,17 @@ final class SandboxLifecycleActions {
     }
 
     /**
-     * Whether the object is still there, by its own name. Used to tell an object the pass could
-     * not <em>read</em> from one that is simply no longer there — a remnant this same pass already
-     * reclaimed through its key triple, or one another instance removed between the listing and
-     * the inspect. The first leaves work undone and needs a verdict; the second does not.
+     * Whether the object is still there, by its own name: the one owner of that question (design D21
+     * of model-task-run-aggregate, as amended by the review of task 13.2). It answers "gone" only
+     * when the runtime answered a listing by the object's name and kind that does not name it; a
+     * listing the runtime refuses or cannot answer means the object is still there. Its readers: the
+     * sweep, which tells an object it could not <em>read</em> from one that is no longer there (a
+     * remnant this pass already reclaimed with the boxes of its key, or one another instance
+     * removed); the inventory's reading of a container whose state it could not read; and the
+     * operator's removal of an object no box holds.
      */
     boolean stillExists(ListedDockerObject object) {
-        return docker.run(DockerLifecycleCommands.inspectExists(object.kind(), object.name()))
-                .ok();
-    }
-
-    /** Whether the object is gone: its own {@code inspect} no longer resolves the name. */
-    private boolean gone(ListedDockerObject object) {
-        if (!docker.run(DockerLifecycleCommands.inspectExists(object.kind(), object.name()))
-                .ok()) {
-            return true;
-        }
-        // Same collapse: the pass's verdict for this object is what reaches the operator (FR12).
-        log.debug("dispose of {} left it in place", object.name());
-        return false;
+        return boxes.stillListed(object);
     }
 
     private static List<String> remove(ListedDockerObject object) {
@@ -122,13 +132,5 @@ final class SandboxLifecycleActions {
             case VOLUME -> DockerCommands.removeVolume(object.name());
             case NETWORK -> DockerCommands.removeNetwork(object.name());
         };
-    }
-
-    private void bestEffort(Runnable action, String what) {
-        try {
-            action.run();
-        } catch (RuntimeException e) {
-            log.debug("best-effort {} failed", what, e);
-        }
     }
 }

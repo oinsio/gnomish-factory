@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.ParticipantUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
@@ -44,7 +45,7 @@ class StateUsageWireSpec extends Specification {
             Participants.verdict('claude', 1, [:])
         ]
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, startedAt, [], usage, [], Stop.none())
-        def state = new TaskState(new Position.AtStage("implement"), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage("implement"), StageVisit.first(), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
 
         when:
         def json = TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state))
@@ -75,7 +76,7 @@ class StateUsageWireSpec extends Specification {
     def "FR16: the state file's usage entries are the shared vocabulary's DTOs, equal to the status report's"() {
         given:
         def record = StatusReportReferenceFixture.referenceTaskState().attempts()[0]
-        def state = new TaskState(new Position.AtStage("implement"), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage("implement"), StageVisit.first(), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
 
         when:
         def stateEntries = StateJsonMapper.toDto(state).attempts()[0].usage()
@@ -102,7 +103,7 @@ class StateUsageWireSpec extends Specification {
                 ["unpriced": new ModelUsage(new TokenUsage(1, 1, 0, 0), null),
                     "priced": new ModelUsage(new TokenUsage(1, 1, 0, 0), new BigDecimal("0.0042"))])
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, startedAt, [], [entry], [], Stop.none())
-        def state = new TaskState(new Position.AtStage("implement"), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage("implement"), StageVisit.first(), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
 
         when:
         def json = TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state))
@@ -121,9 +122,10 @@ class StateUsageWireSpec extends Specification {
     def "an attempt without a usage field reads as an empty participant list"() {
         given:
         def json = """
-        {"version": 1, "position": {"type": "atStage", "stage": "implement"}, "attemptsUsed": 0,
+        {"version": 2, "visit": {"number": 1, "openedBy": "started"},
+         "position": {"type": "atStage", "stage": "implement"}, "attemptsUsed": 0,
          "attempts": [{"taskId": "T-1", "stage": "implement", "round": 0, "result": "passed",
-                       "startedAt": "2026-07-18T09:00:00Z", "checks": []}],
+                       "startedAt": "2026-07-18T09:00:00Z", "checks": [], "visit": 1}],
          "totals": {"byRole": {}, "cost": {"priced": 0, "unpricedTokens": {}, "complete": true}, "rounds": 0}}
         """
 

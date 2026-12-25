@@ -51,7 +51,7 @@ class MidRoundTipObservationSpec extends Specification implements PlumbingCommit
             }] as TaskExecutionEnvironment
         new MidRoundHarvestListener(
                 env,
-                new HarvestAdmission(new GitProcessRunner(gitFailingOn(tempDir, 'rev-parse').toString()), clone),
+                new HarvestAdmission(new GitProcessRunner(gitFailingOn(tempDir, 'show-ref').toString()), clone),
                 gitOutput(clone, 'rev-parse', 'refs/heads/' + BRANCH),
                 AdmissionRule.midRound(new com.github.oinsio.gnomish.domain.engine.AttemptKey('PROJ-9', 'implement', 0), com.github.oinsio.gnomish.domain.engine.RoundToken.of('a' * 40)),
                 clock,
@@ -115,7 +115,7 @@ class MidRoundTipObservationSpec extends Specification implements PlumbingCommit
         }
 
         when: 'git starts answering again, and the next poll resolves the tip'
-        healGit(tempDir, 'rev-parse')
+        healGit(tempDir, 'show-ref')
         listener.onProgress(toolEvent)
 
         then: 'the last word on the subject is the recovery, with the outage it covered'

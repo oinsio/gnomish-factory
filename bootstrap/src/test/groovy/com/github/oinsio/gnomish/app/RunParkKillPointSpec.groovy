@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskOutcomeDto
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -66,7 +66,7 @@ class RunParkKillPointSpec extends Specification implements BareGitRepoFixture, 
         def order = new RunOrder(cloneDir, null, pipeline, false)
 
         when: 'the run dies with the park committed locally and its push never reaching origin'
-        freshRunner(RunKillPoint.AFTER_PARK_COMMIT).run(order, context(taskId), TaskState.atStageStart('build'))
+        freshRunner(RunKillPoint.AFTER_PARK_COMMIT).run(order, context(taskId), StartStates.at('build'))
 
         then: 'the frozen shape: parked locally (at a gate for a pause), origin behind — on the line, without the outcome'
         thrown(RunKills.SimulatedKill)
@@ -114,7 +114,7 @@ class RunParkKillPointSpec extends Specification implements BareGitRepoFixture, 
         def order = new RunOrder(cloneDir, null, ParkPipelines.escalating(), false)
 
         when:
-        freshRunner(RunKillPoint.BEFORE_PARK_COMMIT).run(order, context('KILL-0'), TaskState.atStageStart('build'))
+        freshRunner(RunKillPoint.BEFORE_PARK_COMMIT).run(order, context('KILL-0'), StartStates.at('build'))
 
         then: 'rounds present, no outcome: the interrupted-run shape'
         thrown(RunKills.SimulatedKill)

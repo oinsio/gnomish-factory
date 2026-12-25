@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
-import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import java.time.Duration
 import java.time.Instant
 import spock.lang.Specification
@@ -22,7 +21,8 @@ abstract class SandboxLifecycleSweepSpecBase extends Specification {
     Duration.ofMinutes(5), Duration.ofDays(7), Duration.ofHours(24))
 
     def docker = new RecordingDockerCli()
-    def disposal = Mock(TaskEnvironmentDisposal)
+    /** Every box of a key the pass disposes is gone unless a feature answers otherwise (D22). */
+    def disposal = Mock(KeyDisposal, defaultResponse: GoneDisposalResponse.INSTANCE)
     def verdicts = []
     SweepVerdictListener listener = { SweepVerdict v -> verdicts << v }
     def sweep = new SandboxLifecycleSweep(docker, disposal, listener)
@@ -35,8 +35,23 @@ abstract class SandboxLifecycleSweepSpecBase extends Specification {
         DockerResult.of(1, '', 'Error: No such object')
     }
 
-    /** The key-triple dispose reads its outcome back with an existence probe: non-zero means gone. */
+    /**
+     * The "is this object still there" read: the listing by the object's own name
+     * ({@link DockerLifecycleCommands#listByName}).
+     */
     protected static boolean existenceProbe(List<String> args) {
-        args.any { it == '{{.Id}}' || it == '{{.Name}}' }
+        args.any { it.startsWith('name=') }
+    }
+
+    /** The probe's answer that the object is gone: an answered listing that does not name it. */
+    protected static DockerResult absent() {
+        DockerResult.of(0, '', '')
+    }
+
+    /** The probe's answer that the object is still there: the listing names it. */
+    protected static DockerResult present(List<String> args) {
+        DockerResult.of(0, args.find {
+            it.startsWith('name=')
+        }.substring('name='.length()) + '\n', '')
     }
 }

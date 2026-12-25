@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.GitSalvageFailedException
 import com.github.oinsio.gnomish.subprocess.Termination
 import java.nio.file.Path
@@ -21,6 +22,12 @@ class SalvageImportDecisionSpec extends Specification implements BareGitRepoFixt
     static final String B = 'c' * 40
     static final String TREE = 'd' * 40
     static final String EMPTY = 'e' * 40
+    /** The one command that reads the branch and its register (design D1 of fix-torn-pair-read). */
+    static final List<String> PAIR_READ = [
+        'show-ref',
+        TaskBranchRefs.head(TASK),
+        FactoryRegisterRefs.of(TASK).name()
+    ]
 
     @TempDir
     Path tempDir
@@ -29,33 +36,17 @@ class SalvageImportDecisionSpec extends Specification implements BareGitRepoFixt
     private static ScriptedGit git(Map<List<String>, GitCommandResult> overrides = [:]) {
         def git = new ScriptedGit()
         overrides.each { prefix, result -> git.answer(prefix, result) }
-        git.answer([
-            'rev-parse',
-            '--verify',
-            '--quiet',
-            '*quarantine*'
-        ], 0, H + '\n')
-        .answer([
-            'rev-parse',
-            '--verify',
-            '--quiet',
-            'refs/heads/*'
-        ], 0, T + '\n')
-        .answer([
-            'rev-parse',
-            '--verify',
-            '--quiet',
-            'refs/gnomish-factory/*'
-        ], 0, T + '\n')
-        .answer(['merge-base', '--is-ancestor'], 1)
-        .answer(['merge-base'], 0, B + '\n')
-        .answer(['log'], 0)
-        .answer(['hash-object'], 0, EMPTY + '\n')
-        .answer([
-            '--attr-source=' + EMPTY,
-            'merge-tree'
-        ], 0, TREE + '\n')
-        .answer(['diff-tree'], 0)
+        git.holds(FactoryRegisterRefs.quarantine(TASK).name(), H)
+                .answer(PAIR_READ, 0, "${T} ${PAIR_READ[2]}\n${T} ${PAIR_READ[1]}\n")
+                .answer(['merge-base', '--is-ancestor'], 1)
+                .answer(['merge-base'], 0, B + '\n')
+                .answer(['log'], 0)
+                .answer(['hash-object'], 0, EMPTY + '\n')
+                .answer([
+                    '--attr-source=' + EMPTY,
+                    'merge-tree'
+                ], 0, TREE + '\n')
+                .answer(['diff-tree'], 0)
     }
 
     private SalvageOutcome importWith(ScriptedGit git) {
@@ -72,12 +63,7 @@ class SalvageImportDecisionSpec extends Specification implements BareGitRepoFixt
 
         where:
         what | prefix | step
-        'a branch read that fails' | [
-            'rev-parse',
-            '--verify',
-            '--quiet',
-            'refs/heads/*'
-        ] | 'refs/heads/' + TaskIdSanitizer.branchName(TASK)
+        'a branch read that fails' | PAIR_READ | 'refs/heads/' + TaskIdSanitizer.branchName(TASK)
         'a trailer read that fails' | [
             'log',
             '--no-color',
@@ -92,6 +78,64 @@ class SalvageImportDecisionSpec extends Specification implements BareGitRepoFixt
         'an empty-tree read that fails' | ['hash-object'] | 'salvage merge'
         'a merge that fails' | ['--attr-source=*'] | 'salvage merge'
         'an owned-path check that fails' | ['diff-tree'] | 'salvage owned-path check'
+    }
+
+    // Design D7 of fix-torn-pair-read: a pair git refused to read is a failed step of the salvage.
+    def "FR8, FR17: a pair git refused to read refuses the salvage in git's words, with the refusal as its cause"() {
+        given:
+        def git = git([(PAIR_READ): GitCommandResult.of(128, '', 'fatal: broken')])
+
+        when:
+        importWith(git)
+
+        then:
+        def failure = thrown(GitSalvageFailedException)
+        failure.message.contains('(git show-ref ' + PAIR_READ[1] + ')')
+        failure.message.contains('git show-ref exited 128')
+        failure.message.contains('fatal: broken')
+        (failure.cause as BranchTipUnavailableException).cutOff().empty
+    }
+
+    // Design D7 of fix-torn-pair-read: a cut-off read established nothing, on a later pass as on the first.
+    def "NFR-R2: a pair whose reading was cut off on pass #pass leaves with the bare refusal and is not read again"() {
+        given: 'a clone whose branch is not the tip the import read, so a pass that lands loses its compare-and-swap'
+        def clone = initWorkingRepo(tempDir, 'clone')
+        commit(clone, 'seed.txt', 'seed')
+        gitOutput(clone, 'branch', TaskIdSanitizer.branchName(TASK))
+        def scripted = git()
+        def reads = 0
+        def pairRead = PairReading.of(TASK)
+        def cutOff = new OneStepAnswers(scripted, { List<String> argv ->
+            pairRead.call(argv) && ++reads == pass
+        }, GitCommandResult.of(0, '', '', Termination.INTERRUPTED))
+
+        when:
+        SalvageImports.over(clone, cutOff).importHarvested(TASK)
+
+        then:
+        def refusal = thrown(BranchTipUnavailableException)
+        refusal.cutOff().get() == 'INTERRUPTED'
+        reads == pass
+        scripted.calls(['--attr-source=*']).size() == pass - 1
+
+        where:
+        pass << [1, 2]
+    }
+
+    // FR12 of fix-torn-pair-read: the refusal names the git command that ran.
+    def "FR17: a merge base that is not one full object id refuses the salvage, naming the git command that ran"() {
+        given:
+        def git = git([(['merge-base', H]): GitCommandResult.of(0, 'c' * 7 + '\n', '')])
+
+        when:
+        importWith(git)
+
+        then:
+        def failure = thrown(BranchTipUnavailableException)
+        failure.message.contains('could not read merge base: git merge-base exited 0')
+
+        and: 'nothing is judged or merged on the strength of it'
+        git.calls(['--attr-source=*']).isEmpty()
     }
 
     def "FR17: a merge whose result would change a factory-owned path is a boundary violation"() {

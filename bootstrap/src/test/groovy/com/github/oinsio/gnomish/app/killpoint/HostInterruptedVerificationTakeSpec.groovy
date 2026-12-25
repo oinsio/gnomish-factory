@@ -7,10 +7,10 @@ import com.github.oinsio.gnomish.app.take.RevocationHandler
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -79,9 +79,10 @@ class HostInterruptedVerificationTakeSpec extends Specification implements TakeK
     def "FR19, FR20: a host take killed after a pending commit of a second stage's first round is re-verified without its agent"() {
         given: 'the first stage passed, then the second stage\'s round registered its snapshot and a pending commit'
         def world = takeHostWorld(tempDir, pipeline('build', 'test'))
-        world.roundCommit(TaskState.atStageStart('build').recordPassAndAdvance(AttemptRecords.of(0,
+        def buildTest = PassPipelines.auto('build', 'test')
+        world.roundCommit(StartStates.at('build').recordPassAndAdvance(AttemptRecords.of(0,
                 AttemptRecord.Result.PASSED, Instant.parse('2026-11-12T08:00:00Z'), [], ExecutorUsage.none(), [],
-                Stop.none()), new Position.AtStage('test'), ExecutorVersions.none()))
+                Stop.none()), buildTest.findStage('build'), buildTest, ExecutorVersions.none()))
         def cell = killAfterSnapshot(world.ownGit, world.worktree, TASK, 'test', 0)
         def entry = landPending(world.ownGit, world.worktree, TASK, cell, 0)
         def pending = registered(world)

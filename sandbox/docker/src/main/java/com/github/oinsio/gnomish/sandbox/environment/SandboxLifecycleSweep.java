@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.app.git.ProjectScope;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipPass;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener;
-import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -37,7 +36,7 @@ public final class SandboxLifecycleSweep {
     private final SandboxLifecycleObjectReader reader;
     private final SandboxLifecycleDecision decision;
 
-    SandboxLifecycleSweep(DockerCli docker, TaskEnvironmentDisposal disposal, SweepVerdictListener listener) {
+    SandboxLifecycleSweep(DockerCli docker, KeyDisposal disposal, SweepVerdictListener listener) {
         this.reader = new SandboxLifecycleObjectReader(docker);
         this.decision = new SandboxLifecycleDecision(docker, disposal, listener);
     }

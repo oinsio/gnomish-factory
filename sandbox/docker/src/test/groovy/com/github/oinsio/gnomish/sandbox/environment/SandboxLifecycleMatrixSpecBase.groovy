@@ -25,7 +25,10 @@ abstract class SandboxLifecycleMatrixSpecBase extends SandboxLifecycleSweepSpecB
     final List<String> disposedKeys = []
 
     def setup() {
-        disposal.dispose(_) >> { String key -> disposedKeys << key }
+        disposal.disposeEach(_) >> { String key ->
+            disposedKeys << key
+            [Disposal.GONE]
+        }
     }
 
     /** An object of this instance under {@link #EPOCH}, as every tracked creation stamps it. */
@@ -72,7 +75,7 @@ abstract class SandboxLifecycleMatrixSpecBase extends SandboxLifecycleSweepSpecB
 
     protected DockerResult answer(List<Map> objects, List<String> args) {
         if (existenceProbe(args)) {
-            return gone()
+            return absent()
         }
         def listings = [
             (ObjectKind.CONTAINER): DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT),

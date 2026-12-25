@@ -123,7 +123,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
         // task branch's tip in the factory clone as the round opens — a failed resolution fails the
         // round's open rather than naming a decision path after nothing. The token keys the round's
         // box, so it is minted first (design D11 of harden-verification-integrity).
-        RoundToken token = mint.open(cloneDir, TaskBranchRefs.head(taskId));
+        RoundToken token = mint.openOnBranch(cloneDir, taskId);
         return hold.hold(round(request, box.forRound(token, law), token));
     }
 

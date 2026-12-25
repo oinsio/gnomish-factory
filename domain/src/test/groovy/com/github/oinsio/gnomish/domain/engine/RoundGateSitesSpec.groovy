@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.GatedRound
 import com.github.oinsio.gnomish.domain.engine.port.RoundEnd
 import com.github.oinsio.gnomish.domain.engine.port.RoundGate
@@ -23,7 +24,7 @@ class RoundGateSitesSpec extends DecisionTransitionSpecBase {
     }
 
     TaskOutcome runGated(StageDefinition stage) {
-        new Engine().run(pipeline(stage), CONTEXT, TaskState.atStageStart(stage.name()), WORKSPACE, gated())
+        new Engine().run(pipeline(stage), CONTEXT, StartStates.at(stage.name()), WORKSPACE, gated())
     }
 
     def "D18: a stage round, its consult and its check are each asked before the start and told their result"() {

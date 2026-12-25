@@ -1,8 +1,8 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath;
+import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
-import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.take.TakeResult;
@@ -67,8 +67,7 @@ final class TakeFreshClaim {
         git.branches().requireRefFormat(cloneDir);
         git.worktrees().pruneWorktrees(cloneDir);
 
-        TaskState notYetStarted = TaskState.atStageStart(
-                order.run().definition().stages().getFirst().name());
+        TaskState notYetStarted = TaskState.atStart(order.run().definition());
         var baseRequest =
                 new FreshClaimBaseBinding.Request(order.run().base(), order.trackerTask(), wiring.trustedBase());
         return FreshClaimBaseBinding.resolve(
@@ -113,18 +112,13 @@ final class TakeFreshClaim {
                 synthesized.initialState());
 
         Path worktree = TaskWorktreePath.resolve(clone, taskId);
-        TaskRecord content =
-                git.store().readTaskRecord(worktree, taskId).orElseThrow(() -> AbsentEnvelope.task(taskId, worktree));
+        RecordedTask recorded =
+                git.store().readRecordedTask(worktree, taskId).orElseThrow(() -> AbsentEnvelope.task(taskId, worktree));
         var bootstrap = new ResumeBootstrap(
                 taskId,
-                content.context(),
-                content.outcome(),
-                content.lastEscalation(),
+                recorded,
                 worktree,
-                GitFreshTaskSupport.createdBranch(git.branches(), clone.clonePath(), taskId),
-                content.baseCommit(),
-                content.trackerWritePending(),
-                content.pin());
+                GitFreshTaskSupport.createdBranch(git.branches(), clone.clonePath(), taskId));
 
         var execution = new TakeEngineExecution(
                 wiring.assembly(),

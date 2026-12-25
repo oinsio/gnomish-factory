@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -12,9 +11,11 @@ import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.branch.BranchShape
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 import spock.lang.Specification
 
@@ -28,14 +29,14 @@ import spock.lang.Specification
  */
 class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes {
 
-    static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
+    static final BranchLocation TRACKING = new BranchLocation.RemoteTracking(new BranchLocation.OriginRead.Observed('a' * 40, Optional.of('a' * 40)))
     static final BranchAdoption.Adopted ADOPTED = new BranchAdoption.Adopted('PROJ-1')
     static final Path WORKTREE = Path.of('/tmp/gnomish-worktrees/PROJ-1')
 
     TaskBranchGit branches = Mock(TaskBranchGit)
     TaskWorktreeGit worktrees = Mock(TaskWorktreeGit)
     TaskStoreGit store = Stub(TaskStoreGit) {
-        readTaskRecord(WORKTREE, 'PROJ-1') >> Optional.of(freshRecord())
+        readRecordedTask(WORKTREE, 'PROJ-1') >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
     }
 
     private TaskGit git() {
@@ -102,7 +103,7 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
     def "FR8: the container take bootstrap hands the owner's answer on in its bundle"() {
         given:
         def support = Stub(SandboxRunSupport) {
-            readTaskJson() >> freshRecord()
+            readRecordedTask() >> LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build'))
         }
         def containers = new ContainerTakeSupport(null, { cloneDir, taskId, definition, creds ->
             support
@@ -125,8 +126,7 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
         def boxStore = Mock(TaskLifecycleStore)
         def support = Mock(SandboxRunSupport) {
             taskRepository() >> boxStore
-            readTaskJson() >> recordWith(new RecordedOutcome.Completed())
-            readStateOrInitial(_) >> TaskState.atStageStart('build')
+            readRecordedTask() >> LoadedBranchFixtures.documents(recordWith(new RecordedOutcome.Completed()), StartStates.at('build'))
         }
         def console = new ScriptedConsoleIO()
         def runner = new ContainerResumeRunner(
@@ -142,7 +142,7 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
         1 * branches.ensureLocalTaskBranch(CLONE_DIR, 'PROJ-1') >> ADOPTED
 
         then:
-        2 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        2 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * boxStore.finishCleanup('PROJ-1')
         1 * support.disposeExistingEnvironment()
     }

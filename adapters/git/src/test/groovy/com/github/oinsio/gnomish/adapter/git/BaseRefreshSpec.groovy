@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
 import com.github.oinsio.gnomish.app.port.git.OriginContact
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
@@ -108,9 +109,10 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then: 'a task-level refusal, with both sides of the disagreement in the report'
         outcome instanceof BaseRefreshOutcome.Refused
-        def report = (outcome as BaseRefreshOutcome.Refused).report()
+        def report = (outcome as BaseRefreshOutcome.Refused).refusal().reason()
         report.contains(elsewhere)
         report.contains(originCommit)
+        replaceableBy(outcome) == 'Delete or re-point the local tag.'
 
         and: "the operator's tag is exactly where it was"
         gitOutput(clone, 'rev-parse', 'refs/tags/v1.0') == elsewhere
@@ -167,8 +169,10 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then:
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains(absent)
-        (outcome as BaseRefreshOutcome.Refused).report().contains('not a commit this clone holds')
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains(absent)
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains('cannot be found in this clone under that name')
+        replaceableBy(outcome) == "If this clone has a branch or a tag called 'abcdef1', delete or rename it. " +
+                'Otherwise fetch into this clone a branch of origin that holds the commit.'
     }
 
     def "FR8: an abbreviated commit the clone holds resolves to its full name offline"() {
@@ -226,9 +230,9 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then: 'a refusal naming both commits — git would have silently preferred the tag'
         outcome instanceof BaseRefreshOutcome.Refused
-        def report = (outcome as BaseRefreshOutcome.Refused).report()
-        report.contains(branchCommit)
-        report.contains(tagCommit)
+        def report = (outcome as BaseRefreshOutcome.Refused).refusal().reason()
+        report.contains("refs/heads/hotfix is ${branchCommit}, refs/tags/hotfix is ${tagCommit}")
+        replaceableBy(outcome) == 'On origin, rename the branch or the tag, whichever is not the base.'
 
         and: 'no fetch was attempted for either namespace'
         !recordedSubcommands(log).contains('fetch')
@@ -241,7 +245,28 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then:
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains('no-such-base')
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason()
+                .contains('neither refs/heads/no-such-base nor refs/tags/no-such-base exists there')
+        replaceableBy(outcome) == "Push a branch or a tag called 'no-such-base' to origin."
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): only the pinned namespace is read, so only it is named.
+    def "FR12: a pinned #kind origin no longer holds is refused by its kind, beside another ref of its name"() {
+        given:
+        gitOutput(origin, 'update-ref', other, 'refs/heads/develop')
+
+        when:
+        def outcome = refresh().refresh(clone, 'gone', kind)
+
+        then:
+        def reason = (outcome as BaseRefreshOutcome.Refused).refusal().reason().forLog()
+        reason == "Origin holds no ${label} named 'gone', which this task is pinned to."
+        replaceableBy(outcome) == "Restore the ${label} 'gone' on origin."
+
+        where:
+        kind | label | other
+        BaseRefKind.BRANCH | 'branch' | 'refs/tags/gone'
+        BaseRefKind.TAG | 'tag' | 'refs/heads/gone'
     }
 
     // Scenario: git/git-task-persistence / Unreachable remote creates no branch
@@ -270,7 +295,12 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then:
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains("no 'origin' remote")
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains("no 'origin' remote")
+
+        and: 'the remedy repairs the clone, since no other base would help'
+        def remedy = (outcome as BaseRefreshOutcome.Refused).refusal().remedy()
+        remedy instanceof BaseRemedy.RepairThenReturn
+        remedy.action().contains("Configure 'origin' in this clone")
     }
 
     // Scenario: git/git-task-persistence / The refresh runs under the network bounds and the clone lock
@@ -332,7 +362,7 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then: 'it falls through to the namespaces rather than sending a guess to origin'
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains(unheld)
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains(unheld)
         recordedSubcommands(log).count('ls-remote') == 1
         !recordedSubcommands(log).contains('fetch')
     }
@@ -360,8 +390,10 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then: 'origin still answers the probe, so the non-delivering fetch is a refusal, not an outage'
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains(expectedDetail)
-        (outcome as BaseRefreshOutcome.Refused).report().contains('authentication or permission')
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains(expectedDetail)
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains('either origin refused to serve it, or this clone could not store what origin sent')
+        (outcome as BaseRefreshOutcome.Refused).refusal().remedy() instanceof BaseRemedy.RepairThenReturn
+        (outcome as BaseRefreshOutcome.Refused).refusal().remedy().action().forLog().startsWith('On origin, check ')
 
         and: 'fail-closed: the stale tracking ref this clone still holds is never reported as fresh'
         !(outcome instanceof BaseRefreshOutcome.Refreshed)
@@ -400,7 +432,8 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
 
         then: 'the probe separates "declined" from "unreachable" without reading git\'s wording'
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains('uploadpack.allowAnySHA1InWant')
+        replaceableBy(outcome).contains('uploadpack.allowAnySHA1InWant')
+        replaceableBy(outcome).contains('push a branch that holds it')
     }
 
     def "FR9: a commit whose fetch fails against an unreachable origin is infrastructure"() {
@@ -471,5 +504,14 @@ class BaseRefreshSpec extends Specification implements BareGitRepoFixture {
         base | refspec || forced
         'develop' | 'refs/heads/develop:refs/remotes/origin/develop' || true
         'v1.0' | 'refs/tags/v1.0:refs/tags/v1.0' || false
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): the instruction is a value of its own, never the reason's tail.
+    //     The obstacle is this base, so the remedy leaves room for the way on without it.
+    private static String replaceableBy(BaseRefreshOutcome outcome) {
+        def refusal = (outcome as BaseRefreshOutcome.Refused).refusal()
+        def action = (refusal.remedy() as BaseRemedy.RepairOrReplace).action().forLog()
+        assert !refusal.reason().contains(action)
+        action
     }
 }

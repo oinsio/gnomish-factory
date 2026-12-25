@@ -13,7 +13,8 @@ import org.jspecify.annotations.Nullable;
  * {@code AttemptRecord.} prefix kept.
  *
  * <p>Implements FR13 of add-stage-engine; FR15 of add-manual-run; FR5 of
- * make-checkpoint-gate-durable; FR14 of define-executor-contract.
+ * make-checkpoint-gate-durable; FR14 of define-executor-contract; FR2, FR4 of
+ * model-task-run-aggregate.
  */
 final class AttemptRecordChecks {
 
@@ -27,7 +28,7 @@ final class AttemptRecordChecks {
         return value;
     }
 
-    /** A round sequence number cannot be negative (FR13). */
+    /** A round sequence number, or the number of the visit a round ran in, cannot be negative (FR13). */
     static int requireNonNegative(int value, String component) {
         if (value < 0) {
             throw new IllegalArgumentException("AttemptRecord." + component + " must not be negative");

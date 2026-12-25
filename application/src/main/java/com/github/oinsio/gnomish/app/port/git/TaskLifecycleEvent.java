@@ -2,14 +2,14 @@ package com.github.oinsio.gnomish.app.port.git;
 
 /**
  * The closed set of {@code TaskRepository} lifecycle writes that get a service commit
- * message (design D14): {@link #STARTED} for {@code createTask}, {@link #RESUMED} for
- * {@code appendDecision} (which also resets {@code outcome} to null in the same commit —
- * see {@code TaskRepository#appendDecision}) and for {@code resumeFrom} (the resumed write, which
- * consumes the outcome without a decision, FR7 of make-checkpoint-gate-durable — both begin a
- * resumed visit, so they share the label), {@link #APPROVED} for {@code approveCheckpoint}
- * (the write that opens a {@code manual} gate, FR3 of make-checkpoint-gate-durable), and one
- * variant per {@code TaskOutcome}
- * written by {@code recordOutcome} — {@link #COMPLETED}, {@link #PAUSED}, {@link
+ * message (design D14): {@link #STARTED} for {@code createTask}, {@link #RESUMED} for the
+ * three {@code RunCommand}s applied through {@code TaskRepository#apply} that open a visit with a
+ * decision or without one: the return with a reply, the arbiter's decision (each also clears
+ * {@code outcome} in the same commit) and the return with no reply (the resumed write, which
+ * consumes the outcome without a decision, FR7 of make-checkpoint-gate-durable), so they share the
+ * label; {@link #APPROVED} for the approval (the write that opens a {@code manual} gate, FR3 of
+ * make-checkpoint-gate-durable), and one variant per {@code TaskOutcome} an {@code End} records
+ * — {@link #COMPLETED}, {@link #PAUSED}, {@link
  * #ESCALATED}, {@link #ABORTED} — and {@link #ADMITTED} for the operator's admission, the commit
  * that closes a foreign range on the tip with no tree edit (design D27 of
  * harden-verification-integrity). Three service writes have events of their own (design D6 of

@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.Engine
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -49,8 +49,8 @@ class InPlaceRoundTokenSpec extends Specification implements AppAssemblyFixture 
 
         when: 'the in-place drive\'s assembly runs the stage'
         def run = assembly.assemble(new RunOrder(workspace, null, definition, false), context,
-                TaskState.atStageStart('build'), persistence, [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspace)), [:]))
-        def outcome = new Engine().run(definition, context, TaskState.atStageStart('build'),
+                StartStates.at('build'), persistence, [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspace)), [:]))
+        def outcome = new Engine().run(definition, context, StartStates.at('build'),
                 new DirectoryWorkspace(workspace), run.ports())
 
         then: 'the round ran and was recorded with its task and stage, and no token'

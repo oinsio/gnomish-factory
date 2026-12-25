@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.*
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
@@ -13,11 +12,18 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -69,15 +75,30 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
      * already stubbed (FR1 of fix-envelope-medium).
      */
     Closure<Optional<TaskState>> stateRead = {
-        Optional.of(TaskState.atStageStart('build'))
+        Optional.of(StartStates.at('build'))
     }
 
     /** The tip's classified shape, as the delivered cleanup reads it (FR4 of fix-terminal-receipt-convergence). */
     Closure<BranchShape> shapeRead = {
-        new BranchShape.InProgress()
+        new BranchShape.Run(new RunState.InProgress())
     }
 
     TaskEnvironmentDisposal worktreeDisposal = Mock(TaskEnvironmentDisposal)
+
+    /** The run the last applied write landed, read by the features that assert what it carried. */
+    TaskRun landed
+
+    /**
+     * The answer of the write over the tip as the spec records it — the task run's own, as the
+     * lifecycle write gives it (design D17 of model-task-run-aggregate) — keeping an applied run.
+     */
+    private RunChange written(String taskId, RunCommand command) {
+        def answer = RunRepositoryDouble.answer(record.run(stateRead.call().get()), taskId, command)
+        if (answer instanceof RunChange.Applied) {
+            landed = (answer as RunChange.Applied).run()
+        }
+        answer
+    }
 
     def setup() {
         cloneDir = tempDir.resolve('my-project')
@@ -98,8 +119,17 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
             cellsHanded << args[2]; persistence
         }
         store.readRecordedState(_, _) >> { stateRead.call() }
-        store.readTaskRecord(_, _) >> { Optional.ofNullable(record) }
-        branches.readDelivered(_, _) >> new DeliveredBranchState(freshRecord().context(), TaskState.atStageStart('build'))
+        store.readRecordedTask(_, _) >> {
+            Optional.ofNullable(record).map {
+                new RecordedTask(it, stateRead.call())
+            }
+        }
+        branches.readDelivered(_, _) >> { deliveredRead.call() }
+    }
+
+    /** What the read behind a delivered tip answers. */
+    Closure<DeliveredRecord> deliveredRead = {
+        new DeliveredRecord.Read(new DeliveredBranchState(freshRecord().context(), StartStates.at('build')))
     }
 
     ScriptedConsoleIO console = unreadableConsole()
@@ -163,8 +193,8 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
     // FR7, FR12, D13 of add-base-ref-resolution: a manual resume binds the law from the LOCAL tip
     // of the ref its branch is pinned to — the clone's own checkout plays no part, so a task
     // pinned to release/1.18 keeps reading release/1.18's law in a clone sitting on main. The pin
-    // records the namespace (D7, revised 2026-09-10), so the revision is fully qualified and a
-    // local tag planted over the branch name cannot win git's bare-name lookup here either.
+    // records the namespace (D7, revised 2026-09-10), so the law is bound to the ref of that full
+    // name and a local tag planted over the branch name cannot win git's lookup here either.
     def "binds the resumed law from the task's pinned base ref, not from the clone's checkout"() {
         given:
         record = recordPinnedTo('release/1.18')
@@ -174,7 +204,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
 
         then:
         lawBindings == [
-            new LawBinding.AtRevision(cloneDir, 'refs/heads/release/1.18')
+            new LawBinding.AtRef(cloneDir, 'refs/heads/release/1.18')
         ]
     }
 
@@ -223,7 +253,9 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
 
         and: 'the engine really continued, and the run reached its terminal boundary'
         executor.requests.size() == 1
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Completed, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Completed, TrackerWrite.OWED)
+        })
     }
 
     // FR8: --discard-work resets to HEAD instead, so the loop replays the round clean. The two are
@@ -284,6 +316,33 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         0 * worktreeDisposal._
     }
 
+    // UX2 of model-task-run-aggregate (design D3 as amended 2026-12-20): a delivered task whose
+    // record cannot be read is refused as `gnomish status <task>` refuses a tip of that shape, and
+    // nothing is written.
+    def "UX2: refuses a delivered branch whose completed record cannot be read, with the diagnosis, writing nothing"() {
+        given:
+        record = null
+        shapeRead = {
+            new BranchShape.Delivered()
+        }
+        def shape = new BranchShape.UnsupportedVersion('task.json', 1, 2)
+        deliveredRead = {
+            new DeliveredRecord.Unreadable(shape)
+        }
+
+        when:
+        resume()
+
+        then:
+        def refused = thrown(BranchShapeRefusedException)
+        new RunExitCodeMapper().getExitCode(refused) == 7
+        console.printed.join('') == new BranchShapeReportRenderer().renderText('PROJ-1', shape) + '\n'
+        executor.requests.isEmpty()
+        0 * lifecycleStore._
+        0 * salvager._
+        0 * worktreeDisposal._
+    }
+
     // FR4 of fix-terminal-receipt-convergence: a completed tip that still carries its envelope gets
     // the cleanup commit through the one cleanup owner take uses, then loses its worktree — before
     // the summary is printed, so the report states a settled task.
@@ -291,7 +350,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         record = recordWith(new RecordedOutcome.Completed())
         shapeRead = {
-            new BranchShape.CompletedUncleaned()
+            new BranchShape.Run(new RunState.CompletedUncleaned())
         }
 
         when:
@@ -306,7 +365,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         and:
         console.printed.join('').contains('PROJ-1')
         executor.requests.isEmpty()
-        0 * lifecycleStore.recordOutcome(_, _, _)
+        0 * lifecycleStore.apply(_, { it instanceof RunCommand.End })
     }
 
     // FR5, FR8, UX2; FR3, NFR-R1 of make-run-headless: outcome `escalated` with --decision appends
@@ -324,11 +383,11 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         resume('use postgres')
 
         then: 'the answer is recorded as the operator\'s, scoped to the stage it answers, with the reset state'
-        1 * lifecycleStore.appendDecision('PROJ-1', {
-            it.body() == 'use postgres' && it.author() == 'operator' && it.stage() == 'build'
-        }, {
-            it.attemptsUsed() == 0
-        })
+        1 * lifecycleStore.apply('PROJ-1', {
+            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'use postgres' &&
+            it.decision().author() == 'operator' && it.decision().stage() == 'build'
+        }) >> { String id, RunCommand command -> written(id, command) }
+        landed.state().attemptsUsed() == 0
 
         and: 'the question was not restated — the flag answered it'
         !console.printed.any {
@@ -337,7 +396,9 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
 
         and: 'and the run continued to its terminal boundary'
         executor.requests.size() == 1
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Completed, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Completed, TrackerWrite.OWED)
+        })
     }
 
     // FR4 of make-run-headless: no --decision over an AttemptsExhausted park resumes on the reset
@@ -348,20 +409,22 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         def report = new EscalationReport.AttemptsExhausted(3)
         record = recordWith(new RecordedOutcome.Escalated(report), report)
         stateRead = {
-            Optional.of(new TaskState(new Position.AtStage('build'), 2, [], TaskState.atStageStart('build').totals(), ExecutorVersions.none()))
+            Optional.of(StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], StartStates.at('build').totals(), ExecutorVersions.none()))
         }
 
         when:
         resume()
 
         then: 'one commit: the reset state, before any round'
-        1 * lifecycleStore.resumeFrom('PROJ-1', {
-            it.attemptsUsed() == 0 && it.position() == new Position.AtStage('build')
-        }) >> {
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
             assert executor.requests.isEmpty()
+            written(id, command)
         }
-        0 * lifecycleStore.appendDecision(_, _, _)
-        0 * lifecycleStore.approveCheckpoint(_, _, _)
+        landed.state().attemptsUsed() == 0 && landed.state().position() == new Position.AtStage('build')
+        0 * lifecycleStore.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
+        0 * lifecycleStore.apply(_, { it instanceof RunCommand.Approve })
         executor.requests.size() == 1
     }
 
@@ -384,7 +447,11 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
             it.contains('which database?') && it.contains('--resume=PROJ-1 [--decision="..."]')
         }
 
-        and:
+        and: 'the return is asked of the write, which lands nothing for a question still asked'
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed == null
         executor.requests.isEmpty()
         0 * lifecycleStore._
         0 * salvager._
@@ -418,9 +485,14 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         !console.printed.any {
             it.contains(TerminalOutcomeRender.checkpointLine('build'))
         }
-        1 * lifecycleStore.resumeFrom('PROJ-1', TaskState.atStageStart('build'))
-        0 * lifecycleStore.approveCheckpoint(_, _, _)
-        0 * lifecycleStore.appendDecision(_, _, _)
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state() == StartStates.at('build')
+        0 * lifecycleStore.apply(_, { it instanceof RunCommand.Approve })
+        0 * lifecycleStore.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
         executor.requests.size() == 1
     }
 
@@ -435,24 +507,32 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         record = recorded == null ? freshRecord() : recordWith(recorded, report)
         stateRead = {
-            Optional.of(new TaskState(new Position.AwaitingApproval('build'), 0, [], TaskState.atStageStart('build').totals(), ExecutorVersions.none()))
+            Optional.of(StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], StartStates.at('build').totals(), ExecutorVersions.none()))
         }
 
         when:
         resume()
 
-        then: 'the approval commit names the gate read off the tip and the approved state'
-        1 * lifecycleStore.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'), {
-            it.position() == new Position.PipelineEnd()
+        then: 'one approval names the gate read off the tip; the task run decides the state past it'
+        1 * lifecycleStore.apply('PROJ-1', {
+            it instanceof RunCommand.Approve && it.gate() == new Position.AwaitingApproval('build')
+        }) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state().position() == new Position.PipelineEnd()
+        0 * lifecycleStore.apply(_, {
+            !(it instanceof RunCommand.Approve)
         })
-        0 * lifecycleStore.resumeFrom(_, _)
-        0 * lifecycleStore.appendDecision(_, _, _)
         0 * salvager._
 
         and: 'the engine continued past the gate: no re-park, the pipeline end recorded'
         executor.requests.isEmpty()
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Completed, TrackerWrite.OWED)
-        0 * lifecycleStore.recordOutcome(_, _ as TaskOutcome.Paused, _)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Completed, TrackerWrite.OWED)
+        })
+        0 * lifecycleStore.apply(_, {
+            EndCommands.ends(it, RecordedOutcome.Paused)
+        })
 
         where:
         label | recorded | report
@@ -473,7 +553,9 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         stop.stopRecord().contains("--dir=${cloneDir} --resume=PROJ-1")
 
         and:
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Escalated, TrackerWrite.NONE)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Escalated, TrackerWrite.NONE)
+        })
         0 * lifecycleStore.confirmTerminalWrite(_)
         0 * lifecycleStore.finishCleanup(_)
         1 * worktrees.cleanUp(cloneDir, worktree, _ as TaskOutcome.Escalated)
@@ -488,7 +570,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         record = recorded == null ? freshRecord() : recordWith(recorded, recorded instanceof RecordedOutcome.Escalated ? recorded.report() : null)
         if (gate) {
             stateRead = {
-                Optional.of(new TaskState(new Position.AwaitingApproval('build'), 0, [], TaskState.atStageStart('build').totals(), ExecutorVersions.none()))
+                Optional.of(StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], StartStates.at('build').totals(), ExecutorVersions.none()))
             }
         }
 
@@ -532,7 +614,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
 
         and: 'nothing was run or written'
         executor.requests.isEmpty()
-        0 * lifecycleStore.recordOutcome(_, _, _)
+        0 * lifecycleStore.apply(_, { it instanceof RunCommand.End })
     }
 
     // FR1, design D2 of fix-envelope-medium: on the manual-run paths an empty read at HEAD is an
@@ -568,7 +650,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
             // that second read is emptied — the first one must answer, or the run never gets there.
             int reads = 0
             it.stateRead = {
-                reads++ == 0 ? Optional.of(TaskState.atStageStart('build')) : Optional.<TaskState> empty()
+                reads++ == 0 ? Optional.of(StartStates.at('build')) : Optional.<TaskState> empty()
             }
         }
     }
@@ -584,7 +666,9 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         resume()
 
         then:
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Aborted, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Aborted, TrackerWrite.OWED)
+        })
         1 * worktrees.cleanUp(cloneDir, worktree, _ as TaskOutcome.Aborted)
 
         and:

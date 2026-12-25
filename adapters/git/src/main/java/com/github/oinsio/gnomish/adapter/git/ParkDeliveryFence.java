@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import java.nio.file.Path;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,7 +40,7 @@ import org.slf4j.LoggerFactory;
  * push ({@link ClosingPush}); it registers nothing itself.
  *
  * <p>Implements FR4, FR5, NFR-R2, NFR-O1, UX2 of fix-lifecycle-push; FR7, FR8, NFR-O2, UX2, UX3
- * of bound-subprocess-commands; FR13 of tighten-spec-contract.
+ * of bound-subprocess-commands; FR13 of tighten-spec-contract; FR12 of fix-torn-pair-read.
  */
 public final class ParkDeliveryFence {
 
@@ -66,26 +68,27 @@ public final class ParkDeliveryFence {
      * @param taskId the parking task's tracker id; never blank
      * @return {@link ParkDeliveryVerdict.Delivered} when origin carries the tip (or there is no
      *     origin, or no branch), {@link ParkDeliveryVerdict.Undelivered} with the report note when
-     *     both attempts failed
+     *     both attempts failed or the clone could not read the tip
      */
     public ParkDeliveryVerdict ensureDelivered(Path cloneDir, String taskId) {
         if (!origin.isConfigured(cloneDir)) {
             return new ParkDeliveryVerdict.Delivered();
         }
         String branch = TaskIdSanitizer.branchName(taskId);
-        Optional<String> tip = localTip.read(cloneDir, taskId);
+        Optional<String> tip;
+        try {
+            tip = localTip.read(cloneDir, taskId);
+        } catch (BranchTipUnavailableException unread) {
+            // The branch may be there with a park origin lacks, so the report says nobody knows
+            //     (FR12 of fix-torn-pair-read). The park itself still proceeds (FR5).
+            logTipUnreadable(cloneDir, taskId, branch, unread);
+            return new ParkDeliveryVerdict.Undelivered(ParkDeliveryNotes.unverified(
+                    taskId, "was not attempted, because its tip could not be read in this clone"));
+        }
         if (tip.isEmpty()) {
             // A park always records its outcome on this branch first, so by the time the fence runs
-            // the branch is there — an unreadable tip means the ref read itself failed (a branch
-            // deleted from under the run, a damaged clone). Nothing can be verified or pushed, so
-            // the park proceeds (FR5), but the operator gets the one line that says the delivery
-            // check never actually ran rather than a silent pass (NFR-O1).
-            log.warn(
-                    OperatorEvent.PARK_FENCE_TIP_UNREADABLE.head()
-                            + "park delivery fence skipped, local branch tip unreadable: taskId={}, branch={}, cloneDir={}",
-                    taskId,
-                    branch,
-                    cloneDir);
+            // a missing branch was deleted from under the run. Nothing can be verified or pushed.
+            logTipUnreadable(cloneDir, taskId, branch, null);
             return new ParkDeliveryVerdict.Delivered();
         }
         if (remoteTip.carries(cloneDir, taskId, tip.get())) {
@@ -114,9 +117,24 @@ public final class ParkDeliveryFence {
                     taskId,
                     branch,
                     result.stderr().forLog());
-            return new ParkDeliveryVerdict.Undelivered(ParkDeliveryNotes.behind(branch));
+            return new ParkDeliveryVerdict.Undelivered(ParkDeliveryNotes.behind(taskId));
         }
         return new ParkDeliveryVerdict.Delivered();
+    }
+
+    /**
+     * The one line that says the delivery check never actually ran, rather than a silent pass
+     * (NFR-O1): the park proceeds (FR5).
+     */
+    private static void logTipUnreadable(
+            Path cloneDir, String taskId, String branch, @Nullable BranchTipUnavailableException unread) {
+        log.warn(
+                OperatorEvent.PARK_FENCE_TIP_UNREADABLE.head()
+                        + "park delivery fence skipped, local branch tip unreadable: taskId={}, branch={}, cloneDir={}",
+                taskId,
+                branch,
+                cloneDir,
+                unread);
     }
 
     /**
@@ -134,7 +152,7 @@ public final class ParkDeliveryFence {
                     taskId,
                     branch);
             return new ParkDeliveryVerdict.Undelivered(
-                    ParkDeliveryNotes.unverified(branch, "was interrupted before it finished"));
+                    ParkDeliveryNotes.unverified(taskId, "was interrupted before it finished"));
         }
         RemoteBranchTip.Carriage carriage = remoteTip.confirm(cloneDir, taskId, tip);
         if (carriage == RemoteBranchTip.Carriage.CARRIES) {
@@ -149,7 +167,7 @@ public final class ParkDeliveryFence {
                             + "park delivery push timed out, origin confirmed behind, parking anyway: taskId={}, branch={}",
                     taskId,
                     branch);
-            return new ParkDeliveryVerdict.Undelivered(ParkDeliveryNotes.behind(branch));
+            return new ParkDeliveryVerdict.Undelivered(ParkDeliveryNotes.behind(taskId));
         }
         log.warn(
                 OperatorEvent.PARK_FENCE_TIMED_OUT_ORIGIN_SILENT.head()
@@ -158,6 +176,6 @@ public final class ParkDeliveryFence {
                 taskId,
                 branch);
         return new ParkDeliveryVerdict.Undelivered(ParkDeliveryNotes.unverified(
-                branch, "was cut off on its deadline and origin did not answer the re-check"));
+                taskId, "was cut off on its deadline and origin did not answer the re-check"));
     }
 }

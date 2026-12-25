@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -39,9 +39,9 @@ class UsageHistoryUnreadableCommitSpec extends Specification implements UsageHis
     // Scenario: cli/task-inspection / Unreadable historical commit is skipped, not fatal
     def "FR16: an unreadable mid-history commit is skipped with a warning naming it, and the walk still renders"() {
         given: 'a first readable round'
-        taskRepository().createTask(new TaskContext('PROJ-20', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-20', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def first = round('PROJ-20', 'implement', 0, AttemptRecord.Result.QUALITY_FAILURE, 500, 50)
-        def afterFirst = TaskState.atStageStart('implement').recordQualityFailure(first, ExecutorVersions.none())
+        def afterFirst = StartStates.at('implement').recordQualityFailure(first, ExecutorVersions.none())
         persistRound('PROJ-20', afterFirst, 'implement', 0)
 
         and: 'a mid-history commit whose state.json is unparseable'
@@ -75,20 +75,20 @@ class UsageHistoryUnreadableCommitSpec extends Specification implements UsageHis
 
     def "FR16: an unsupported state.json version in history is skipped too, not a thrown refusal"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-21', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-21', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def first = round('PROJ-21', 'implement', 0, AttemptRecord.Result.PASSED, 100, 10)
-        persistRound('PROJ-21', TaskState.atStageStart('implement').recordUnburnedRound(first, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-21', StartStates.at('implement').recordUnburnedRound(first, ExecutorVersions.none()), 'implement', 0)
 
         and: 'a mid-history commit declaring a state-file version this factory does not support'
         def worktree = worktreeFor('PROJ-21')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
-        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":2')
+        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*2/, '"version":1')
         runner.run(worktree, 'add', '-A')
-        runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 2')
+        runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 1')
 
         and: 'a later readable round'
         def second = round('PROJ-21', 'implement', 1, AttemptRecord.Result.PASSED, 200, 20)
-        persistRound('PROJ-21', TaskState.atStageStart('implement')
+        persistRound('PROJ-21', StartStates.at('implement')
                 .recordUnburnedRound(first, ExecutorVersions.none()).recordUnburnedRound(second, ExecutorVersions.none()), 'implement', 1)
 
         when:

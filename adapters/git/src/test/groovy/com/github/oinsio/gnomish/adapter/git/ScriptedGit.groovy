@@ -85,6 +85,16 @@ final class ScriptedGit implements GitRunner {
         ], 0, FactoryCloneRefFormat.REQUIRED + '\n')
     }
 
+    /**
+     * The answer of a reporting fetch ({@code GitTransfer.reportingFetch}) that exited zero: one line
+     * of a new ref for each entry of {@code landed}, the full local ref name to the id it now holds.
+     */
+    static GitCommandResult fetched(Map<String, String> landed) {
+        GitCommandResult.of(0, landed.collect { ref, id ->
+            "* ${'0' * 40} ${id} ${ref}\n"
+        }.join(''), '')
+    }
+
     /** Answers every invocation starting with {@code prefix} with {@code result}. */
     ScriptedGit answer(List<String> prefix, GitCommandResult result) {
         rows << new Row(prefix, { result })
@@ -116,6 +126,94 @@ final class ScriptedGit implements GitRunner {
             queue.size() > 1 ? queue.removeFirst() : queue.first()
         })
         this
+    }
+
+    /**
+     * Answers every {@code show-ref} of a clone whose task branch is at {@code tip} and whose register
+     * names {@code register}, under the ref names the call asked for: the reading of the pair ({@link
+     * ShownPair}), and the two questions about one ref ({@link RefLookup}). A branch, local or
+     * tracking, is at {@code tip}; every other ref answers {@code register}.
+     */
+    ScriptedGit showsPair(String tip, String register = tip) {
+        answer([ShownPair.COMMAND, '--exists'], 0)
+        answer([ShownPair.COMMAND, '--verify']) { Call reading ->
+            String ref = reading.argv.last()
+            GitCommandResult.of(0, "${ref.contains('/gnomish/') ? tip : register} ${ref}\n", '')
+        }
+        answer([ShownPair.COMMAND]) { Call reading ->
+            def (String branch, String name) = reading.argv.takeRight(2)
+            GitCommandResult.of(0, "${tip} ${branch}\n${register} ${name}\n", '')
+        }
+    }
+
+    /** {@link #showsPair} for a clone that holds the task branch and no register, as git reports one. */
+    ScriptedGit showsNoRegister(String tip) {
+        misses('refs/gnomish-factory/*')
+        misses('refs/remotes/origin/gnomish-factory/*')
+        answer([ShownPair.COMMAND, '--exists'], 0)
+        answer([ShownPair.COMMAND, '--verify']) { Call reading ->
+            GitCommandResult.of(0, "${tip} ${reading.argv.last()}\n", '')
+        }
+        answer([ShownPair.COMMAND]) { Call reading ->
+            GitCommandResult.of(0, "${tip} ${reading.argv[-2]}\n", '')
+        }
+    }
+
+    /** Answers the read of {@code ref} alone ({@link RefLookup}) with {@code id}. */
+    ScriptedGit holds(String ref, String id) {
+        answer([
+            ShownPair.COMMAND,
+            '--verify',
+            ref
+        ], 0, "${id} ${ref}\n")
+        answer([
+            ShownPair.COMMAND,
+            '--exists',
+            ref
+        ], 0)
+    }
+
+    /**
+     * Answers the read of {@code ref} alone as git does for a ref the clone does not hold; a glob names
+     * several. The store itself is sound ({@link #confirmsMissing}).
+     */
+    ScriptedGit misses(String ref = '*') {
+        confirmsMissing()
+        answer([
+            ShownPair.COMMAND,
+            '--verify',
+            ref
+        ], 128, '', 'fatal: not a valid ref')
+        answer([
+            ShownPair.COMMAND,
+            '--exists',
+            ref
+        ], 2, '', 'error: reference does not exist')
+    }
+
+    /**
+     * Answers the confirmation {@link RefLookup} asks for after git reported a ref as missing: the store
+     * was read, since it holds the {@code HEAD} of the main worktree. {@link #misses} includes it; a spec
+     * that scripts the answers for a missing ref itself adds it.
+     */
+    ScriptedGit confirmsMissing() {
+        answer([
+            ShownPair.COMMAND,
+            '--exists',
+            'main-worktree/HEAD'
+        ], 0)
+    }
+
+    /**
+     * Answers what {@code HEAD} names ({@link RefLookup#head}) with {@code ref}. The ref itself is
+     * answered by {@link #holds} or {@link #misses}.
+     */
+    ScriptedGit headNames(String ref) {
+        answer([
+            'symbolic-ref',
+            '--quiet',
+            'HEAD'
+        ], 0, "${ref}\n")
     }
 
     /**
@@ -189,7 +287,7 @@ final class ScriptedGit implements GitRunner {
         if (row == null) {
             throw new AssertionError("ScriptedGit: no row matches: ${call}" as Object)
         }
-        row.answer.call()
+        row.answer.call(call)
     }
 
     /** {@code argv} after its leading {@code -c <name>=<value>} pairs. */

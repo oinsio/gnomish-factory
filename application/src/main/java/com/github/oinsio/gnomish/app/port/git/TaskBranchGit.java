@@ -47,7 +47,9 @@ public interface TaskBranchGit {
      *     BranchAdoption.AlreadyLocal}, or {@link BranchAdoption.Nowhere} when the branch exists
      *     nowhere; the first two are the {@link LocalTaskBranch} a writer's entry accepts
      * @throws BranchLocationUnavailableException if the lookup could not reach origin
+     * @throws BranchUndeliveredException if origin carries the branch and the fetch did not deliver it
      * @throws BranchLocationRefusedException if git's object validation refused the branch
+     * @throws BranchTipUnavailableException if the clone could not read a ref of its own
      * @throws DivergedBranchException if the local and delivered tips share no ancestry
      *     relationship and no claim is held on the task — the discard that resolves divergence is
      *     the claim protocol's arbitration (FR8 of harden-task-branch-contract)
@@ -57,19 +59,30 @@ public interface TaskBranchGit {
     /**
      * Adopts {@code taskId}'s branch over the location the caller's own {@link #locate} just
      * answered — the same owner and the same ref transaction as {@link #ensureLocalTaskBranch},
-     * with no second lookup (design D9, D11 of fix-terminal-receipt-convergence): a caller that
+     * with no second lookup unless the create is refused (design D9, D11 of
+     * fix-terminal-receipt-convergence): a caller that
      * already located the branch, so its touchpoint fetch has already refreshed the tracking ref
      * and the register, adopts over that answer rather than asking origin twice. A local branch
      * answers already local without being reconciled; the reconcile stays the caller's.
+     *
+     * <p>When the clone's register moved since {@code location} was observed, the branch is located
+     * again and the newer observation is adopted (design D4 of fix-torn-pair-read). So the head can
+     * stand at a newer tip than {@code location} carries, and a caller that acts on the branch after
+     * this call reads it again.
      *
      * @param cloneDir the clone the branch was located in; never null
      * @param taskId the tracker's original taskId; never null
      * @param location what {@link #locate} answered for {@code taskId} in {@code cloneDir}; never
      *     null
-     * @return adopted at the tracking tip, already local, or nowhere for {@link
-     *     BranchLocation.NotFound}
-     * @throws BranchLocationUnavailableException for {@link BranchLocation.Unavailable}
-     * @throws BranchLocationRefusedException for {@link BranchLocation.Refused}
+     * @return adopted at the tip last observed, already local, or nowhere when {@code location} or a
+     *     later locate is {@link BranchLocation.NotFound}
+     * @throws BranchLocationUnavailableException if {@code location} is not established, or origin
+     *     could not be reached when the branch was located again
+     * @throws BranchUndeliveredException if origin carries the branch and the fetch did not deliver it
+     *     at either
+     * @throws BranchLocationRefusedException if git's object validation refused the branch at either
+     * @throws IllegalStateException if the create was refused every time it was tried, with no local
+     *     branch and origin still answering
      */
     BranchAdoption adopt(Path cloneDir, String taskId, BranchLocation location);
 
@@ -80,6 +93,9 @@ public interface TaskBranchGit {
      * @param cloneDir the clone to search; never null
      * @param taskId the tracker's original taskId; never null
      * @return the branch's location; never null
+     * @throws BranchTipUnavailableException when the clone could not read a ref of its own, which is
+     *     never {@link BranchLocation.Unavailable}, the answer about {@code origin} (FR14 of
+     *     fix-torn-pair-read)
      */
     BranchLocation locate(Path cloneDir, String taskId);
 
@@ -95,8 +111,11 @@ public interface TaskBranchGit {
      * @return the tip's shape; never null and never a thrown content failure
      * @throws BranchLocationUnavailableException when the lookup could not establish whether the
      *     branch exists at all (FR6)
-     * @throws BranchTipUnavailableException when the branch was located but a read of its tip did
-     *     not run to its own exit, so no fact about the tip was established (FR6)
+     * @throws BranchUndeliveredException when origin carries the branch and the fetch did not deliver
+     *     it (FR15 of fix-torn-pair-read)
+     * @throws BranchTipUnavailableException when the clone could not read a ref of its own while the
+     *     branch was located, or a read of the located tip did not run to its own exit, so no fact
+     *     about the tip was established (FR6)
      */
     BranchShape classifyShape(Path cloneDir, String taskId);
 
@@ -115,6 +134,8 @@ public interface TaskBranchGit {
      * @return the tip's shape — {@link BranchShape.Bare} for {@link BranchLocation.NotFound}; never
      *     null
      * @throws BranchLocationUnavailableException for {@link BranchLocation.Unavailable} (FR6)
+     * @throws BranchUndeliveredException for {@link BranchLocation.Undelivered} and {@link
+     *     BranchLocation.OriginRead.Undelivered} (FR15 of fix-torn-pair-read)
      * @throws BranchTipUnavailableException when a read of the located tip did not run to its own
      *     exit (FR6)
      */
@@ -124,7 +145,12 @@ public interface TaskBranchGit {
      * Lists one row per task branch reachable from {@code cloneDir}, for {@code gnomish status}.
      *
      * @param cloneDir the clone to list; never null
-     * @return the rows, possibly empty; never null
+     * @return the rows, possibly empty; never null. A branch git refused to read is a {@link
+     *     TaskListRow.Unread} beside the others (FR13 of fix-torn-pair-read)
+     * @throws TaskListingFailedException if git refused the enumeration of the branches
+     * @throws BranchTipUnavailableException if the enumeration or the read of a branch was cut off, or
+     *     if git listed no branch and the clone's ref store could not be read (FR12 of
+     *     fix-torn-pair-read)
      */
     List<TaskListRow> list(Path cloneDir);
 
@@ -138,13 +164,18 @@ public interface TaskBranchGit {
     BranchStateResult readState(Path cloneDir, String taskId);
 
     /**
-     * Reads the delivered (remote-tracking) state of {@code taskId}'s branch, for reconcile.
+     * Reads the record behind {@code taskId}'s delivered tip, the {@code Completed} commit, for the
+     * finish that never reached the tracker and for {@code run --resume} of a delivered task.
+     *
+     * <p>Implements NFR-R2, UX2 of model-task-run-aggregate (design D3 as amended 2026-12-20).
      *
      * @param cloneDir the clone to read from; never null
      * @param taskId the tracker's original taskId; never null
-     * @return the delivered branch state; never null
+     * @return the delivered record, or the shape of the file of that commit that could not be read;
+     *     never null. A commit that carries no state files, and an origin that could not be asked,
+     *     are thrown as before
      */
-    DeliveredBranchState readDelivered(Path cloneDir, String taskId);
+    DeliveredRecord readDelivered(Path cloneDir, String taskId);
 
     /**
      * Pushes {@code taskId}'s branch and its factory register best-effort, as the clone holds them,

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -44,7 +45,7 @@ class StateConsultWireSpec extends Specification {
 
     private static TaskState stateWith(Stop stop) {
         def record = AttemptRecords.of(0, AttemptRecord.Result.DECISION_NEEDED, STARTED_AT, [], ExecutorUsage.none(), [], stop)
-        new TaskState(new Position.AtStage('implement'), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.AtStage('implement'), StageVisit.first(), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     private static String write(TaskState state) {

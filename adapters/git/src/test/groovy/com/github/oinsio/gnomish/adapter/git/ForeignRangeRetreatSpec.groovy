@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.port.git.DivergenceOutcome
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
 import spock.lang.Specification
@@ -43,7 +44,7 @@ class ForeignRangeRetreatSpec extends Specification implements ForeignRangeOrigi
         warned[0].contains("discardedTip=${foreign}") && warned[0].contains("adoptedOriginTip=${parked}")
 
         and: "the shape is the registered commit's"
-        shape(clone) instanceof BranchShape.Parked
+        shape(clone) == new BranchShape.Run(new RunState.Parked())
 
         when: 'the resume-start push runs'
         new GitTaskBranches(runner, TENURE, VirtualTimeGitRetries.gitInfrastructure())

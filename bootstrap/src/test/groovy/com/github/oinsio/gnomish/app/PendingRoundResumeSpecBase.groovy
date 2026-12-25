@@ -5,11 +5,14 @@ import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext
 import com.github.oinsio.gnomish.adapter.git.*
 import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.app.PendingRoundKills.Kill
+import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
 import com.github.oinsio.gnomish.app.port.git.RunRound
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
+import com.github.oinsio.gnomish.app.project.RegisteredClone
+import com.github.oinsio.gnomish.app.take.AdvisoryNote
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
@@ -43,10 +46,29 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
 
     final TaskGit git = TaskGitFixture.real(runner)
 
+    /** The clone as a run on a task branch registers it: its worktree folder holds the host's working copy. */
+    private RegisteredClone registered
+
+    /**
+     * The registered clone over {@link #clone}, made on first use (D23 of model-task-run-aggregate):
+     * the host's lifecycle store writes in the task's worktree under its folder, as a run's does.
+     */
+    protected RegisteredClone registered() {
+        if (registered == null) {
+            registered = RegisteredCloneFixture.registered(tempDir.resolve('home'), clone)
+        }
+        registered
+    }
+
+    /** The host's working copy: the task's worktree at its deterministic path in the registered clone. */
+    protected Path hostWorkingCopy() {
+        TaskWorktreePath.resolve(registered(), TASK)
+    }
+
     /** What a second instance's pickup reads at the register: on the host after its leftovers are handled. */
     protected PendingVerification recognise(String mode) {
         mode == 'host'
-                ? NoSalvageOverVerification.onHost(git.worktrees(), tempDir.resolve('worktree'), TASK, false)
+                ? NoSalvageOverVerification.onHost(git.worktrees(), hostWorkingCopy(), TASK, false)
                 : new SnapshotTipCheck(runner, clone).inspect(TASK).orElse(null)
     }
 
@@ -58,14 +80,17 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
 
     /** One instance's host run as a git-mode {@code run} assembles it, over the task's one worktree. */
     private TaskOutcome hostRun(RecordingEventListener listener, PendingVerification pending, Kill kill) {
-        def workingCopy = tempDir.resolve('worktree')
+        def workingCopy = hostWorkingCopy()
         if (!Files.exists(workingCopy)) {
-            worktree()
+            Files.createDirectories(workingCopy.parent)
+            gitOutput(clone, 'worktree', 'add', workingCopy.toString(), BRANCH)
         }
         def taskGit = kill.git == null ? git : TaskGitFixture.real(kill.git)
         def run = RunRound.of(clone, pending)
+        // As GitModeRunner attaches it: an arbiter's decision lands through the task's repository.
         def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(new VirtualClock()))
                 .withHostGitPush(taskGit.midRoundPush(), run)
+                .withDecisionLog(taskGit.store().taskRepository(registered()), AdvisoryNote.NONE)
         def persistence = taskGit.store().attemptPersistence(workingCopy, TASK, run.rounds())
         resumed(assembly, workingCopy, kill.persistence(persistence), new DirectoryWorkspace(workingCopy), listener, kill)
     }
@@ -83,7 +108,12 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         }, git, clone, TASK, cell)
         def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), git, clone, TASK, cell, clock),
                 NoCommandCheckEnvironments.SOURCE, freshBoxes(), objects(), new RemoteAttemptDelivery(git, clone, TASK), cell, pending, kill.disk, GitAttemptChanges.in(git, clone))
+        // As ContainerRunSupport attaches it: the object medium's repository behind the closing push.
+        def repository = new PushBestEffortTaskLifecycleStore(
+                new GitObjectsTaskRepository(objects(), git, clone, new VirtualClock(), this.git.epochs()),
+                git, clone, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
         def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
+                .withDecisionLog(repository, AdvisoryNote.NONE)
         def persistence = new PushBestEffortAttemptPersistence(
                 new EnvironmentAttemptPersistence(roundBox, git, clone, objects(), cell, this.git.epochs(), new VirtualClock()),
                 new BestEffortClosingPush(git), clone)

@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
@@ -14,12 +13,15 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -82,7 +84,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
      * impossible-state scenario can empty it (FR1 of fix-envelope-medium).
      */
     Closure<Optional<TaskState>> stateRead = {
-        Optional.of(TaskState.atStageStart('build'))
+        Optional.of(StartStates.at('build'))
     }
 
     private GitModeRunner runner() {
@@ -104,7 +106,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
 
         when:
         runner.run(new RunOrder(cloneDir, null, completingPipeline(), false),
-                context(), TaskState.atStageStart('build'))
+                context(), StartStates.at('build'))
 
         then:
         attached.size() == 1
@@ -122,7 +124,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
         System.out = new PrintStream(captured, true, 'UTF-8')
         try {
             runner().run(new RunOrder(cloneDir, base, completingPipeline(), false),
-                    context(), TaskState.atStageStart('build'))
+                    context(), StartStates.at('build'))
         } finally {
             System.out = originalOut
         }
@@ -162,7 +164,9 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
         1 * lifecycleStore.createTask({
             it.taskId() == 'PROJ-1'
         }, LAW_COMMIT, new BasePin('HEAD', null, BaseRule.LOCAL_HEAD), _)
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Completed, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Completed, TrackerWrite.OWED)
+        })
         1 * worktrees.cleanUp(cloneDir, _, _ as TaskOutcome.Completed)
 
         and: 'the pipeline really ran against the worktree — the recorded outcome is not a no-op'
@@ -205,7 +209,9 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
         ex.message.contains('absent at HEAD')
 
         and: 'nothing was recorded from a state the branch never carried'
-        0 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Completed, TrackerWrite.OWED)
+        0 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Completed, TrackerWrite.OWED)
+        })
     }
 
     def "records and disposes on an aborted run before rethrowing"() {
@@ -216,7 +222,9 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
         runCapturingStdout()
 
         then:
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Aborted, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Aborted, TrackerWrite.OWED)
+        })
         1 * worktrees.cleanUp(cloneDir, _, _ as TaskOutcome.Aborted)
 
         and:
@@ -233,7 +241,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
                 new TaskGit(store, branches, worktrees, new ClaimEpochBook()), registeredClone, liveConsole())
 
         when:
-        runner.run(new RunOrder(cloneDir, null, completingPipeline(), false), context(), TaskState.atStageStart('build'))
+        runner.run(new RunOrder(cloneDir, null, completingPipeline(), false), context(), StartStates.at('build'))
 
         then:
         def stop = thrown(RunParkedException)
@@ -241,7 +249,9 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
         stop.stopRecord().contains("--dir=${cloneDir} --resume=PROJ-1")
 
         and:
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Escalated, TrackerWrite.NONE)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Escalated, TrackerWrite.NONE)
+        })
         0 * lifecycleStore.confirmTerminalWrite(_)
         0 * lifecycleStore.finishCleanup(_)
         1 * worktrees.cleanUp(cloneDir, _, _ as TaskOutcome.Escalated)

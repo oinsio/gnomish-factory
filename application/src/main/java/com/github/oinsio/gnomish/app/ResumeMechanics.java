@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
@@ -26,7 +27,8 @@ import org.jspecify.annotations.Nullable;
 public interface ResumeMechanics<B extends ResumedBranch> {
 
     /**
-     * Locates the task branch for {@code taskId} and loads its {@code task.json}.
+     * Locates the task branch for {@code taskId} and loads its {@code task.json} and {@code
+     * state.json}, both of one registered commit (design D7 of fix-torn-pair-read).
      *
      * <p>Returns {@code null} — and only ever for this one reason — when the branch tip carries no
      * {@code .gnomish-task/} at all: the shape a {@code Completed} cleanup commit leaves behind
@@ -39,9 +41,6 @@ public interface ResumeMechanics<B extends ResumedBranch> {
      */
     @Nullable
     B loadBranch(Path cloneDir, String taskId);
-
-    /** The last durably recorded {@code state.json} of {@code branch}. */
-    TaskState readFinalState(B branch);
 
     /**
      * Clears the branch's durable "tracker-write pending" marker once a deferred park's tracker
@@ -87,16 +86,18 @@ public interface ResumeMechanics<B extends ResumedBranch> {
 
     /**
      * Opens the gate the branch tip is held at — the <em>approval</em>, the pivot write a returned
-     * checkpoint is continued through (FR3, design D2, D6 of make-checkpoint-gate-durable). Reads
-     * the tip's state, derives the position past the gate through {@link
-     * TaskState#approveGate} against the order's pinned definition, and hands both the gate read
-     * off the tip and that state to {@code TaskRepository#approveCheckpoint} — one commit,
-     * landed before any environment is materialized (in container mode the kept box is disposed
-     * first, as for {@link #appendDecision}).
+     * checkpoint is continued through (FR3, design D2, D6 of make-checkpoint-gate-durable). Applies
+     * the approval of the gate the loaded branch records, with the order's pinned
+     * definition, through {@link CheckpointApproval#approve}. The task run decides the state past
+     * the gate inside the write (design D17 of model-task-run-aggregate). That is one commit,
+     * landed before any environment is materialized. In container mode the kept box survives the
+     * write and the continuation settles it after the commit (design D20 of model-task-run-aggregate),
+     * as for {@link #appendDecision}.
      *
      * <p>Implements FR3, FR4 of make-checkpoint-gate-durable.
      *
-     * @return the approved state the continuation runs from; never null, never at a gate
+     * @return the state of the applied run, which the continuation runs from; never null, never at
+     *     a gate
      * @throws IllegalStateException when the tip is not at a gate the definition declares; nothing
      *     was written
      * @throws com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException when the
@@ -105,30 +106,36 @@ public interface ResumeMechanics<B extends ResumedBranch> {
     TaskState approveCheckpoint(TakeOrder order, B branch);
 
     /**
-     * Consumes the tip's recorded outcome without a decision — the <em>resumed write</em> (FR7,
-     * design D4, D6 of make-checkpoint-gate-durable): {@code TaskRepository#resumeFrom} with
-     * {@code reset}, one commit, landed before any environment is materialized (in container mode
-     * the kept box is disposed first, as for {@link #appendDecision}).
+     * Returns the task with no reply — the <em>resumed write</em> (FR7, design D4, D6 of
+     * make-checkpoint-gate-durable): {@code TaskRepository#apply} with {@code ReturnWithoutReply},
+     * and the task run decides inside the write what the return changes (design D17 of
+     * model-task-run-aggregate). An applied return is one commit, landed before any environment is
+     * materialized; a question still asked lands nothing. In container mode the kept box survives
+     * the write and the continuation settles it after the commit (design D20), as for {@link
+     * #appendDecision}; a return that lands nothing has no continuation and leaves the box as it
+     * was.
      *
-     * <p>Implements FR7 of make-checkpoint-gate-durable.
+     * <p>Implements FR7 of make-checkpoint-gate-durable; FR14 of model-task-run-aggregate.
      *
-     * @param reset the state the continued task resumes into; never null
+     * @return the answer of the write; never null, never {@code Refused}
      * @throws com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException when the tip records
      *     no outcome; nothing was written
      */
-    void resumeFrom(TakeOrder order, B branch, TaskState reset);
+    RunChange resumeFrom(TakeOrder order, B branch);
 
     /**
-     * Appends {@code decisionText} to the branch as a human decision, in one commit with the
-     * attempt-counter reset it implies (FR4) — the durable intent the tracker acknowledge must never
-     * precede (FR12 of harden-task-branch-contract). In container mode the kept box is disposed
-     * first, so no factory-side commit lands behind a surviving box's back (FR17, design D12 of
-     * the same change).
+     * Returns the task with {@code decisionText} as a human decision — {@code TaskRepository#apply}
+     * with {@code ReturnWithReply}, one commit with the attempt-counter reset the task run gives it
+     * (FR4; design D17 of model-task-run-aggregate) — the durable intent the tracker acknowledge
+     * must never precede (FR12 of harden-task-branch-contract). In container mode no step removes
+     * the kept box before the write: the continuation settles it after the commit, through {@code
+     * ContainerResumePreparation#prepare} (FR17; design D20 of model-task-run-aggregate).
      *
-     * @return the task context including the appended decision; never null
+     * @param finalState the state the tip records; the decision is scoped to the stage its
+     *     position names
+     * @return the answer of the write; never null, never {@code Refused}
      */
-    TaskContext appendDecision(
-            Path cloneDir, B branch, TaskState finalState, TaskState resetState, String decisionText);
+    RunChange appendDecision(Path cloneDir, B branch, TaskState finalState, String decisionText);
 
     /**
      * Resumes an {@code ESCALATION} park from a context and state that already reflect the human's

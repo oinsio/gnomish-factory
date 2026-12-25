@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.StatusSnapshotHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -20,7 +21,7 @@ class RunCheckRunContextSpec extends Specification {
     private static final TaskContext TASK = new TaskContext('PROJ-42', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
 
     private static StatusSnapshotHolder holderAt(String stage) {
-        new StatusSnapshotHolder(TaskState.atStageStart(stage))
+        new StatusSnapshotHolder(StartStates.at(stage))
     }
 
     def "supplies the task id and the branch derived from it"() {
@@ -41,7 +42,7 @@ class RunCheckRunContextSpec extends Specification {
         context.value(HttpRunContext.STAGE_NAME).get() == 'implement'
 
         when:
-        holder.updateState(TaskState.atStageStart('review'))
+        holder.updateState(StartStates.at('review'))
 
         then:
         context.value(HttpRunContext.STAGE_NAME).get() == 'review'
@@ -52,7 +53,7 @@ class RunCheckRunContextSpec extends Specification {
     def "supplies no stage name past the end of the pipeline"() {
         given:
         def holder = holderAt('implement')
-        holder.updateState(new TaskState(new Position.PipelineEnd(), 0, [], TaskState.atStageStart('x').totals(), ExecutorVersions.none()))
+        holder.updateState(StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], StartStates.at('x').totals(), ExecutorVersions.none()))
 
         expect:
         RunCheckRunContext.of(TASK, holder).value(HttpRunContext.STAGE_NAME).isEmpty()
@@ -63,7 +64,7 @@ class RunCheckRunContextSpec extends Specification {
     def "supplies no stage name while the task is held at a gate"() {
         given:
         def holder = holderAt('implement')
-        holder.updateState(new TaskState(new Position.AwaitingApproval('release'), 0, [], TaskState.atStageStart('x').totals(), ExecutorVersions.none()))
+        holder.updateState(StartStates.inFirstVisit(new Position.AwaitingApproval('release'), 0, [], StartStates.at('x').totals(), ExecutorVersions.none()))
 
         expect:
         RunCheckRunContext.of(TASK, holder).value(HttpRunContext.STAGE_NAME).isEmpty()

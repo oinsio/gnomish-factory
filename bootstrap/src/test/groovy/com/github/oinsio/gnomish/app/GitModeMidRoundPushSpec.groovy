@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -113,7 +113,7 @@ class GitModeMidRoundPushSpec extends Specification implements BareGitRepoFixtur
                     new PipelineDefinition('1', new AutonomyLimits(3), [stage()]),
                     false),
                     new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                    TaskState.atStageStart('build'))
+                    StartStates.at('build'))
         } finally {
             System.out = originalOut
         }

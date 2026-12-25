@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.TakeOrder
 import com.github.oinsio.gnomish.app.branch.BranchRecoveryFailedException
 import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.pipeline.*
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -168,7 +169,7 @@ class TakeCrashAbortSpec extends Specification {
         given:
         tracker.fetchTask(REF) >> claimedTask(AbortFacts.none())
         def repairFailure = new BranchRecoveryFailedException(
-                'PROJ-1', new BranchShape.Parked(), new IllegalStateException('park write failed'))
+                'PROJ-1', new BranchShape.Run(new RunState.Parked()), new IllegalStateException('park write failed'))
 
         when:
         crashAbort.onCrash(order(claimedTask(AbortFacts.none())), crash(repairFailure))
@@ -198,7 +199,7 @@ class TakeCrashAbortSpec extends Specification {
         def facts = new AbortFacts(THRESHOLD - 1, Instant.parse('2026-07-24T09:00:00Z'), 0)
         tracker.fetchTask(REF) >> claimedTask(facts)
         def repairFailure = new BranchRecoveryFailedException(
-                'PROJ-1', new BranchShape.Parked(), new IllegalStateException('park write failed'))
+                'PROJ-1', new BranchShape.Run(new RunState.Parked()), new IllegalStateException('park write failed'))
         String report = null
 
         when:

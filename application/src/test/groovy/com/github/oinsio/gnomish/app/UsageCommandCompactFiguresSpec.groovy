@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.status.UsageMarkdownRenderer
 import java.nio.file.Path
@@ -29,7 +29,7 @@ class UsageCommandCompactFiguresSpec extends Specification implements SeededClon
     /** One round of 141,200,000 tokens: 141,199,990 input and the fixture's 10 output. */
     private AttemptRecord persistLargeRound(String taskId) {
         def passed = round(taskId, 'implement', 0, AttemptRecord.Result.PASSED, 3_725_000, 141_199_990)
-        persistRound(taskId, TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
+        persistRound(taskId, StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
         passed
     }
 

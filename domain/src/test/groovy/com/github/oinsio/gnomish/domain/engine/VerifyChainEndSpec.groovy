@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 
@@ -27,7 +28,7 @@ class VerifyChainEndSpec extends VerifyOrchestratorSpecBase {
 
         when:
         def result = orchestrator(builtinRunner, commandRunner)
-                .verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                .verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         chainEnds == [KEY]
@@ -43,7 +44,7 @@ class VerifyChainEndSpec extends VerifyOrchestratorSpecBase {
     def "FR8: an empty chain reports its end too"() {
         when:
         orchestrator(new ScriptedCheckRounds(), new ScriptedCheckRounds())
-                .verify(VerifyingStages.of([]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                .verify(VerifyingStages.of([]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         chainEnds == [KEY]
@@ -59,7 +60,7 @@ class VerifyChainEndSpec extends VerifyOrchestratorSpecBase {
         when:
         orchestrator(new ScriptedCheckRounds(), commandRunner)
                 .verify(VerifyingStages.of([command('./gradlew test')]), CONTEXT, WORKSPACE, KEY,
-                TaskState.atStageStart('build'), null)
+                StartStates.at('build'), null)
 
         then:
         thrown(AssertionError)

@@ -64,11 +64,14 @@ final class GitObjectsTerminalCommits {
      * field verbatim by re-reading the raw DTO rather than rebuilding a domain outcome.
      *
      * <p>Kept in sync with {@link TerminalWriteMarker#clearPending}: both read the DTO they
-     * rewrite from the tip, clear exactly the {@code trackerWritePending} field and preserve every
+     * rewrite from the registered commit, clear exactly the {@code trackerWritePending} field and preserve every
      * other envelope field verbatim, so a park reconciled in one mode reads as settled in the
      * other — and both name the write {@link TaskLifecycleEvent#WRITE_CONFIRMED}: its read, its
      * failure, its commit's subject and the anchor line's word (design D6 of
-     * fix-untruthful-operator-reports).
+     * fix-untruthful-operator-reports); and in both the write stands on the reading it began with
+     * (design D7 of fix-torn-pair-read): the envelope is read at the registered commit of the one
+     * reading the caller took, and the confirming commit lands only while both refs still hold that
+     * reading.
      *
      * @param gitObjects the bare-object facade the registered commit is read through
      * @param writer the lifecycle commit builder bound to this write's timestamp and identity
@@ -86,7 +89,7 @@ final class GitObjectsTerminalCommits {
         TaskLifecycleEvent event = TaskLifecycleEvent.WRITE_CONFIRMED;
         TaskJsonDto cleared =
                 writer.readCommitted(taskId, registered, event).dto().withTrackerWritePending(null);
-        writer.commit(taskId, writer.putTaskJson(taskId, cleared, event), event, closing);
+        var _ = writer.commit(taskId, writer.putTaskJson(taskId, cleared, event), event, closing);
     }
 
     /**
@@ -127,7 +130,7 @@ final class GitObjectsTerminalCommits {
             log.debug("denials commit for task {} is not written: the list already holds every entry", taskId);
             return false;
         }
-        writer.commit(taskId, writer.putTaskJson(taskId, appended.get(), event), event, closing);
+        var _ = writer.commit(taskId, writer.putTaskJson(taskId, appended.get(), event), event, closing);
         return true;
     }
 
@@ -153,7 +156,7 @@ final class GitObjectsTerminalCommits {
             log.debug("cleanup commit for task {} is a no-op: the tip carries no envelope", taskId);
             return;
         }
-        writer.commit(
+        var _ = writer.commit(
                 taskId, List.of(new TreeEdit.DeletePath(EnvelopePaths.DIR_NAME)), TaskLifecycleEvent.CLEANUP, closing);
     }
 }

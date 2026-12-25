@@ -65,7 +65,7 @@ class FetchRefusalOutcomeSpec extends Specification implements BareGitRepoFixtur
         !(outcome instanceof BaseRefreshOutcome.Unavailable)
 
         and: 'the report names the message id and the object git refused'
-        def report = (outcome as BaseRefreshOutcome.Refused).report()
+        def report = (outcome as BaseRefreshOutcome.Refused).refusal().reason()
         report.contains('missingEmail')
         report.contains(FetchRefusalSpec.OBJECT)
         report.contains(base)
@@ -90,7 +90,7 @@ class FetchRefusalOutcomeSpec extends Specification implements BareGitRepoFixtur
 
         then:
         outcome instanceof BaseRefreshOutcome.Refused
-        def report = (outcome as BaseRefreshOutcome.Refused).report()
+        def report = (outcome as BaseRefreshOutcome.Refused).refusal().reason()
         report.contains('missingEmail')
         report.contains(FetchRefusalSpec.OBJECT)
         report.contains(advanced)

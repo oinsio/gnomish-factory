@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -95,7 +95,7 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
         def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
-        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         support.roundBox().first(TestLaws.empty())
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)

@@ -73,6 +73,11 @@ class CliArgumentsContractSpec extends Specification implements ApplicationArgum
             parse : { ApplicationArguments a ->
                 new ExecutorVerifyArgumentsParser().parse(a)
             }],
+        // FR18 of model-task-run-aggregate: the box inventory works in no project, so it takes no --dir
+        (Subcommand.BOXES) : [tokens: ['boxes'], dirRequired: false, projectless: true,
+            parse : { ApplicationArguments a ->
+                new BoxesArgumentsParser().parse(a)
+            }],
     ]
 
     private static final Path WORKING_DIRECTORY = Path.of('').toAbsolutePath()

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -57,7 +58,7 @@ class EnginePendingWriteStateSpec extends PendingPollSpecBase {
         ])
 
         when:
-        def outcome = run(executor, definition, TaskState.atStageStart('build'))
+        def outcome = run(executor, definition, StartStates.at('build'))
 
         then: 'the write is the build round\'s commit with the entry added, nothing else changed'
         def passedBuild = persistence.entries[0].state
@@ -83,8 +84,8 @@ class EnginePendingWriteStateSpec extends PendingPollSpecBase {
             stage('build', []),
             stage('test', [first, second])
         ])
-        def passedBuild = TaskState.atStageStart('build').recordPassAndAdvance(round0Passed(), new Position.AtStage('test'),
-                ExecutorVersions.none())
+        def passedBuild = StartStates.at('build').recordPassAndAdvance(round0Passed(), definition.findStage('build'),
+                definition, ExecutorVersions.none())
         def recorded = passedBuild.withPendingPolls([
             entry(ref(0, first), 'k-a', clock.instant())
         ])

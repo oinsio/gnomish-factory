@@ -17,7 +17,7 @@ class SandboxLifecycleFailedActionSpec extends SandboxLifecycleDecisionSpecBase 
         // Every docker action fails, and the object is still there when the existence probe asks.
         docker.onRun = { List<String> args ->
             existenceProbe(args)
-            ? DockerResult.of(0, 'still-here', '')
+            ? present(args)
             : DockerResult.of(1, '', 'Error response from daemon: nope')
         }
     }
@@ -48,27 +48,15 @@ class SandboxLifecycleFailedActionSpec extends SandboxLifecycleDecisionSpecBase 
         verdicts[0].reason() == 'dispose failed: unowned guard'
     }
 
-    def "a key-triple dispose that leaves the object in place is reported as skipped"() {
-        when:
-        decision.decideRemnant(
-                volume('gnomish-vol-x'), cls('x', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), OLD, UNOWNED, NOW,
-                THRESHOLDS)
-
-        then:
-        verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
-        verdicts[0].skipSource() == SkippedVerdictSource.RUNTIME
-        verdicts[0].reason() == 'dispose failed: unowned remnant, past reap threshold'
-    }
-
-    // NFR-R3: the key-triple path goes through the best-effort disposal PORT, which reports
-    // nothing and may throw when the runtime is unreachable. A throw there must not abort the
-    // pass mid-way — the remaining objects still need verdicts — and must not be reported as a
-    // disposal either: the outcome is read back off the object, which is still there.
-    def "a disposal port that throws is absorbed, and the surviving object is still reported as skipped"() {
+    // FR21, D22 of model-task-run-aggregate: the sweep takes the answer of every box of the key from
+    // the one owner of "is the box gone"; a box that left an object is the verdict of a refused removal
+    // Scenario: sandbox/sandbox-lifecycle / A refused removal is not reported as a removal
+    def "a key disposal whose box left an object is reported as skipped, never as disposed"() {
         given:
-        disposal.dispose(_) >> {
-            throw new DockerUnavailableException('daemon gone', null as Throwable)
-        }
+        disposal.disposeEach('x') >> [
+            Disposal.GONE,
+            new Disposal.Left(['gnomish-vol-x-k1'])
+        ]
 
         when:
         decision.decideRemnant(
@@ -76,24 +64,36 @@ class SandboxLifecycleFailedActionSpec extends SandboxLifecycleDecisionSpecBase 
                 THRESHOLDS)
 
         then:
-        noExceptionThrown()
         verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
         verdicts[0].skipSource() == SkippedVerdictSource.RUNTIME
         verdicts[0].reason() == 'dispose failed: unowned remnant, past reap threshold'
     }
 
-    // The same throw on an object the runtime nevertheless removed: the verdict follows the object,
-    // not the exception — a dispose that took is reported as a disposal even when the port blew up.
+    // D22: a key of which no box was found was not disposed by this pass: the listing that should
+    // have found the object did not, which a runtime that cannot answer also produces
+    // Scenario: sandbox/sandbox-lifecycle / A sweep that finds no box of a key reports no disposal
+    def "a key disposal that found no box of the key is reported as skipped, never as disposed"() {
+        given:
+        disposal.disposeEach('x') >> []
+
+        when:
+        decision.decideRemnant(
+                volume('gnomish-vol-x'), cls('x', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), OLD, UNOWNED, NOW,
+                THRESHOLDS)
+
+        then:
+        verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
+        verdicts[0].skipSource() == SkippedVerdictSource.RUNTIME
+        verdicts[0].reason() == 'dispose failed: unowned remnant, past reap threshold'
+        verdicts.size() == 1
+    }
+
+    // The verdict follows the answer, not the runtime's exit codes: every step of the disposal was
+    // refused here, and the box is reported disposed because the runtime no longer lists it (D22).
     // Scenario: sandbox/sandbox-lifecycle / Disposal of an already-gone environment is a no-op
-    def "a disposal port that throws after the object is gone still reports the disposal"() {
+    def "a key disposal whose every box answers gone is reported as a disposal, though the runtime refused its steps"() {
         given:
-        disposal.dispose(_) >> {
-            throw new DockerUnavailableException('daemon gone mid-dispose', null as Throwable)
-        }
-        // The existence probe answers "gone" — the triple really was removed before the failure.
-        docker.onRun = { List<String> args ->
-            existenceProbe(args) ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, '', '')
-        }
+        disposal.disposeEach('x') >> [Disposal.GONE]
 
         when:
         decision.decideRemnant(

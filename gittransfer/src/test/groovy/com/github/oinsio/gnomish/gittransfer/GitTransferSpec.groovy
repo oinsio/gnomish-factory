@@ -81,9 +81,11 @@ class GitTransferSpec extends Specification {
     //     register in one atomic transfer (D13 as amended 2026-10-13), so both reflect one
     //     advertisement of origin and land together or not at all; the refspecs follow the
     //     terminator in the order given.
+    // FR3 of fix-torn-pair-read (design D2): only the reporting form takes several refspecs, so a
+    //     pair is never fetched without its report.
     def "an origin fetch of several refspecs is atomic and places them all after the terminator, in order"() {
         when:
-        def transfer = GitTransfer.fetch(
+        def transfer = GitTransfer.reportingFetch(
                 TransferSource.ORIGIN,
                 new Refspec('+gnomish/T-1:refs/remotes/origin/gnomish/T-1'),
                 new Refspec('+refs/gnomish-factory/T-1:refs/gnomish-factory/T-1'))
@@ -94,12 +96,28 @@ class GitTransferSpec extends Specification {
             '--no-tags',
             '--no-recurse-submodules',
             '--no-write-fetch-head',
+            '--porcelain',
+            '--verbose',
             '--atomic',
             '--refmap=',
             '--end-of-options',
             'origin',
             '+gnomish/T-1:refs/remotes/origin/gnomish/T-1',
             '+refs/gnomish-factory/T-1:refs/gnomish-factory/T-1',
+        ]
+    }
+
+    // FR3 of fix-torn-pair-read (design D2): Groovy would accept a call with several refspecs until
+    //     it runs, so the signature itself is pinned.
+    def "FR3: the plain fetch has one form, and it takes one refspec"() {
+        expect:
+        GitTransfer.declaredMethods.findAll { it.name == 'fetch' }.collect {
+            it.parameterTypes.toList()
+        } == [
+            [
+                TransferSource.Origin,
+                Refspec
+            ]
         ]
     }
 
@@ -230,9 +248,6 @@ class GitTransferSpec extends Specification {
         construct << [
             { GitTransfer.fetch(null, new Refspec('a:b')) },
             { GitTransfer.fetch(TransferSource.ORIGIN, null) },
-            {
-                GitTransfer.fetch(TransferSource.ORIGIN, new Refspec('a:b'), (Refspec) null)
-            },
             { GitTransfer.clone(null) },
             { GitTransfer.harvest(null, 'b', QuarantineRef.forTask('b')) },
             {

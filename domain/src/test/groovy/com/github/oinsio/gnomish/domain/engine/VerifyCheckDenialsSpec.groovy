@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.pendingkey.PendingKey
@@ -51,7 +52,7 @@ class VerifyCheckDenialsSpec extends PendingPollSpecBase {
     private static TaskState recordedRound(List<CheckResult> results) {
         def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, results,
                 ExecutorUsage.none(), [], Stop.none())
-        new TaskState(new Position.AtStage('build'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
     // Scenario: sandbox/sandbox-egress / A check's denial changes no verdict and no feedback

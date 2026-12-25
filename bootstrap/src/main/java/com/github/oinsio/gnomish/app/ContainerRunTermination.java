@@ -2,12 +2,17 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.git.OriginReconciliation;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
+import com.github.oinsio.gnomish.gitobjects.GitObjectsException;
+import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,10 +25,17 @@ import org.slf4j.LoggerFactory;
  * <p>An instance per run, built by {@link ContainerRunSupport} over the run's own collaborators:
  * the rounds whose box it disposes or stops, the lifecycle store whose push replicates each record
  * (FR1, FR6 of fix-lifecycle-push), and the tip reader its remote reconciliation reads from.
+ *
+ * <p>Every outcome is applied as the run's {@code End} (FR14 of model-task-run-aggregate).
+ *
+ * <p>Implements FR12 of fix-torn-pair-read.
  */
 final class ContainerRunTermination {
 
     private static final Logger log = LoggerFactory.getLogger(ContainerRunTermination.class);
+
+    /** What triggers the reconciliation of this class, for the log context. */
+    private static final String TOUCHPOINT = "terminal-boundary";
 
     private final SandboxLifecyclePass sandboxLifecyclePass;
     private final ContainerRounds rounds;
@@ -81,7 +93,7 @@ final class ContainerRunTermination {
         rounds.dispose();
         // The completion's marker is owed on both paths: take's finish clears it on receipt, and a
         // manual run's cleanup commit removes it with the whole envelope at once.
-        taskRepository.recordOutcome(taskId, completed, TrackerWrite.OWED);
+        end(completed, TrackerWrite.OWED);
         reconcileRemote();
     }
 
@@ -94,7 +106,7 @@ final class ContainerRunTermination {
      * last factory-side commit until the box is disposed.
      */
     void recordPark(TaskOutcome outcome, TrackerWrite trackerWrite) {
-        taskRepository.recordOutcome(taskId, outcome, trackerWrite);
+        end(outcome, trackerWrite);
     }
 
     /**
@@ -125,20 +137,44 @@ final class ContainerRunTermination {
     void recordAborted(TaskOutcome.Aborted outcome) {
         // An Aborted record never carries the pending marker whatever is stated here; OWED names
         // take's best-effort tracker write, the one external effect an abort still has.
-        taskRepository.recordOutcome(taskId, outcome, TrackerWrite.OWED);
+        end(outcome, TrackerWrite.OWED);
+    }
+
+    /**
+     * Records {@code outcome} as the {@link RunCommand.End} of the task run (design D17 of
+     * model-task-run-aggregate): the run decides the last escalation and the mark, and its answer,
+     * applied or already recorded, asks nothing more of this boundary.
+     */
+    private void end(TaskOutcome outcome, TrackerWrite trackerWrite) {
+        taskRepository.apply(taskId, new RunCommand.End(RecordedOutcome.of(outcome), trackerWrite));
     }
 
     /**
      * The terminal-boundary touchpoint of a container run (FR3 of fix-lifecycle-push): the level
      * safety net behind the outcome's own recording push, delivering a tip an earlier round's
-     * failed push left behind. The local tip comes from this mode's native reader — the bare-object
-     * {@code resolveRef} — per design D3, so no third tip-reading implementation appears; a branch
-     * that vanished from under the run is nothing to reconcile.
+     * failed push left behind. The local tip comes from this mode's native reader, {@link
+     * ContainerTipReader#localTip} (design D3), so no third tip-reading implementation appears; a
+     * branch that vanished from under the run is nothing to reconcile.
+     *
+     * <p>A tip that could not be read skips the reconcile with a trace, as {@code
+     * TaskBranchReconciliation} does on the host: the outcome is already recorded and pushed, so the
+     * net behind it may not fail the run (FR12, design D11 of fix-torn-pair-read).
      */
     private void reconcileRemote() {
-        reader.localTip()
-                .ifPresent(tip -> origin.reconcile(
-                        taskId, "terminal-boundary", cloneDir, TaskIdSanitizer.branchName(taskId), tip.hex()));
+        String branch = TaskIdSanitizer.branchName(taskId);
+        Optional<ObjectId> tip;
+        try {
+            tip = reader.localTip();
+        } catch (GitObjectsException unread) {
+            log.debug(
+                    "origin reconciliation had no local tip to compare: taskId={}, branch={}, touchpoint={}",
+                    taskId,
+                    branch,
+                    TOUCHPOINT,
+                    unread);
+            return;
+        }
+        tip.ifPresent(commit -> origin.reconcile(taskId, TOUCHPOINT, cloneDir, branch, commit.hex()));
     }
 
     /**

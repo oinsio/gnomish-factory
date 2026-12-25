@@ -97,15 +97,15 @@ final class EnginePreflight {
     }
 
     /**
-     * A stage with no recorded stop: an {@code attemptsUsed} at the limit is {@link
-     * EscalationReport.AttemptsExhausted} (FR5), an executor version differing from the task's pin is
+     * A stage with no recorded stop: a limit {@link TaskState#attemptsExhausted} judges spent is
+     * {@link EscalationReport.AttemptsExhausted} (FR5; D7 of model-task-run-aggregate), an executor version differing from the task's pin is
      * a {@code PipelineMismatch} naming both (FR13 of define-executor-contract); otherwise the stage
      * is admitted from {@code recorded} itself.
      */
     private Admission admitted(TaskContext context, TaskState recorded, StageDefinition stage) {
         var state = Engine.resumedFrom(recorded);
         int limit = stage.limits().attemptLimit();
-        if (state.attemptsUsed() >= limit) {
+        if (state.attemptsExhausted(limit)) {
             return new Admission.Ended(
                     new TaskOutcome.Escalated(state, context, new EscalationReport.AttemptsExhausted(limit)));
         }

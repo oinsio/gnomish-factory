@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.RecordedDecision
@@ -10,10 +9,15 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -55,7 +59,7 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
     }
 
     private static TaskState state() {
-        TaskState.atStageStart('implement')
+        StartStates.at('implement')
     }
 
     private Medium host() {
@@ -101,16 +105,17 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
         Medium world = build.call(this)
 
         when: 'the first decision is appended, and a park is recorded over it'
-        world.store.appendDecision(TASK, FIRST, state())
+        world.store.apply(TASK, new RunCommand.ArbiterDecided(FIRST))
         String firstCommit = registered(world.repo)
-        world.store.recordOutcome(TASK, new TaskOutcome.Paused(state(), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        world.store.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(state(), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
 
         then: 'the register moved, and the read still names the decision commit with number one'
         registered(world.repo) != firstCommit
         last(world.repo).get() == new RecordedDecision(FIRST, 1, firstCommit)
 
         when: 'a second decision is appended'
-        world.store.appendDecision(TASK, SECOND, state())
+        world.store.apply(TASK, new RunCommand.ReturnWithReply(SECOND))
         String secondCommit = registered(world.repo)
 
         then: 'the read names the second, its number two, its own commit'
@@ -137,7 +142,7 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
     def "FR8: the task store's lastDecision is the walk's answer"() {
         given:
         Medium world = host()
-        world.store.appendDecision(TASK, FIRST, state())
+        world.store.apply(TASK, new RunCommand.ArbiterDecided(FIRST))
         def store = new GitTaskStore(runner, ClaimEpochSource.NONE, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
 
         expect:

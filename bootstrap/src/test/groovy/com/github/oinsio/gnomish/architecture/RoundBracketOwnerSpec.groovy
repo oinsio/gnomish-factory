@@ -12,6 +12,7 @@ import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaMethodCall
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
+import java.util.function.Predicate
 import spock.lang.Shared
 import spock.lang.Specification
 
@@ -84,7 +85,7 @@ class RoundBracketOwnerSpec extends Specification {
             productionClasses.get(owner).constructorCallsFromSelf.any {
                 building(MINT).test(it)
             } &&
-            callers(owner, calling(MINT, 'open')) == ['openRound'] as Set
+            callers(owner, minting()) == ['openRound'] as Set
         }
     }
 
@@ -147,7 +148,16 @@ class RoundBracketOwnerSpec extends Specification {
     }
 
     private static def mintRule(List<String> minters = [PUSH_ROUNDS, BOX_ROUNDS]) {
-        noClasses().that(outside(minters)).should().callMethodWhere(calling(MINT, 'open'))
+        noClasses().that(outside(minters)).should().callMethodWhere(minting())
+    }
+
+    /** A round opened on the worktree's {@code HEAD}, or on the task branch of a clone. */
+    private static DescribedPredicate<JavaMethodCall> minting() {
+        def onHead = calling(MINT, 'openOnHead')
+        def onBranch = calling(MINT, 'openOnBranch')
+        DescribedPredicate.describe("a round opened by ${MINT}".toString(), { JavaMethodCall call ->
+            onHead.test(call) || onBranch.test(call)
+        } as Predicate<JavaMethodCall>)
     }
 
     private static def buildRule(List<String> minters = [PUSH_ROUNDS, BOX_ROUNDS]) {

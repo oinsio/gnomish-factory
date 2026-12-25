@@ -189,19 +189,23 @@ consumer must be idempotent rather than trust the deletion.
 
 ### Recovery disposition per branch shape
 
+A readable branch is one shape, and its row here is the row of its run state (`Created`,
+`InProgress`, `AwaitingApproval`, `Parked`, `Aborted`, `Answered`, `CompletedUncleaned`), which the
+task run answers (`model-task-run-aggregate`, design D19).
 Shape *meanings* are owned by the `task-branch-contract` capability spec, and
 `docs/glossary.md` points at it rather than copying it; this table owns only
 the disposition.
 Roll-forward completes the transition the frozen state was part of; discard
 returns to a known-good tip.
 
-| Shape                | Recovery owner                                | Disposition                                                             |
+| Shape, or run state of a readable run | Recovery owner                 | Disposition                                                             |
 |----------------------|-----------------------------------------------|-------------------------------------------------------------------------|
 | `Bare`               | take routing (branch creation)                | roll forward: write the STARTED commit                                  |
 | `Created`            | take routing → stage engine                   | roll forward: run the first stage                                       |
 | `InProgress`         | stage engine                                  | roll forward: resume at the recorded position                           |
 | `AwaitingApproval`   | stage engine, then the human                  | roll forward: deliver a lost park; continue only after the approval write |
 | `Parked`             | terminal-transition component, then the human | roll forward: complete the pending tracker write; then wait             |
+| `Aborted`            | terminal-transition component, then the next pickup | roll forward: the return continues from the state as recorded      |
 | `Answered`           | stage engine                                  | roll forward: resume with the decision                                  |
 | `CompletedUncleaned` | completion-finish flow                        | roll forward: cleanup, push, tracker finish — never re-enter the engine |
 | `Delivered`          | none                                          | terminal: nothing to recover                                            |

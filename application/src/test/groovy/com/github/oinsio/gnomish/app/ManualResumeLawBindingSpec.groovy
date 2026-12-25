@@ -42,17 +42,23 @@ class ManualResumeLawBindingSpec extends Specification {
 
     // FR7, D7 (revised 2026-09-10): a pin that recorded the namespace binds the fully qualified
     //     ref, so a local tag planted over the pinned branch's name cannot win git's bare-name
-    //     lookup — the local twin of the autonomous refresh's one-namespace fetch.
-    def "D7: a pinned kind qualifies the revision (#kind)"() {
+    //     lookup — the local twin of the autonomous refresh's one-namespace fetch. It is bound as a
+    //     ref (FR12, D11 of fix-torn-pair-read), since a revision of that text is searched for too.
+    def "D7: a pinned kind that names a ref binds that ref by its full name (#kind)"() {
         expect:
         ManualResumeLawBinding.of(CLONE, pin('release/1.18', kind), 'c0ffee')
-                == new LawBinding.AtRevision(CLONE, revision)
+                == new LawBinding.AtRef(CLONE, refName)
 
         where:
-        kind | revision
+        kind | refName
         BaseRefKind.BRANCH | 'refs/heads/release/1.18'
         BaseRefKind.TAG | 'refs/tags/release/1.18'
-        BaseRefKind.COMMIT | 'release/1.18'
+    }
+
+    def "D7: a pinned commit binds as the revision it is"() {
+        expect:
+        ManualResumeLawBinding.of(CLONE, pin('c0ffee1', BaseRefKind.COMMIT), 'c0ffee')
+                == new LawBinding.AtRevision(CLONE, 'c0ffee1')
     }
 
     private static BasePin pin(String ref, BaseRefKind kind) {

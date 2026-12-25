@@ -1,5 +1,8 @@
 package com.github.oinsio.gnomish.domain.branch
 
+import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RunState
+import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import spock.lang.Specification
 
 /**
@@ -13,6 +16,10 @@ import spock.lang.Specification
 // forward, carries state and is clean — a gate is where every manual stage stops, not a repair.
 class BranchShapeSpec extends Specification {
 
+    static BranchShape run(RunState state) {
+        new BranchShape.Run(state)
+    }
+
     // FR1: every shape names exactly one recovery owner and one disposition — the ADR's table.
     def "each shape declares its recovery owner and disposition"() {
         expect:
@@ -22,18 +29,29 @@ class BranchShapeSpec extends Specification {
         where:
         shape || owner | disposition
         new BranchShape.Bare() || RecoveryOwner.TAKE_ROUTING | RecoveryDisposition.ROLL_FORWARD
-        new BranchShape.Created() || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
-        new BranchShape.InProgress() || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
-        new BranchShape.AwaitingApproval() || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
-        new BranchShape.Parked() || RecoveryOwner.TERMINAL_TRANSITION | RecoveryDisposition.ROLL_FORWARD
-        new BranchShape.Answered() || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
-        new BranchShape.CompletedUncleaned() || RecoveryOwner.COMPLETION_FINISH | RecoveryDisposition.ROLL_FORWARD
+        run(new RunState.Created()) || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
+        run(new RunState.InProgress()) || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
+        run(new RunState.AwaitingApproval()) || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
+        run(new RunState.Parked()) || RecoveryOwner.TERMINAL_TRANSITION | RecoveryDisposition.ROLL_FORWARD
+        run(new RunState.Aborted()) || RecoveryOwner.TERMINAL_TRANSITION | RecoveryDisposition.ROLL_FORWARD
+        run(new RunState.Answered()) || RecoveryOwner.STAGE_ENGINE | RecoveryDisposition.ROLL_FORWARD
+        run(new RunState.CompletedUncleaned()) || RecoveryOwner.COMPLETION_FINISH | RecoveryDisposition.ROLL_FORWARD
         new BranchShape.Delivered() || RecoveryOwner.NONE | RecoveryDisposition.TERMINAL
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || RecoveryOwner.TOUCHPOINT_FETCH | RecoveryDisposition.QUARANTINE
         new BranchShape.ForeignRange('a' * 40, 'b' * 40) || RecoveryOwner.OPERATOR_ADMISSION | RecoveryDisposition.QUARANTINE
         new BranchShape.UnsupportedVersion('state.json', 2, 1) || RecoveryOwner.RECOVERY_BUDGET | RecoveryDisposition.QUARANTINE
         new BranchShape.Corrupt('task.json: truncated') || RecoveryOwner.RECOVERY_BUDGET | RecoveryDisposition.QUARANTINE
         new BranchShape.Unknown('state without task') || RecoveryOwner.RECOVERY_BUDGET | RecoveryDisposition.QUARANTINE
+    }
+
+    // FR15 of model-task-run-aggregate (design D19): an aborted run awaits no human, and still takes
+    // the owner and the disposition a parked run takes.
+    // Scenario: lifecycle/task-branch-contract / An aborted outcome is Aborted
+    def "an Aborted run takes the recovery owner and the disposition of a Parked run"() {
+        expect:
+        run(new RunState.Aborted()).recoveryOwner() == run(new RunState.Parked()).recoveryOwner()
+        run(new RunState.Aborted()).disposition() == run(new RunState.Parked()).disposition()
+        run(new RunState.Aborted()) != run(new RunState.Parked())
     }
 
     // NFR-O1: "the clean expected one" is a property of the shape, so the repair log has one rule
@@ -44,14 +62,15 @@ class BranchShapeSpec extends Specification {
 
         where:
         shape || clean
-        new BranchShape.Created() || true
-        new BranchShape.InProgress() || true
-        new BranchShape.Answered() || true
-        new BranchShape.AwaitingApproval() || true
+        run(new RunState.Created()) || true
+        run(new RunState.InProgress()) || true
+        run(new RunState.Answered()) || true
+        run(new RunState.AwaitingApproval()) || true
         new BranchShape.Delivered() || true
         new BranchShape.Bare() || false
-        new BranchShape.Parked() || false
-        new BranchShape.CompletedUncleaned() || false
+        run(new RunState.Parked()) || false
+        run(new RunState.Aborted()) || false
+        run(new RunState.CompletedUncleaned()) || false
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || false
         new BranchShape.ForeignRange('a' * 40, 'b' * 40) || false
         new BranchShape.UnsupportedVersion('task.json', 9, 1) || false
@@ -79,12 +98,13 @@ class BranchShapeSpec extends Specification {
 
         where:
         shape || carries
-        new BranchShape.Created() || true
-        new BranchShape.InProgress() || true
-        new BranchShape.AwaitingApproval() || true
-        new BranchShape.Parked() || true
-        new BranchShape.Answered() || true
-        new BranchShape.CompletedUncleaned() || true
+        run(new RunState.Created()) || true
+        run(new RunState.InProgress()) || true
+        run(new RunState.AwaitingApproval()) || true
+        run(new RunState.Parked()) || true
+        run(new RunState.Aborted()) || true
+        run(new RunState.Answered()) || true
+        run(new RunState.CompletedUncleaned()) || true
         new BranchShape.Bare() || false
         new BranchShape.Delivered() || false
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || false
@@ -103,12 +123,13 @@ class BranchShapeSpec extends Specification {
         given: 'one instance of every shape, each with its pinned label'
         def pinned = [
             (new BranchShape.Bare()): 'Bare',
-            (new BranchShape.Created()): 'Created',
-            (new BranchShape.InProgress()): 'InProgress',
-            (new BranchShape.AwaitingApproval()): 'AwaitingApproval',
-            (new BranchShape.Parked()): 'Parked',
-            (new BranchShape.Answered()): 'Answered',
-            (new BranchShape.CompletedUncleaned()): 'CompletedUncleaned',
+            (run(new RunState.Created())): 'Created',
+            (run(new RunState.InProgress())): 'InProgress',
+            (run(new RunState.AwaitingApproval())): 'AwaitingApproval',
+            (run(new RunState.Parked())): 'Parked',
+            (run(new RunState.Aborted())): 'Aborted',
+            (run(new RunState.Answered())): 'Answered',
+            (run(new RunState.CompletedUncleaned())): 'CompletedUncleaned',
             (new BranchShape.Delivered()): 'Delivered',
             (new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40)): 'Unregistered',
             (new BranchShape.ForeignRange('a' * 40, 'b' * 40)): 'ForeignRange',
@@ -121,24 +142,36 @@ class BranchShapeSpec extends Specification {
         pinned.keySet().collect {
             it.getClass()
         } as Set == BranchShape.permittedSubclasses as Set
+        pinned.keySet().findAll { it instanceof BranchShape.Run }.collect {
+            (it as BranchShape.Run).state().getClass()
+        } as Set == RunState.permittedSubclasses as Set
 
-        and: 'each shape renders its pinned label'
+        and: 'each shape renders its pinned label, a readable run the name of its run state'
         pinned.every { shape, label -> shape.label() == label }
+
+        and: 'no shape that is no run takes the name of an outcome variant or of a position'
+        def domainNames = (TaskOutcome.permittedSubclasses + Position.permittedSubclasses)*.simpleName as Set
+        pinned.findAll { shape, label ->
+            !(shape instanceof BranchShape.Run)
+        }.values().every {
+            !domainNames.contains(it)
+        }
     }
 
     // FR10 of fix-terminal-receipt-convergence (design D5, D13): the janitor's branch pass forwards
     // exactly the shapes this one table names — a pending cleanup, and a branch only the owner's
     // touchpoint fetch can classify. Pinned against the sealed set, so a new shape needs a row.
-    def "forwardedByBranchPass() names CompletedUncleaned and Unregistered, and no other shape"() {
+    def "forwardedByBranchPass() names a CompletedUncleaned run and Unregistered, and no other shape"() {
         given: 'one instance of every shape'
         def every = [
             new BranchShape.Bare(),
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.AwaitingApproval(),
-            new BranchShape.Parked(),
-            new BranchShape.Answered(),
-            new BranchShape.CompletedUncleaned(),
+            run(new RunState.Created()),
+            run(new RunState.InProgress()),
+            run(new RunState.AwaitingApproval()),
+            run(new RunState.Parked()),
+            run(new RunState.Aborted()),
+            run(new RunState.Answered()),
+            run(new RunState.CompletedUncleaned()),
             new BranchShape.Delivered(),
             new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40),
             new BranchShape.ForeignRange('a' * 40, 'b' * 40),
@@ -151,16 +184,22 @@ class BranchShapeSpec extends Specification {
         every.collect {
             it.getClass()
         } as Set == BranchShape.permittedSubclasses as Set
+        every.findAll { it instanceof BranchShape.Run }.collect {
+            (it as BranchShape.Run).state().getClass()
+        } as Set == RunState.permittedSubclasses as Set
 
         and: 'the two forwarded shapes are the whole forwarded set'
         every.findAll {
             it.forwardedByBranchPass()
         }.collect {
             it.getClass()
-        } ==
-        [
-            BranchShape.CompletedUncleaned,
+        } as Set == [
+            BranchShape.Run,
             BranchShape.Unregistered
+        ] as Set
+        every.findAll { it.forwardedByBranchPass() } == [
+            run(new RunState.CompletedUncleaned()),
+            new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40)
         ]
     }
 }

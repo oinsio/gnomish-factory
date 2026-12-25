@@ -44,7 +44,7 @@ class FirstPushSpec extends Specification implements BareGitRepoFixture, Registe
                 .answer(['update-ref'], 0)
                 .answer(['ls-remote'], 0, lsRemote)
                 .answer(['merge-base'], 0)
-                .answer(['rev-parse'], 0, SHA + '\n')
+                .showsPair(SHA)
                 .answer(['remote'], 0, 'https://example.invalid/repo.git\n')
     }
 
@@ -213,11 +213,10 @@ class FirstPushSpec extends Specification implements BareGitRepoFixture, Registe
     }
 
     def "FR7: a push of a branch the clone does not hold is a caller defect, named as one"() {
-        given: 'a git whose push fails and whose clone cannot resolve the branch at all'
+        given: 'a git whose clone cannot resolve the branch at all, so there is no pair to push'
         def git = new ScriptedGit()
-                .answer(['push'], 128, '', 'fatal: unable to access origin\n')
-                .answer(['update-ref'], 0)
-                .answer(['rev-parse'], 1)
+                .misses()
+                .answer(['show-ref'], 1)
                 .answer(['remote'], 0, 'https://example.invalid/repo.git\n')
         def clone = tempDir
 

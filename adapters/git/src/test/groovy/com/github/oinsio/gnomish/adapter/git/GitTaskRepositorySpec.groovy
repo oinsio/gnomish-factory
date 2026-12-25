@@ -3,16 +3,18 @@ package com.github.oinsio.gnomish.adapter.git
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.adapter.git.state.*
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.Provenance
@@ -64,7 +66,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def context = sampleContext()
 
         when:
-        repository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         then: 'the branch exists in the clone'
         runner.run(cloneDir, 'rev-parse', '--verify', 'gnomish/PROJ-1').exitCode() == 0
@@ -90,8 +92,8 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def capture = LogCaptureSupport.attach(LifecycleAnchor)
 
         when: 'a task is created and then carried through a second transition'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         then: 'one anchor per transition, in order, each naming its event and its task'
         def anchors = capture.list.findAll {
@@ -115,7 +117,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // Scenario: git/git-task-persistence / Start creates the branch with the task context
     def "FR3: the STARTED commit carries the initial state.json beside task.json"() {
         when:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         then: 'the STARTED commit itself — not a later one — holds state.json'
         def worktree = worktreeFor('PROJ-1')
@@ -131,24 +133,37 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         state.attempts().isEmpty()
     }
 
+    // FR1 of model-task-run-aggregate (design D1, D3): the STARTED commit's state.json opens the
+    // task's first visit, by the start
+    // Scenario: git/git-task-persistence / The start commit opens visit one
+    def "FR1: the STARTED commit's state.json carries visit 1 opened by the start"() {
+        when:
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+
+        then:
+        def written = StateJsonMapper.readDto(runner.run(worktreeFor('PROJ-1'), 'show', 'HEAD:.gnomish-task/state.json').stdout())
+        written.visit() == new StateVisitDto(1, 'started')
+        StateJsonMapper.fromDto(written).visit() == new StageVisit(1, VisitOpening.STARTED)
+    }
+
     // FR4 of harden-task-branch-contract: the decision and the attempt-counter reset it implies
     // are one transition, so they are ONE commit — no tip ever reads "answered, but still
     // exhausted", which a resume would turn straight back into an escalation.
     // Scenario: git/git-task-persistence / Decision and attempt reset are one commit
     def "FR4: the decision commit carries the attempt-counter reset"() {
         given: 'a task whose stage burned an attempt before parking, recorded on the branch'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def worktree = worktreeFor('PROJ-1')
-        def burned = TaskState.atStageStart('implement').recordQualityFailure(AttemptRecords.of(
+        def burned = StartStates.at('implement').recordQualityFailure(AttemptRecords.of(
                         0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
         HostRoundPersistence.over(runner, worktree, 'PROJ-1', ClaimEpochSource.NONE).persist('PROJ-1', burned,
                 new ToolTrace(new AttemptKey('PROJ-1', 'implement', 0), []))
+        repository.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED))
         def before = runner.run(worktree, 'rev-list', '--count', 'HEAD').stdout().forParsing().trim() as Integer
 
         when: 'the human answer is appended with the reset it implies'
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
-                burned.resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
 
         then: 'exactly one commit was added'
         def after = runner.run(worktree, 'rev-list', '--count', 'HEAD').stdout().forParsing().trim() as Integer
@@ -175,7 +190,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         runner.run(cloneDir, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'second')
 
         when:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, firstHead), TaskStart.pin(firstHead, BaseRule.EXPLICIT_ARGUMENT), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, firstHead), TaskStart.pin(firstHead, BaseRule.EXPLICIT_ARGUMENT), StartStates.at('implement'))
 
         then:
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -187,7 +202,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // Scenario: git/git-task-persistence / Creation commit carries the pin
     def "FR7: createTask pins the resolved ref and its rule in the STARTED commit"() {
         when:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.DESIGNATOR), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.DESIGNATOR), StartStates.at('implement'))
 
         then:
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -195,15 +210,14 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         content.pin().rule() == BaseRule.DESIGNATOR
     }
 
-    // FR7: the pin is not re-derived on later lifecycle commits — appendDecision and recordOutcome
+    // FR7: the pin is not re-derived on later lifecycle commits — a decision and an outcome record
     // carry the SAME (ref, rule) forward unchanged, exactly like baseCommit already does.
-    def "FR7: the pin survives appendDecision and recordOutcome unchanged"() {
+    def "FR7: the pin survives a decision and an outcome record unchanged"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.DESIGNATOR), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.DESIGNATOR), StartStates.at('implement'))
 
         when:
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
-                TaskState.atStageStart('implement'))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
 
         then:
         def afterDecision = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -211,7 +225,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         afterDecision.pin().rule() == BaseRule.DESIGNATOR
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         then:
         def afterOutcome = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1', 'HEAD')))
@@ -221,23 +235,24 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
     def "FR1: createTask throws when the branch already exists for the taskId"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         then:
         thrown(GitTaskRepositoryException)
     }
 
-    def "FR5/D9: appendDecision appends to decisions[], resets outcome to null, commits with RESUMED"() {
+    def "FR5/D9: a return with a reply appends to decisions[], resets outcome to null, commits with RESUMED"() {
         given: 'a task parked with a non-null outcome'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.appendDecision('PROJ-1', decision, TaskState.atStageStart('implement'))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision))
 
         then:
         def worktree = worktreeFor('PROJ-1')
@@ -252,10 +267,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
     def "FR1: recordOutcome commits the matching message and content for each outcome variant"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', outcome, TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
 
         then: 'the outcome-recording commit is the tip and carries the expected message'
         def worktree = worktreeFor('PROJ-1')
@@ -267,14 +282,14 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         where:
         outcome | expectedEvent | expectedKind
-        new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY) | TaskLifecycleEvent.COMPLETED | RecordedOutcome.Completed
-        new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement') | TaskLifecycleEvent.PAUSED | RecordedOutcome.Paused
-        new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+        new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY) | TaskLifecycleEvent.COMPLETED | RecordedOutcome.Completed
+        new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement') | TaskLifecycleEvent.PAUSED | RecordedOutcome.Paused
+        new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')
                 ])) | TaskLifecycleEvent.ESCALATED | RecordedOutcome.Escalated
-        new TaskOutcome.Aborted(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+        new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
                 new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom')) | TaskLifecycleEvent.ABORTED | RecordedOutcome.Aborted
     }
 
@@ -289,12 +304,12 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     //     two media stops deduplicating without anything going red.
     def "FR1: an abort cause written to the branch equals the cause read back off it"() {
         given: 'a cause captured from a subprocess, with bytes a sink would have to neutralize'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def written = UntrustedText.subprocess('fatal: \u001B[2K refused\nCaused by: boom')
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Aborted(
-                        TaskState.atStageStart('implement'), FinalContextFixture.ANY, new AttemptKey('PROJ-1', 'implement', 0), written), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(
+                        StartStates.at('implement'), FinalContextFixture.ANY, new AttemptKey('PROJ-1', 'implement', 0), written)), TrackerWrite.OWED))
 
         then: 'what comes back off the branch is the same value, under the branch\'s provenance'
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -310,14 +325,14 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // Scenario: git/git-task-persistence / Parking records the outcome
     def "FR1: recordOutcome for Escalated populates lastEscalation"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         then:
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -327,22 +342,22 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // Scenario: git/git-task-persistence / Parked and interrupted are distinguishable
     def "FR5: parked and interrupted tasks are distinguishable by outcome, side by side"() {
         given: 'two tasks escalated with a question, both resumed by a decision'
-        repository.createTask(sampleContext('PROJ-PARKED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        repository.createTask(sampleContext('PROJ-INTERRUPTED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext('PROJ-PARKED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        repository.createTask(sampleContext('PROJ-INTERRUPTED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repository.recordOutcome('PROJ-PARKED', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
-        repository.recordOutcome(
-                'PROJ-INTERRUPTED', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository.apply('PROJ-PARKED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
+        repository.apply(
+                'PROJ-INTERRUPTED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when: 'the interrupted task is resumed and its process dies mid-stage — no recordOutcome follows'
-        repository.appendDecision('PROJ-INTERRUPTED', decision, TaskState.atStageStart('implement'))
+        repository.apply('PROJ-INTERRUPTED', new RunCommand.ReturnWithReply(decision))
 
         and: 'the parked task is, separately, genuinely parked again (recordOutcome IS called)'
-        repository.recordOutcome('PROJ-PARKED', new TaskOutcome.Paused(TaskState.atStageStart('verify'), FinalContextFixture.ANY, 'verify'), TrackerWrite.OWED)
+        repository.apply('PROJ-PARKED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'verify')), TrackerWrite.OWED))
 
         then: 'the interrupted task.json shows outcome null — process death is indistinguishable from "still working" by design'
         def interrupted = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-INTERRUPTED')))
@@ -362,10 +377,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // follow — the CompletedUncleaned shape a kill in that window freezes.
     def "FR10: recordOutcome(Completed) leaves the envelope at the tip for finishCleanup to remove"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         then: 'the tip still carries the envelope, recording Completed'
         def worktree = worktreeFor('PROJ-1')
@@ -375,11 +390,11 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
     def "FR15/M4: recordOutcome for non-Completed outcomes never adds a cleanup commit, .gnomish-task/ stays"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def worktree = worktreeFor('PROJ-1')
 
         when:
-        repository.recordOutcome('PROJ-1', outcome, TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
 
         then: '.gnomish-task/ is still present on disk and at HEAD'
         new File(worktree.toFile(), '.gnomish-task').exists()
@@ -392,13 +407,13 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         where:
         outcome << [
-            new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'),
-            new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+            new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'),
+            new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
             new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
                 UntrustedText.agent('yes'),
                 UntrustedText.agent('no')
             ])),
-            new TaskOutcome.Aborted(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+            new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
             new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom')),
         ]
     }
@@ -408,10 +423,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // orphaned park from a settled one.
     def "FR10: recordOutcome for a park (#event) owing a tracker write sets the pending marker, round-tripping the branch"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', outcome, TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
 
         then: 'a fresh read of the branch tip sees the pending marker'
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -419,25 +434,24 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         where:
         event | outcome
-        'ESCALATED' | new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+        'ESCALATED' | new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')
                 ]))
-        'PAUSED' | new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement')
+        'PAUSED' | new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')
     }
 
     // FR10, D10: a non-park terminal outcome never sets the marker (Aborted's write is best-effort;
     // Completed's reconcile is decided by cleanup-detection, not the marker).
     def "FR10: recordOutcome for Aborted leaves the tracker-write pending marker unset"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
-        repository.recordOutcome(
-                'PROJ-1',
-                new TaskOutcome.Aborted(TaskState.atStageStart('implement'), FinalContextFixture.ANY, new AttemptKey('PROJ-1', 'implement', 0),
-                UntrustedText.subprocess('boom')), TrackerWrite.OWED)
+        repository.apply(
+                'PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY, new AttemptKey('PROJ-1', 'implement', 0),
+                UntrustedText.subprocess('boom'))), TrackerWrite.OWED))
 
         then:
         !TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1'))).trackerWritePending()
@@ -448,10 +462,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // set and then cleared, so no receipt commit is ever owed.
     def "FR10 of make-run-headless: a park owing no tracker write (#event) records no pending marker on the tip"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', outcome, TrackerWrite.NONE)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.NONE))
 
         then: 'the tip carries the park and no marker key'
         def dto = TaskJsonMapper.readDto(readTaskJson('PROJ-1'))
@@ -464,20 +478,20 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         where:
         event | outcome
-        'ESCALATED' | new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))
-        'PAUSED' | new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement')
+        'ESCALATED' | new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))
+        'PAUSED' | new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')
     }
 
     // FR10, D10: once the park's tracker write confirms, confirmTerminalWrite clears the marker in a
     // new commit, preserving the recorded outcome and escalation.
     def "FR10: confirmTerminalWrite clears the pending marker while preserving the recorded park outcome"() {
         given:
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         when:
         repository.confirmTerminalWrite('PROJ-1')
@@ -501,18 +515,18 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // Scenario: git/git-task-persistence / No written document carries a read position
     def "FR10: host lifecycle rewrites over a tip whose documents carry a read position write none"() {
         given: 'a task branch whose envelopes carry the read position a container-mode run committed'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         stampReadPositions('PROJ-1')
         assert tipDocument('PROJ-1', 'task.json').contains('egressCursor')
         assert tipDocument('PROJ-1', 'state.json').contains('egressCursor')
 
         when: 'a park, its receipt and the resume that answers it each rewrite the envelopes'
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         def afterPark = tipDocument('PROJ-1', 'task.json')
         repository.confirmTerminalWrite('PROJ-1')
         def afterReceipt = tipDocument('PROJ-1', 'task.json')
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
-                TaskState.atStageStart('implement'))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
 
         then: 'no document any of them committed carries the field'
         !afterPark.contains('egressCursor')
@@ -527,7 +541,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     //     scenario below drives one site over a worktree whose file disagrees with the tip.
     def "FR2: the decision rewrite carries the tip's DTO forward, never the worktree's"() {
         given: 'a task branch'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def recorded = TaskJsonMapper.readDto(readTaskJson('PROJ-1'))
 
         and: 'an uncommitted worktree edit of a field the rewrite carries'
@@ -536,8 +550,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         }
 
         when:
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
-                TaskState.atStageStart('implement'))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
 
         then: 'the decision commit carries what the branch recorded; the disk edit decided nothing'
         TaskJsonMapper.readDto(readTaskJson('PROJ-1')).createdAt() == recorded.createdAt()
@@ -545,8 +558,8 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
     def "FR2: the terminal-write receipt clears the tip's DTO, never the worktree's"() {
         given: 'a park whose tip carries the pending marker'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         def recorded = TaskJsonMapper.readDto(readTaskJson('PROJ-1'))
 
         and: 'an uncommitted worktree edit of a field the receipt carries'
@@ -568,7 +581,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // Scenario: git/git-task-persistence / A half-written worktree file is never carried forward
     def "FR2: a lifecycle rewrite takes no field from a worktree state.json that differs from the tip's"() {
         given: 'a branch whose tip state.json carries a read position'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         stampReadPositions('PROJ-1')
 
         and: 'an uncommitted worktree edit of state.json: another position, another counter, another read position'
@@ -577,10 +590,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
             it.putObject('position').put('type', 'atStage').put('stage', 'from-disk')
             it.putObject('egressCursor').put('source', 'sha256:from-disk').put('position', '2026-09-21T00:00:00Z')
         }
-        def reset = TaskState.atStageStart('implement')
+        def reset = StartStates.at('implement').decided()
 
         when: 'a lifecycle rewrite regenerates state.json'
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), reset)
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
 
         then: 'the committed file is exactly what the tip plus the rewrite imply: the reset state, rendered alone'
         def committed = tipDocument('PROJ-1', 'state.json')
@@ -596,8 +609,8 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     //     driving a lifecycle write after the completion cleanup.
     def "FR2: #transition fails loudly when the tip carries no task envelope"() {
         given: 'a branch whose cleanup commit took the envelope off the tip'
-        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-1')
         assert runner.run(worktreeFor('PROJ-1'), 'ls-tree', 'HEAD', '--', '.gnomish-task').stdout().forParsing().trim() == ''
 
@@ -611,11 +624,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         where:
         transition | rewrite
         'the decision rewrite' | { GitTaskRepository it ->
-            it.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
-            TaskState.atStageStart('implement'))
+            it.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
         }
         'the outcome rewrite' | { GitTaskRepository it ->
-            it.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+            it.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         }
         'the write receipt' | { GitTaskRepository it ->
             it.confirmTerminalWrite('PROJ-1')

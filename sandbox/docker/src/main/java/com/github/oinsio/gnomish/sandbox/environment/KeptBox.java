@@ -19,7 +19,8 @@ import org.slf4j.LoggerFactory;
  * their creation minted; and {@link #rejected}, the box an environment created a moment ago and keeps
  * because its self-check rejected it. {@code BoxReentryBoundarySpec} pins both.
  *
- * <p>Implements FR9, NFR-R4 of harden-verification-integrity; FR7, FR12, FR16 of fix-egress-denial-channel.
+ * <p>Implements FR9, NFR-R4 of harden-verification-integrity; FR7, FR12, FR16 of fix-egress-denial-channel;
+ * FR21 of model-task-run-aggregate.
  */
 public final class KeptBox {
 
@@ -128,10 +129,11 @@ public final class KeptBox {
 
     /**
      * Removes the box's container, guard, volume and network by their names (best-effort,
-     * idempotent). Called only by {@link KeptBoxSettlement} and {@link KeptGuardDenials}, once the
-     * guard was read ({@code GuardLogReadOwnerSpec}).
+     * idempotent), and reports in one coded warning the objects the runtime still lists afterwards
+     * (design D22 of model-task-run-aggregate). Called only by {@link KeptBoxSettlement} and {@link
+     * KeptGuardDenials}, once the guard was read ({@code GuardLogReadOwnerSpec}).
      */
     void dispose() {
-        new ContainerEnvironmentDisposal(docker).dispose(name);
+        new ContainerEnvironmentDisposal(docker).disposeReporting(name);
     }
 }

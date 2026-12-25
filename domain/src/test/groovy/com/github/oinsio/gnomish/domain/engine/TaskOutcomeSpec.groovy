@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -14,7 +15,7 @@ import spock.lang.Specification
 class TaskOutcomeSpec extends Specification {
 
     private static TaskState sampleState() {
-        TaskState.atStageStart('build')
+        StartStates.at('build')
     }
 
     private static AttemptKey sampleKey() {

@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.adapter.git.RoundSubject
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.Decision
@@ -14,10 +13,13 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -133,8 +135,8 @@ final class RequestSnapshotKillPoints {
         def result = new ResumeVerificationStageExecutor(agent, pending.get())
                 .execute(request(world, pending.get().round()))
         if (result.answer() instanceof ExecutionResult.DecisionRequest) {
-            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(TaskState.atStageStart(STAGE), FinalContextFixture.ANY,
-                    new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options())), TrackerWrite.OWED)
+            world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at(STAGE), FinalContextFixture.ANY,
+                    new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options()))), TrackerWrite.OWED))
         }
     }
 
@@ -143,7 +145,7 @@ final class RequestSnapshotKillPoints {
      * round, opened by the owner on the answer's tip, reads exactly its own token path: nothing.
      */
     private static void answerThenNextRound(KillPointWorld world) {
-        world.store.appendDecision(world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), TaskState.atStageStart(STAGE))
+        world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK)))
         def rounds = new CurrentRound()
         def next = roundSource(world, rounds).openRound(request(world, 0))
         assert next.environment().readFile(next.answerFilePath().toString(), 1).isEmpty():

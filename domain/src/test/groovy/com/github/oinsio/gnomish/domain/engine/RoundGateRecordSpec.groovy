@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.GatedRound
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
@@ -33,7 +34,7 @@ class RoundGateRecordSpec extends DecisionTransitionSpecBase {
         def ports = new EnginePorts(CheckRouting.of(recording, builtinRunner, new ScriptedCheckRounds(), new ScriptedCheckRounds()),
                 listener, persistence, base.time(), base.attemptDelivery(), base.describedExecutors(), base.roundIdentity(),
                 base.pendingBounds(), base.chainEnd(), base.diskProbe(), arbiter, gate)
-        new Engine().run(pipeline(stage), CONTEXT, TaskState.atStageStart(stage.name()), WORKSPACE, ports)
+        new Engine().run(pipeline(stage), CONTEXT, StartStates.at(stage.name()), WORKSPACE, ports)
     }
 
     def setup() {

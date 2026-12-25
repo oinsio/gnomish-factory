@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.status.TaskSummary
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -35,7 +36,7 @@ class TaskSummaryAssemblerSpec extends Specification {
     private final PickupHolder pickups = new PickupHolder()
     private final TaskSummaryAssembler assembler = new TaskSummaryAssembler(pickups)
 
-    private static final TaskState STATE = new TaskState(new Position.AtStage('implement'), 2, [],
+    private static final TaskState STATE = StartStates.inFirstVisit(new Position.AtStage('implement'), 2, [],
     Snapshots.executed(['sonnet': new TokenUsage(11, 22, 33, 44)]), ExecutorVersions.none())
 
     // FR3, FR4: each result with a final state maps to its family; the facts are the factory's
@@ -88,7 +89,7 @@ class TaskSummaryAssemblerSpec extends Specification {
         given: 'the task had spent one round before this pickup; another task started from nothing'
         def before = new UsageSnapshot([:], UsageCost.NONE, 1, null)
         def after = new UsageSnapshot([:], UsageCost.NONE, 3, null)
-        def finalState = new TaskState(new Position.AtStage('implement'), 2, [], after, ExecutorVersions.none())
+        def finalState = StartStates.inFirstVisit(new Position.AtStage('implement'), 2, [], after, ExecutorVersions.none())
         pickups.pickupStarted(TASK_ID)
         pickups.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 1, before))
         pickups.onEvent(new EngineEvent.RunStarted('PROJ-2', new Position.AtStage('implement'), 0, UsageSnapshot.EMPTY))
@@ -131,7 +132,7 @@ class TaskSummaryAssemblerSpec extends Specification {
         given: 'a task with one recorded round, whose pickup recorded two more before its run died'
         pickups.pickupStarted(TASK_ID)
         pickups.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 1, rounds(1)))
-        def recorded = new TaskState(new Position.AtStage('review'), 2, [], rounds(3), ExecutorVersions.none())
+        def recorded = StartStates.inFirstVisit(new Position.AtStage('review'), 2, [], rounds(3), ExecutorVersions.none())
 
         when: 'the abort protocol ends the crash with the recorded state'
         def summary = assembler.assemble(TASK_ID,
@@ -153,7 +154,7 @@ class TaskSummaryAssemblerSpec extends Specification {
         pickups.pickupStarted(TASK_ID)
         def executed = STATE.totals()
         def threeRounds = new UsageSnapshot(executed.byRole(), executed.cost(), 3, executed.through())
-        def recorded = new TaskState(new Position.AtStage('implement'), 1, [], threeRounds, ExecutorVersions.none())
+        def recorded = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [], threeRounds, ExecutorVersions.none())
 
         when:
         def summary = assembler.assemble(TASK_ID,

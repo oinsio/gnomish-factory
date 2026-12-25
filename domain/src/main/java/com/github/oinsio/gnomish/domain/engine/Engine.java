@@ -1,9 +1,9 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
-import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
+import java.util.Objects;
 
 /**
  * The pure orchestrator that drives one task from its recorded {@link TaskState} to a terminal
@@ -78,14 +78,16 @@ public final class Engine {
      * shared mutable state and concurrent runs stay isolated (NFR-R1).
      *
      * <p>Each iteration runs the current stage: a {@link StageResult.Terminal} ends the run; a {@link
-     * StageResult.Passed} applies the stage's {@link AdvancementMode} exhaustively. {@code AUTO}
-     * advances — the next stage starts from the passing round's persisted state, its position already
-     * advanced by the round commit (FR4 of harden-task-branch-contract), and resets the history itself
-     * (FR14; {@link #resumedFrom}; D21 item 12 of migrate-verify) — or completes at {@link
-     * Position.PipelineEnd} past the last stage (design D4). {@code MANUAL} pauses with exactly the
+     * StageResult.Passed} continues from the position its round commit recorded, exhaustively (design
+     * D5 of model-task-run-aggregate): the pass transition asked {@link Advancement} for it, and the
+     * engine chooses none of its own. {@link Position.AtStage} runs the stage it names next, from the
+     * passing round's persisted state, which resets the history itself (FR14; {@link #resumedFrom};
+     * D21 item 12 of migrate-verify). {@link Position.PipelineEnd} completes with {@link
+     * TaskState#completed} (design D4). {@link Position.AwaitingApproval} pauses with exactly the
      * state the round persisted, the position at the gate (FR1 of make-checkpoint-gate-durable, D1).
      *
-     * <p>Implements FR8, FR14 of add-stage-engine; FR1 of make-checkpoint-gate-durable.
+     * <p>Implements FR8, FR14 of add-stage-engine; FR1 of make-checkpoint-gate-durable; FR5, FR6 of
+     * model-task-run-aggregate.
      */
     private static TaskOutcome runStages(
             PipelineDefinition definition,
@@ -110,24 +112,34 @@ public final class Engine {
                 return outcome;
             }
             var passed = (StageResult.Passed) result;
-            var next = Advancement.nextStage(definition, currentStage);
-            switch (currentStage.advancement()) {
-                case AUTO -> {
-                    if (next == null) {
-                        return new TaskOutcome.Completed(
-                                passed.state().advanceTo(new Position.PipelineEnd()), passed.context());
-                    }
+            // D5 of model-task-run-aggregate: the pass commit already recorded where the task goes;
+            // the run continues from that position and chooses none of its own (FR5, FR6).
+            switch (passed.state().position()) {
+                case Position.AtStage(var name) -> {
                     currentState = passed.state();
                     currentContext = passed.context();
-                    currentStage = next;
+                    currentStage = recordedStage(definition, name);
                 }
-                case MANUAL -> {
+                case Position.PipelineEnd ignored -> {
+                    return new TaskOutcome.Completed(passed.state().completed(), passed.context());
+                }
+                case Position.AwaitingApproval(var gate) -> {
                     // FR1 of make-checkpoint-gate-durable: the round commit already recorded the
                     // gate, AwaitingApproval(stage); the outcome carries exactly that persisted
                     // state — no in-memory advance past a gate no approval has opened.
-                    return new TaskOutcome.Paused(passed.state(), passed.context(), currentStage.name());
+                    return new TaskOutcome.Paused(passed.state(), passed.context(), gate);
                 }
             }
         }
+    }
+
+    /**
+     * The stage of {@code definition} the recorded position names: the pass transition chose it from
+     * this pipeline ({@link Advancement#positionAfter}), so a name the pipeline does not declare is a
+     * broken invariant, not an operator error.
+     */
+    private static StageDefinition recordedStage(PipelineDefinition definition, String name) {
+        return Objects.requireNonNull(
+                definition.findStage(name), "the recorded position names a stage the pipeline does not declare");
     }
 }

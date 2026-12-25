@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.DoNotMutate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -75,7 +76,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR13 of add-stage-engine; FR15 of add-manual-run; FR2 of
  * fix-denial-report-attachment; FR5 of make-checkpoint-gate-durable; FR7 of
  * define-executor-contract; FR14, FR21 of define-executor-contract (the identity); FR15 of
- * define-executor-contract (the participant list).
+ * define-executor-contract (the participant list); FR2, FR4 of model-task-run-aggregate (the visit).
  *
  * @param taskId the task the round belongs to; never blank
  * @param stage the stage that ran the round; never blank
@@ -93,6 +94,9 @@ import org.jspecify.annotations.Nullable;
  *     unmodifiable, possibly empty; never an input to any verdict
  * @param stop the stop the round raised; never null, {@link Stop.None} when it raised none, and
  *     otherwise of the kind its {@code result} names (FR5 of make-checkpoint-gate-durable)
+ * @param visit the number of the {@link StageVisit} the round ran in, stamped by {@link TaskState}
+ *     when it records the round; 0 for a round no visit was stamped on yet (design D2 of
+ *     model-task-run-aggregate); never negative
  */
 public record AttemptRecord(
         String taskId,
@@ -104,7 +108,8 @@ public record AttemptRecord(
         List<CheckResult> checkResults,
         List<ParticipantUsage> usage,
         List<Denial> denials,
-        Stop stop) {
+        Stop stop,
+        int visit) {
 
     /**
      * How a recorded round ended, set explicitly by the engine when it records the
@@ -165,6 +170,43 @@ public record AttemptRecord(
         usage = List.copyOf(usage);
         denials = List.copyOf(denials);
         stop = AttemptRecordChecks.requireStopOfResult(result, stop);
+        visit = AttemptRecordChecks.requireNonNegative(visit, "visit");
+    }
+
+    /**
+     * A round no visit was stamped on yet: its writer builds it, and {@link TaskState} stamps the
+     * visit through {@link #inVisit} when it records the round (design D2 of model-task-run-aggregate).
+     */
+    public AttemptRecord(
+            String taskId,
+            String stage,
+            @Nullable RoundToken roundToken,
+            int round,
+            Result result,
+            Instant startedAt,
+            List<CheckResult> checkResults,
+            List<ParticipantUsage> usage,
+            List<Denial> denials,
+            Stop stop) {
+        this(taskId, stage, roundToken, round, result, startedAt, checkResults, usage, denials, stop, 0);
+    }
+
+    /**
+     * This round stamped with the number of the visit it ran in, nothing else changed (design D2 of
+     * model-task-run-aggregate). Called by {@link TaskState} when it records the round.
+     *
+     * <p>{@code @DoNotMutate} for the JVMTI redefinition limit (hcoles/pitest#1285): PIT's null-return
+     * mutation of this method crashes its minion (RUN_ERROR) instead of reaching a test. The method
+     * holds no decision; it is covered by TaskStateVisitSpec, which asserts the stamped number and
+     * that nothing else changes, and every round writer of TaskState runs through it.
+     *
+     * @param number the current visit's number; never negative
+     * @return the round naming its visit; never null
+     */
+    @DoNotMutate
+    public AttemptRecord inVisit(int number) {
+        return new AttemptRecord(
+                taskId, stage, roundToken, round, result, startedAt, checkResults, usage, denials, stop, number);
     }
 
     /**
@@ -180,6 +222,6 @@ public record AttemptRecord(
         var entries = new ArrayList<>(usage);
         entries.add(participant);
         return new AttemptRecord(
-                taskId, stage, roundToken, round, result, startedAt, checkResults, entries, denials, consulted);
+                taskId, stage, roundToken, round, result, startedAt, checkResults, entries, denials, consulted, visit);
     }
 }

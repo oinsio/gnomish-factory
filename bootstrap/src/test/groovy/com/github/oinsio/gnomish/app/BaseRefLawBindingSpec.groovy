@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -108,7 +108,7 @@ class BaseRefLawBindingSpec extends Specification implements BareGitRepoFixture,
         when: 'a fresh git-mode run based on release/1.18'
         runner(captureFile.toPath()).run(
                 new RunOrder(cloneDir, 'release/1.18', pipeline(), false),
-                context, TaskState.atStageStart('build'))
+                context, StartStates.at('build'))
 
         then: 'the run reached Completed and left the delivered branch behind'
         gitExitCode(cloneDir, 'rev-parse', '--verify', 'gnomish/BASE-1') == 0
@@ -140,7 +140,7 @@ class BaseRefLawBindingSpec extends Specification implements BareGitRepoFixture,
         def context = new TaskContext('BASE-3', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of())
 
         when: 'a fresh git-mode run based on release/1.18'
-        runner(captureFile).run(new RunOrder(cloneDir, 'release/1.18', pipeline(), false), context, TaskState.atStageStart('build'))
+        runner(captureFile).run(new RunOrder(cloneDir, 'release/1.18', pipeline(), false), context, StartStates.at('build'))
 
         then: "the creation commit's parent — the branch's start point — is the release tip"
         def created = gitOutput(cloneDir, 'log', '--format=%H', '--reverse', 'gnomish/BASE-3', '--', '.gnomish-task/task.json').readLines().first()
@@ -171,7 +171,7 @@ class BaseRefLawBindingSpec extends Specification implements BareGitRepoFixture,
         when: 'a fresh git-mode run with no --base'
         runner(captureFile.toPath()).run(
                 new RunOrder(cloneDir, null, pipeline(), false),
-                context, TaskState.atStageStart('build'))
+                context, StartStates.at('build'))
 
         then: 'the run reached Completed'
         gitExitCode(cloneDir, 'rev-parse', '--verify', 'gnomish/BASE-2') == 0

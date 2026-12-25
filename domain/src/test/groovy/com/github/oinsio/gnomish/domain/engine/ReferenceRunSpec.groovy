@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -127,7 +128,7 @@ class ReferenceRunSpec extends Specification {
                 new ScriptedCheckRounds(), new ScriptedCheckRounds())
 
         when: 'run 1 drives the design stage'
-        def outcome1 = new Engine().run(pipeline, context0, TaskState.atStageStart('design'), WORKSPACE, ports1)
+        def outcome1 = new Engine().run(pipeline, context0, StartStates.at('design'), WORKSPACE, ports1)
 
         then: 'the run escalates the decision without burning an attempt and stays at design'
         outcome1 instanceof TaskOutcome.Escalated
@@ -175,7 +176,7 @@ class ReferenceRunSpec extends Specification {
         // as every production decision resume does (EscalationResume, TakeDecisionResume): an
         // un-reset state still carries the recorded stop and would re-escalate (FR6 of
         // make-checkpoint-gate-durable)
-        def outcome2 = new Engine().run(pipeline, context1, outcome1.finalState().resetAttempts(), WORKSPACE, ports2)
+        def outcome2 = new Engine().run(pipeline, context1, outcome1.finalState().decided(), WORKSPACE, ports2)
 
         then: 'the run ends Paused held at the manual review gate, not the pipeline end (FR1 of make-checkpoint-gate-durable)'
         outcome2 instanceof TaskOutcome.Paused

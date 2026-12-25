@@ -1,12 +1,11 @@
 package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.app.ParkPipelines
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
-import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -113,8 +112,8 @@ final class FinishKillPoints {
 
     private static void step(TakeKillPointWorld world, int index) {
         if (index == 0) {
-            world.store.recordOutcome(
-                    world.taskId, new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY), TrackerWrite.OWED)
+            // The completion lands as the run's End, as the terminal boundary applies it (task 9.5).
+            world.store.apply(world.taskId, new RunCommand.End(new RecordedOutcome.Completed(), TrackerWrite.OWED))
         } else if (index == 1) {
             world.tracker.finish(world.ref, SUMMARY)
         } else {

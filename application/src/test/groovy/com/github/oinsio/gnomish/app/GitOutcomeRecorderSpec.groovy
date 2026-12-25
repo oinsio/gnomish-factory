@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -10,8 +9,12 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -30,7 +33,7 @@ class GitOutcomeRecorderSpec extends Specification {
 
     private static final Path CLONE_DIR = Path.of('/tmp/clone')
     private static final Path WORKTREE = Path.of('/tmp/worktrees/PROJ-1')
-    private static final TaskState FINAL_STATE = TaskState.atStageStart('build')
+    private static final TaskState FINAL_STATE = StartStates.at('build')
 
     // FR6, FR8: both halves happen, and the durable record comes FIRST — a cleanup that ran before
     // the outcome was recorded could remove the working copy of a task whose result was then lost.
@@ -45,8 +48,8 @@ class GitOutcomeRecorderSpec extends Specification {
         when:
         GitOutcomeRecorder.recordAndCleanUp(git, taskRepository, CLONE_DIR, WORKTREE, 'PROJ-1', outcome)
 
-        then: 'the outcome is recorded for this task first'
-        1 * taskRepository.recordOutcome('PROJ-1', outcome, TrackerWrite.OWED)
+        then: 'the outcome is recorded for this task first, as the End of its run (design D17 of model-task-run-aggregate)'
+        1 * taskRepository.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Completed(), TrackerWrite.OWED))
 
         then: 'FR3 of fix-lifecycle-push: the terminal boundary closes with the reconciliation check'
         1 * branches.reconcileRemote(CLONE_DIR, 'PROJ-1', 'terminal-boundary')
@@ -77,7 +80,7 @@ class GitOutcomeRecorderSpec extends Specification {
         GitOutcomeRecorder.recordAndCleanUp(git, taskRepository, CLONE_DIR, WORKTREE, 'PROJ-2', outcome)
 
         then:
-        1 * taskRepository.recordOutcome('PROJ-2', outcome, trackerWrite)
+        1 * taskRepository.apply('PROJ-2', new RunCommand.End(RecordedOutcome.of(outcome), trackerWrite))
         1 * worktrees.cleanUp(CLONE_DIR, WORKTREE, outcome)
         (outcome instanceof TaskOutcome.Completed ? 1 : 0) * taskRepository.finishCleanup('PROJ-2')
 

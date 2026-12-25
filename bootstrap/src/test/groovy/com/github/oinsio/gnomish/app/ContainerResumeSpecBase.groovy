@@ -21,10 +21,14 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -93,12 +97,12 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
     }
 
     protected static TaskState pipelineEndState() {
-        new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.PipelineEnd(), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     /** At the gate of the one stage: a manual pass left it there (FR1 of make-checkpoint-gate-durable). */
     protected static TaskState gateState() {
-        new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.AwaitingApproval('build'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     /**
@@ -164,7 +168,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
      */
     protected void commitSnapshotStateAtStage(String taskId, String stage, int round) {
         def bytes = TaskStateJson.mapper()
-                .writeValueAsString(StateJsonMapper.toDto(TaskState.atStageStart(stage))).getBytes('UTF-8')
+                .writeValueAsString(StateJsonMapper.toDto(StartStates.at(stage))).getBytes('UTF-8')
         // The round opened on the current tip, so that tip is the token the subject names (design
         // D10 of make-checkpoint-gate-durable).
         def token = RoundToken.of(gitObjects.resolveRef('refs/heads/' + TaskIdSanitizer.branchName(taskId)).get().hex())
@@ -173,7 +177,9 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
 
     /** Hand-commits task.json (the crash-window shapes recordOutcome never leaves behind). */
     protected void commitTaskJson(String taskId, TaskOutcome outcome, EscalationReport lastEscalation) {
-        def dto = TaskJsonMapper.toDto(new TaskRecord(context(taskId), gitOutput(cloneDir, 'rev-parse', 'HEAD').trim(), Instant.parse('2026-01-01T00:00:00Z'), null, null, false, BasePin.UNPINNED, []), outcome, lastEscalation, false)
+        def birth = new TaskRecord(context(taskId), gitOutput(cloneDir, 'rev-parse', 'HEAD').trim(), Instant.parse('2026-01-01T00:00:00Z'), null, null, false, BasePin.UNPINNED, [])
+        def run = new TaskRun(birth.context(), outcome.finalState(), RecordedOutcome.of(outcome), lastEscalation, false)
+        def dto = TaskJsonMapper.toDto(birth, run)
         def bytes = TaskStateJson.mapper().writeValueAsString(dto).getBytes('UTF-8')
         commitOnBranch(taskId, '.gnomish-task/task.json', bytes, 'outcome')
     }

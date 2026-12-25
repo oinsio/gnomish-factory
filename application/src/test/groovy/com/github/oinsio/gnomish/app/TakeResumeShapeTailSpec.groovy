@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.*
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
@@ -10,11 +9,15 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import java.nio.file.Files
@@ -55,7 +58,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
 
     /** What the worktree's state.json read answers; reassigned by the scenario that deletes it. */
     Closure<Optional<TaskState>> recordedState = {
-        Optional.of(TaskState.atStageStart('build'))
+        Optional.of(StartStates.at('build'))
     }
 
     BaseRefGit baseRefGit = resumingBaseRefGit()
@@ -74,11 +77,15 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         worktrees.environmentDisposal(_) >> disposal
         // The tip a completion's cleanup reads at the registered commit: the Completed envelope
         // is still there behind every finish these scenarios reach.
-        branches.classifyShape(_, _) >> new BranchShape.CompletedUncleaned()
+        branches.classifyShape(_, _) >> new BranchShape.Run(new RunState.CompletedUncleaned())
         store.taskRepository(_) >> lifecycleStore
         store.attemptPersistence(_, _, _) >> { journal }
         store.readRecordedState(_, _) >> { recordedState() }
-        store.readTaskRecord(_, _) >> { Optional.ofNullable(record) }
+        store.readRecordedTask(_, _) >> {
+            Optional.ofNullable(record).map {
+                new RecordedTask(it, recordedState())
+            }
+        }
         tracker.fetchTask(_) >> heldByUs()
     }
 
@@ -86,7 +93,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
     private TakeDispositionResume chain() {
         def git = new TaskGit(store, branches, worktrees, HostGitRounds.NONE, baseRefGit, new ClaimEpochBook())
         def runner = new TakeResumeRunner(slotWiring(assemblyRunning(executor), git, tracker, registeredClone))
-        def mechanics = new HostResumeMechanics(runner, git, registeredClone, completingPipeline())
+        def mechanics = new HostResumeMechanics(runner, git, registeredClone)
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
     }
 
@@ -109,10 +116,10 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
 
         where:
         shape << [
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.Answered(),
-            new BranchShape.Parked(),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.Answered()),
+            new BranchShape.Run(new RunState.Parked()),
         ]
     }
 
@@ -127,7 +134,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         record = recordWith(new RecordedOutcome.Completed())
 
         when:
-        def result = resume(new BranchShape.CompletedUncleaned())
+        def result = resume(new BranchShape.Run(new RunState.CompletedUncleaned()))
 
         then: 'the deferred finish is written, then its destructive tail runs'
         1 * tracker.finish(REF, _)
@@ -143,7 +150,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         executor.requests.isEmpty()
     }
 
-    // FR1, FR5 of fix-envelope-medium: the tip carries task.json, so readTaskRecord answers a
+    // FR1, FR5 of fix-envelope-medium: the tip carries task.json, so readRecordedTask answers a
     // PRESENT record and the loaded-branch table takes the uncleaned finish. The delivered
     // reconcile is what an EMPTY answer means, and the two routes are one branch apart in
     // TakeLoadedBranchRoutes — since the port stopped reporting absence as an I/O failure, the
@@ -153,7 +160,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         given: 'a tip recording Completed, with a recorded state past the first stage'
         record = recordWith(new RecordedOutcome.Completed())
         recordedState = {
-            Optional.of(TaskState.atStageStart('deploy'))
+            Optional.of(StartStates.at('deploy'))
         }
         and: 'the delivered route, if taken, says so loudly instead of answering a dummy state'
         branches.readDelivered(_, _) >> {
@@ -162,7 +169,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         }
 
         when:
-        def result = resume(new BranchShape.CompletedUncleaned())
+        def result = resume(new BranchShape.Run(new RunState.CompletedUncleaned()))
 
         then: 'the uncleaned finish ran — the deferred write and its destructive tail'
         1 * tracker.finish(REF, _)
@@ -170,7 +177,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
 
         and: 'the report carries the state the tip recorded, not a fabricated or re-read one'
         result instanceof TakeResult.Delivered
-        ((TakeResult.Delivered) result).finalState() == TaskState.atStageStart('deploy')
+        ((TakeResult.Delivered) result).finalState() == StartStates.at('deploy')
     }
 
     // FR9, FR15: the cleanup commit deletes .gnomish-task/ from the tip, so the delivered state
@@ -187,15 +194,15 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         // fabrication. Reading the state before the cleanup is what keeps that fabrication away
         // from a delivered task's disposal.
         recordedState = {
-            cleaned ? Optional.<TaskState> empty() : Optional.of(TaskState.atStageStart('deploy'))
+            cleaned ? Optional.<TaskState> empty() : Optional.of(StartStates.at('deploy'))
         }
 
         when:
-        def result = resume(new BranchShape.CompletedUncleaned())
+        def result = resume(new BranchShape.Run(new RunState.CompletedUncleaned()))
 
         then: 'the cleanup ran, and the delivery reports the recorded state, not a fabricated first-stage one'
         cleaned
-        ((TakeResult.Delivered) result).finalState() == TaskState.atStageStart('deploy')
+        ((TakeResult.Delivered) result).finalState() == StartStates.at('deploy')
     }
 
     // FR10: an Aborted run has no external effect to sequence around — its tracker write is
@@ -208,10 +215,12 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         } as AttemptPersistence
 
         when:
-        def result = resume(new BranchShape.InProgress())
+        def result = resume(new BranchShape.Run(new RunState.InProgress()))
 
         then:
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Aborted, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Aborted, TrackerWrite.OWED)
+        })
 
         then:
         1 * worktrees.cleanUp(CLONE_DIR, worktree, _ as TaskOutcome.Aborted)

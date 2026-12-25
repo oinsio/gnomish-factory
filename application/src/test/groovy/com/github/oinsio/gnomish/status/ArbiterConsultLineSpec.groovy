@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -61,7 +62,7 @@ class ArbiterConsultLineSpec extends Specification {
     def builtinRunner = new ScriptedCheckRounds()
     def persistence = new InMemoryAttemptPersistence()
     def clock = new VirtualClock(Instant.parse('2026-12-06T10:00:00Z'))
-    def arbiter = new KillableArbiter()
+    def arbiter = new KillableArbiter(CONTEXT, persistence)
 
     def cleanup() {
         logs.detach()
@@ -78,7 +79,7 @@ class ArbiterConsultLineSpec extends Specification {
         arbiter.outcomes << outcome
 
         when:
-        run(TaskState.atStageStart('plan'), DECISIONS)
+        run(StartStates.at('plan'), DECISIONS)
 
         then:
         def lines = logs.list.findAll {
@@ -101,7 +102,7 @@ class ArbiterConsultLineSpec extends Specification {
         executor.scripted << asks()
 
         when:
-        run(TaskState.atStageStart('plan'), null)
+        run(StartStates.at('plan'), null)
 
         then:
         arbiter.consults == 0
@@ -115,7 +116,7 @@ class ArbiterConsultLineSpec extends Specification {
         arbiter.outcomes << decided()
         arbiter.killOnRecord = true
         try {
-            run(TaskState.atStageStart('plan'), DECISIONS)
+            run(StartStates.at('plan'), DECISIONS)
             assert false: 'the live run was not killed at the decision append'
         } catch (KillableArbiter.Kill ignored) {
             // the kill: the asking round is committed, the decision is not

@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
 import com.github.oinsio.gnomish.app.take.FinishLanding;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import java.nio.file.Path;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -126,7 +127,7 @@ public final class DeliveredCleanup {
     public void cleanUp(Path cloneDir, LocalTaskBranch branch) {
         String taskId = branch.taskId();
         BranchShape tip = branches.classifyShape(cloneDir, taskId);
-        if (!(tip instanceof BranchShape.CompletedUncleaned)) {
+        if (!(tip instanceof BranchShape.Run(RunState.CompletedUncleaned()))) {
             log.debug("delivered cleanup of {} is a no-op: the tip is {}", taskId, tip);
             return;
         }

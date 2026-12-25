@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
@@ -21,10 +20,14 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.Engine
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome
@@ -81,7 +84,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
             attemptPersistence(_, _, _) >> { args ->
                 cellsHanded << args[2]; new InMemoryAttemptPersistence()
             }
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
         tracker.fetchTask(_) >> heldByUs()
         def attached = []
@@ -118,7 +121,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
             taskRepository(_) >> lifecycleStore
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
             // Scripted, not defaulted: the port returns a record, which Spock cannot invent.
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
         def executor = new ScriptedExecutor([completedRound()])
         def definition = completingPipeline()
@@ -151,11 +154,13 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
                 new BranchAdoption.AlreadyLocal('PROJ-1')
 
         then:
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Completed, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Completed, TrackerWrite.OWED)
+        })
         1 * tracker.finish(REF, _)
 
         then: 'FR10: the destructive tail follows the write — through the one delivered cleanup (FR4 of fix-terminal-receipt-convergence)'
-        1 * branches.classifyShape(cloneDir, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(cloneDir, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * worktrees.environmentDisposal(registeredClone) >> disposal
         1 * lifecycleStore.finishCleanup('PROJ-1')
 
@@ -178,7 +183,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
         def store = Stub(TaskStoreGit) {
             taskRepository(_) >> Mock(TaskLifecycleStore)
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
         def executor = new ScriptedExecutor([completedRound()])
         tracker.fetchTask(_) >> heldByUs()
@@ -206,7 +211,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
             taskRepository(_) >> lifecycleStore
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
             // Scripted, not defaulted: the port returns a record, which Spock cannot invent.
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
 
         and:
@@ -221,7 +226,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
                     adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
                         new BranchAdoption.AlreadyLocal(taskId)
                     }
-                    classifyShape(_, _) >> new BranchShape.CompletedUncleaned()
+                    classifyShape(_, _) >> new BranchShape.Run(new RunState.CompletedUncleaned())
                 }, Stub(TaskWorktreeGit), HostGitRounds.NONE, refreshingBaseRefGit(), new ClaimEpochBook())
 
         when:
@@ -247,7 +252,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
         def store = Stub(TaskStoreGit) {
             taskRepository(_) >> Mock(TaskLifecycleStore)
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
-            readTaskRecord(_, _) >> Optional.empty()
+            readRecordedTask(_, _) >> Optional.empty()
         }
         tracker.fetchTask(_) >> heldByUs()
         def git = new TaskGit(

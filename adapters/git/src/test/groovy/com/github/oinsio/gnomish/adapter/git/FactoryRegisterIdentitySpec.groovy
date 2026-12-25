@@ -1,20 +1,25 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -67,7 +72,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
 
     private void createTask(TaskLifecycleStore store) {
         store.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []),
-        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
     }
 
     /** The tip of {@code ref} in {@code repo}, or null when it does not exist. */
@@ -103,7 +108,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         when: 'the lifecycle runs to delivery, the identity read after each closing push'
         createTask(store)
         after.started = registeredEverywhere()
-        store.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        store.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         after.outcome = registeredEverywhere()
         store.confirmTerminalWrite(TASK_ID)
         after.receipt = registeredEverywhere()
@@ -128,26 +133,21 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         def store = new PushBestEffortTaskLifecycleStore(delegate, git, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
 
         when:
-        write.call(store)
+        store.apply(TASK_ID, command)
 
         then:
-        1 * delegate."$method"(*_) >> {
+        1 * delegate.apply(TASK_ID, command) >> {
             commitOnTaskBranch(name)
+            null
         }
         0 * delegate._
         registeredEverywhere()
 
         where:
-        name | method | write
-        'approval' | 'approveCheckpoint' | { TaskLifecycleStore s ->
-            s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('implement'), TaskState.atStageStart('implement'))
-        }
-        'decision' | 'appendDecision' | { TaskLifecycleStore s ->
-            s.appendDecision(TASK_ID, null, TaskState.atStageStart('implement'))
-        }
-        'resumed' | 'resumeFrom' | { TaskLifecycleStore s ->
-            s.resumeFrom(TASK_ID, TaskState.atStageStart('implement'))
-        }
+        name | command
+        'approval' | new RunCommand.Approve(new Position.AwaitingApproval('implement'), PassPipelines.gated('implement'))
+        'decision' | new RunCommand.ReturnWithReply(new Decision('go', null, null, null, DecisionScope.TASK))
+        'resumed' | new RunCommand.ReturnWithoutReply()
     }
 
     // Scenario: git/git-task-persistence / The register follows every closing commit

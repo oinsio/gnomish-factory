@@ -9,37 +9,34 @@ import java.util.Optional;
 
 /**
  * Facade for reading and writing git objects over a bare repository — no working copy, no checkout,
- * no hooks (design D19). {@link #resolveRef} peels a ref to its commit, {@link #readBlob} reads a
- * file's bytes at a commit under a size cap, {@link #historyContains} asks whether a message is
- * reachable, and {@link #commit} builds a plumbing commit and
- * advances a ref with an atomic compare-and-swap. Deterministic by construction: the caller supplies
- * all commit metadata, so fixed inputs yield a fixed commit id.
+ * no hooks (design D19). {@link #ref} reads one ref by its full name, {@link #head} the checked-out
+ * commit, {@link #resolveRef} resolves a revision to its commit, {@link #readBlob} reads a file's
+ * bytes at a commit under a size cap, {@link #historyContains} asks whether a message is reachable,
+ * and {@link #commit} builds a plumbing commit and advances a ref with an atomic compare-and-swap.
+ * The caller supplies all commit metadata, so fixed inputs yield a fixed commit id.
  *
- * <p>It works over any {@code .git} — a factory clone a container run reads harvested refs into,
- * and the host clone a host-mode task branch lives in alike. Nothing in it is container-specific:
- * it needs a git dir and a temp dir for its private indexes, never a worktree, a box or the
- * worktree's index lock, which is why the cleanup commit of both media is written through it
- * (design D8 of fix-terminal-receipt-convergence).
+ * <p>It works over any {@code .git}, of a container run's factory clone and of a host clone. It needs
+ * a git dir and a temp dir, never a worktree, a box or the worktree's index lock, so the cleanup
+ * commit of both media is written through it (design D8 of fix-terminal-receipt-convergence).
  *
- * <p>Implements FR25 of add-sandbox-core.
+ * <p>Kept in sync with {@code RefLookup} of {@code :adapters:git} in {@link #ref} and {@link #head}:
+ * "absent" only when git reported the ref missing. {@link RefRead} holds the rule.
+ *
+ * <p>Implements FR25 of add-sandbox-core; FR12 of fix-torn-pair-read.
  */
 public final class GitObjects {
 
-    /**
-     * The revision naming a repository's checked-out commit. Spelled once here, in the module that
-     * owns git's own vocabulary, so no law-source or pin wiring above has to write the literal
-     * (design D12 of add-base-ref-resolution): a caller that means "whatever this clone happens to
-     * be checked out at" says so by name, and a caller that means one particular commit passes that
-     * commit's id instead.
-     */
+    /** The name of the checkout, spelled once for every wiring above (design D12 of add-base-ref-resolution). */
     public static final String HEAD = "HEAD";
 
     private final GitExec exec;
     private final CommitBuilder commitBuilder;
+    private final RefRead refs;
 
     private GitObjects(GitExec exec, Path tempDir) {
         this.exec = exec;
         this.commitBuilder = new CommitBuilder(exec, tempDir);
+        this.refs = new RefRead(exec);
     }
 
     /** Opens the library against a factory-owned git dir, using {@code tempDir} for private indexes. */
@@ -49,24 +46,38 @@ public final class GitObjects {
 
     /** Test seam: as {@link #open(Path, Path)} but with an explicit git binary. */
     public static GitObjects open(Path gitDir, Path tempDir, String gitBinary) {
-        // The library's short path supplies the subprocess module's one production launch and a
-        // default supervisor — Local Defaults of a leaf with no second production form (design D16
-        // as amended of fix-terminal-receipt-convergence); a spec hands a fake launch to GitExec.
+        // Local Defaults of a leaf with no second production form (design D16 as amended of
+        // fix-terminal-receipt-convergence); a spec hands a fake launch to GitExec.
         return new GitObjects(
                 new GitExec(gitDir, gitBinary, new ProcessSupervisor(), ProcessLaunch.grouped()), tempDir);
     }
 
     /**
-     * Resolves {@code ref} to the commit it points at, or empty if the ref does not exist; a
-     * {@link GitObjectsException} when git exited zero without printing one full object id.
+     * The commit the ref of this full name peels to, or empty when git reported the ref as missing.
      *
-     * <p>{@code --end-of-options} — not {@code --}, which in {@code rev-parse} starts a
-     * <em>pathspec</em> and would make every revision unresolvable — so a caller-supplied name is
-     * read as a revision even when it begins with {@code -}, instead of being run as an option.
+     * @throws GitObjectsException if git could not say, or the ref exists and names no commit
+     * @throws IllegalArgumentException if {@code ref} does not start with {@code refs/}
      */
-    public Optional<ObjectId> resolveRef(String ref) {
+    public Optional<ObjectId> ref(String ref) {
+        return refs.commit(ref);
+    }
+
+    /**
+     * The checked-out commit, or empty when git reported the ref {@code HEAD} names as missing.
+     * @throws GitObjectsException if git could not say, a {@link MissingRepositoryException} without a git dir
+     */
+    public Optional<ObjectId> head() {
+        return refs.head();
+    }
+
+    /**
+     * Resolves a revision (an object id, {@code <id>^}, one an operator wrote) to its commit, or empty
+     * when it does not resolve for any reason. A ref name is read by {@link #ref}. The argument follows
+     * {@code --end-of-options}, since {@code --} would start a <em>pathspec</em> in {@code rev-parse}.
+     */
+    public Optional<ObjectId> resolveRef(String revision) {
         GitExec.Result result =
-                exec.run(List.of("rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}"));
+                exec.run(List.of("rev-parse", "--verify", "--quiet", "--end-of-options", revision + "^{commit}"));
         if (result.exitCode() != 0) {
             return Optional.empty();
         }
@@ -119,8 +130,6 @@ public final class GitObjects {
      *
      * <p>Implements FR11 of add-base-ref-resolution.
      *
-     * @param commit the commit whose tree is read
-     * @param path the repository-relative directory path; validated by {@link TreePaths}
      * @return the directory's entries, in git's own order
      */
     public List<TreeEntry> listTree(ObjectId commit, String path) {
@@ -157,9 +166,7 @@ public final class GitObjects {
      * with {@code git log}. The fragment is matched as a fixed string, never as a pattern, and the
      * walk stops at the first match.
      *
-     * @param commit the commit to walk back from
      * @param messageFragment the literal text to look for in each commit message; never blank
-     * @return {@code true} when at least one reachable commit carries the fragment
      */
     public boolean historyContains(ObjectId commit, String messageFragment) {
         if (messageFragment.isBlank()) {
@@ -176,9 +183,6 @@ public final class GitObjects {
      * The full commit message — subject and body — of one commit, as the trailers a reader parses
      * out of it need (FR13 of harden-task-branch-contract). Empty when the commit does not resolve,
      * so an unreadable tip is a missing message rather than a thrown failure.
-     *
-     * @param commit the commit whose message is read
-     * @return the raw message, or empty when the commit does not resolve
      */
     public Optional<String> commitMessage(ObjectId commit) {
         GitExec.Result result = exec.run(List.of("log", "-1", "--format=%B", commit.hex()));
@@ -187,9 +191,10 @@ public final class GitObjects {
 
     /**
      * Builds a commit from {@code request} and advances its ref. Throws {@link StaleTipException} if
-     * the ref's compare-and-swap precondition does not hold (the branch moved concurrently).
+     * the ref's compare-and-swap precondition does not hold (the branch moved concurrently), and the
+     * refusal of {@link #ref} if the ref could not be read.
      */
     public ObjectId commit(CommitRequest request) {
-        return commitBuilder.build(request, resolveRef(request.ref()).orElse(null));
+        return commitBuilder.build(request, ref(request.ref()).orElse(null));
     }
 }

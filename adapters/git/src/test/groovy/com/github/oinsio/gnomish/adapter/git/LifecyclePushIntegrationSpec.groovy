@@ -2,15 +2,17 @@ package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -68,9 +70,9 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         def repository = repositoryFor(mode, cloneDir)
 
         when: 'the whole lifecycle runs — creation, then the terminal outcome and its cleanup commit'
-        repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def tipAfterStart = remoteTip()
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup(TASK_ID)
 
         then: 'the creation commit was already on origin before the task ever ended'
@@ -96,10 +98,10 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
     def "FR10: in #mode mode the outcome commit is on origin before the tracker write, the cleanup commit after it"() {
         given:
         def repository = repositoryFor(mode, cloneDir)
-        repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when: 'the outcome is recorded — the point at which the terminal tracker write is signalled'
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         def outcomeCommit = localTip()
         def originAtTrackerWrite = remoteTip()
 
@@ -131,8 +133,8 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         List<ILoggingEvent> events = capture {
             repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []),
             TaskStart.commit(local, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-            TaskState.atStageStart('implement'))
-            repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+            StartStates.at('implement'))
+            repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
             repository.finishCleanup(TASK_ID)
         }
 

@@ -10,8 +10,7 @@ import java.util.Optional;
  * questions asked of it — "is a remote configured at all?" (the precondition every best-effort
  * push checks before attempting anything) and "what is its URL?" (the input the sandbox's
  * project-identity digest is derived from, FR8/D5 of add-serve-sandbox-lifecycle) — are answered
- * from it. Absorbs the former {@code OriginRemoteUrl} plus the three inline {@code originConfigured}
- * copies in {@link BestEffortPush}, {@link BranchPush} and {@link RemoteAttemptDelivery}.
+ * from it.
  *
  * <p>Neither reader ever throws: an unconfigured remote is a normal outcome of a purely local run.
  *

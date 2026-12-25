@@ -1,12 +1,15 @@
 package com.github.oinsio.gnomish.app
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.project.RegisteredClone
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
@@ -119,15 +122,22 @@ final class RunKills {
             this.point = point
         }
 
+        /** The park's outcome lands as the run's {@code End} (task 9.5 of model-task-run-aggregate). */
         @Override
-        void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
-            if (!TerminalPark.isPark(outcome)) {
-                inner.recordOutcome(taskId, outcome, trackerWrite)
-                return
+        RunChange apply(String taskId, RunCommand command) {
+            if (!isPark(command)) {
+                return inner.apply(taskId, command)
             }
+            RunChange answer = null
             record(point, cloneDir) {
-                inner.recordOutcome(taskId, outcome, trackerWrite)
+                answer = inner.apply(taskId, command)
             }
+            answer
+        }
+
+        private static boolean isPark(RunCommand command) {
+            command instanceof RunCommand.End
+                    && (command.outcome() instanceof RecordedOutcome.Escalated || command.outcome() instanceof RecordedOutcome.Paused)
         }
     }
 

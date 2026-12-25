@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app.take
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.RecordedDecision
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
@@ -13,10 +12,14 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.HumanAuthor
+import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -51,9 +54,18 @@ class TrackerAdvisoryNoteSpec extends Specification {
         new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), decisions)
     }
 
-    private static TaskState withRound() {
-        def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, AT, [], ExecutorUsage.none(), [], new Stop.None())
-        TaskState.atStageStart('build').recordUnburnedRound(round, ExecutorVersions.none())
+    private static TaskState withRound(TaskState state) {
+        def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, AT, [], ExecutorUsage.none(), [], new Stop.None())
+        state.recordUnburnedRound(round, ExecutorVersions.none())
+    }
+
+    /**
+     * A tip a decision commit froze: a round asked, the decision opened the next visit, no round
+     * since. The live decision commit still carries the visit until task 6.4 of
+     * model-task-run-aggregate, so the transition is called here.
+     */
+    private static TaskState decided() {
+        withRound(StartStates.at('build')).decided()
     }
 
     // FR8, D9: the note is the one read's decision rendered by the one renderer, posted on the claimed task
@@ -131,13 +143,48 @@ class TrackerAdvisoryNoteSpec extends Specification {
 
         where:
         label | decisions | state | outcome || posts
-        'Answered, the arbiter\'s last' | [HUMANS, ARBITERS] | TaskState.atStageStart('build') | null || 1
-        'Answered, a renamed arbiter\'s last' | [RENAMED] | TaskState.atStageStart('build') | null || 1
-        'an outcome is recorded' | [ARBITERS] | TaskState.atStageStart('build') | new RecordedOutcome.Paused('build') || 0
-        'a round ran since' | [ARBITERS] | withRound() | null || 0
-        'no decision recorded' | [] | TaskState.atStageStart('build') | null || 0
-        'a tracker reply last' | [ARBITERS, HUMANS] | TaskState.atStageStart('build') | null || 0
-        'an operator decision last' | [ARBITERS, OPERATORS] | TaskState.atStageStart('build') | null || 0
-        'an unattributed decision last' | [ARBITERS, UNATTRIBUTED] | TaskState.atStageStart('build') | null || 0
+        'Answered, the arbiter\'s last' | [HUMANS, ARBITERS] | decided() | null || 1
+        'Answered, a renamed arbiter\'s last' | [RENAMED] | decided() | null || 1
+        'an outcome is recorded' | [ARBITERS] | decided() | new RecordedOutcome.Paused('build') || 0
+        'a round ran since' | [ARBITERS] | withRound(decided()) | null || 0
+        'no decision recorded' | [] | decided() | null || 0
+        'a tracker reply last' | [ARBITERS, HUMANS] | decided() | null || 0
+        'an operator decision last' | [ARBITERS, OPERATORS] | decided() | null || 0
+        'an unattributed decision last' | [ARBITERS, UNATTRIBUTED] | decided() | null || 0
+    }
+
+    // FR3 of model-task-run-aggregate, D4: the opening is read from the visit record
+    // Scenario: pipeline/decision-arbiter / A kill after an arbiter's decision commit posts the note at the next pickup
+    def "FR3: a tip whose visit an arbiter's decision opened, no round since, has the note posted again"() {
+        given:
+        def recorded = new RecordedDecision(ARBITERS, 1, COMMIT)
+        store.lastDecision(CLONE, 'PROJ-1') >> Optional.of(recorded)
+
+        when:
+        note.repostIfOwed('PROJ-1', contextWith([ARBITERS]), decided(), null)
+
+        then:
+        1 * tracker.postNote(REF, AdvisoryNoteText.of(recorded))
+    }
+
+    // FR3 of model-task-run-aggregate, D4: a visit a bare return opened owes no note, whoever decided last;
+    // neither does a visit the start opened, nor a state that records no visit
+    // Scenario: pipeline/decision-arbiter / A bare return after an older arbiter decision posts no note
+    def "FR3: a tip whose visit #label, no round since, posts no note though an arbiter decided last"() {
+        given:
+        store.lastDecision(CLONE, 'PROJ-1') >> Optional.of(new RecordedDecision(ARBITERS, 1, COMMIT))
+
+        when:
+        note.repostIfOwed('PROJ-1', contextWith([ARBITERS]), state, null)
+
+        then:
+        0 * tracker.postNote(_, _)
+        0 * store.lastDecision(_, _)
+
+        where:
+        label | state
+        'a bare return opened' | withRound(decided()).resumed()
+        'the start opened' | StartStates.at('build')
+        'is not recorded' | StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
     }
 }

@@ -1,13 +1,17 @@
 package com.github.oinsio.gnomish.adapter.git
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -54,22 +58,38 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
 
     /** At the gate, its passing round recorded — the state a passing {@code manual} round leaves. */
     private static TaskState gated() {
-        new TaskState(GATE, 0, [
+        new TaskState(GATE, StageVisit.first(), 0, [
             AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [],
             ExecutorUsage.none(), [], Stop.none())
-        ], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
-    private static TaskState pastGate() {
-        def gate = gated()
-        new TaskState(new Position.AtStage('verify'), gate.attemptsUsed(), gate.attempts(), gate.totals(), ExecutorVersions.none())
+    /** At the stage, one quality failure burned — the state an exhausted round leaves. */
+    private static TaskState atStage() {
+        new TaskState(new Position.AtStage('implement'), StageVisit.first(), 1, [
+            AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
+            ExecutorUsage.none(), [], Stop.none())
+        ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
-    /** A task parked at the gate — a tip every one of the three writes admits. */
-    private void parked() {
+    /**
+     * A tip the event {@code kind} admits: an approval a pause at its gate, a return an escalation
+     * at the stage, an arbiter's decision a run in progress with no outcome.
+     */
+    private void parked(String kind) {
+        def state = kind == 'approval' ? gated() : atStage()
         repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskStart.commit(bareDir, 'refs/heads/base'), PIN, gated())
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement'), TrackerWrite.NONE)
+        TaskStart.commit(bareDir, 'refs/heads/base'), PIN, state)
+        switch (kind) {
+            case 'approval':
+                repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(state, FinalContextFixture.ANY, 'implement')), TrackerWrite.NONE))
+                break
+            case 'arbiter decision':
+                break
+            default:
+                repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(state, FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
+        }
     }
 
     /** Pushes a request onto the tip through a throwaway clone, as a harvested round that asked would. */
@@ -85,18 +105,25 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
     }
 
     private void write(String kind) {
+        def decision = new Decision('proceed', 'implement', 'op', null, DecisionScope.TASK)
         switch (kind) {
-            case 'appendDecision':
-                repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'op', null, DecisionScope.TASK), gated().resetAttempts())
+            case 'decision':
+                repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision))
                 break
-            case 'approveCheckpoint':
-                repository.approveCheckpoint('PROJ-1', GATE, pastGate())
+            case 'arbiter decision':
+                repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision))
                 break
-            case 'resumeFrom':
-                repository.resumeFrom('PROJ-1', gated().resetAttempts())
+            case 'approval':
+                repository.apply('PROJ-1', new RunCommand.Approve(GATE, PassPipelines.gated('implement')))
                 break
+            case 'resumed write':
+                repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
+                break
+            default:
+                throw new IllegalArgumentException(kind)
         }
     }
+
 
     private String files(String rev) {
         gitOutput(bareDir, 'ls-tree', '-r', '--name-only', rev)
@@ -114,7 +141,7 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
     // Scenario: git/git-task-persistence / The consumed request leaves with the answer
     def "FR14: #kind drops decisions/ from its own commit's tree, the tip before it still carries it"() {
         given:
-        parked()
+        parked(kind)
         requestOnTip()
         assert carriesDecisions(REF)
         def before = commitCount()
@@ -134,16 +161,17 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
 
         where:
         kind << [
-            'appendDecision',
-            'approveCheckpoint',
-            'resumeFrom'
+            'decision',
+            'arbiter decision',
+            'approval',
+            'resumed write'
         ]
     }
 
     // Scenario: git/git-task-persistence / Every visit-opening commit removes the decision requests
     def "FR14: #kind over a tip without decisions/ writes unchanged — one commit, the same tree paths"() {
         given:
-        parked()
+        parked(kind)
         def before = commitCount()
         def filesBefore = files(REF)
 
@@ -157,9 +185,10 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
 
         where:
         kind << [
-            'appendDecision',
-            'approveCheckpoint',
-            'resumeFrom'
+            'decision',
+            'arbiter decision',
+            'approval',
+            'resumed write'
         ]
     }
 }

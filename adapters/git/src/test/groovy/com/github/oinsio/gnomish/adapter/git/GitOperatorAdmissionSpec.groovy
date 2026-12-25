@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.port.git.OperatorAdmission
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -13,6 +14,8 @@ import spock.lang.TempDir
  * the register moved in one ref transaction and pushed as a pair; it refuses a task with no foreign
  * range and a range that breaks the gnome range rule, moving neither ref. Both media: a container
  * clone reconciled through its refs, and the host clone reconciled through its task worktree.
+ *
+ * <p>FR6 of fix-torn-pair-read (design D5): the answer names the commit the admission itself wrote.
  */
 class GitOperatorAdmissionSpec extends Specification implements OperatorAdmissionFixture {
 
@@ -45,7 +48,7 @@ class GitOperatorAdmissionSpec extends Specification implements OperatorAdmissio
         gitOutput(origin, 'rev-parse', REGISTER) == admission
 
         and: 'the record is the registered one, so the branch is the parked shape it had, and a resume proceeds'
-        shape(clone) instanceof BranchShape.Parked
+        shape(clone) == new BranchShape.Run(new RunState.Parked())
 
         and: 'a host worktree checked out on the branch stays clean'
         !host || gitOutput(worktreeFor(TASK), 'status', '--porcelain').isEmpty()
@@ -54,6 +57,32 @@ class GitOperatorAdmissionSpec extends Specification implements OperatorAdmissio
         medium | host
         'container' | false
         'host' | true
+    }
+
+    // Scenario: git/git-task-persistence / A commit written above the admission does not change its line
+    def "FR6: the admission names the commit it wrote, not one written above it since"() {
+        given: "another instance writes onto the branch right after the admission's ref transaction"
+        def parked = pushedTask(true)
+        def foreign = operatorPush()
+        def clone = reconciledContainerClone(parked)
+        def written = null
+        def later = null
+        def overtaken = new ActsOnceLanded(runner, {
+            gitOutput(clone, 'rev-parse', REGISTER) != parked
+        }, {
+            written = gitOutput(clone, 'rev-parse', HEAD)
+            later = gitOutput(clone, 'commit-tree', "${written}^{tree}", '-p', written, '-m', 'a later commit')
+            gitOutput(clone, 'update-ref', HEAD, later, written)
+        })
+
+        when:
+        def result = admit(clone, overtaken)
+
+        then: 'the later commit is the tip, and the answer names the admission commit under it'
+        overtaken.hasActed()
+        gitOutput(clone, 'rev-parse', HEAD) == later
+        subjectOf(clone, written) == 'gnomish: task admitted'
+        result == new OperatorAdmission.Admitted(parked, foreign, written, new OperatorAdmission.Delivery.Delivered())
     }
 
     // Scenario: git/git-task-persistence / A task with no foreign range takes no admission
@@ -77,9 +106,9 @@ class GitOperatorAdmissionSpec extends Specification implements OperatorAdmissio
         gitOutput(origin, 'rev-parse', HEAD) == before[0]
         expected.isInstance(result)
         result instanceof OperatorAdmission.NothingAbove
-                ? result == new OperatorAdmission.NothingAbove(new BranchShape.Parked(), registered,
+                ? result == new OperatorAdmission.NothingAbove(new BranchShape.Run(new RunState.Parked()), registered,
                 new OperatorAdmission.Delivery.Delivered())
-                : (result as OperatorAdmission.NotAwaiting).shape() instanceof BranchShape.InProgress
+                : (result as OperatorAdmission.NotAwaiting).shape() == new BranchShape.Run(new RunState.InProgress())
 
         where:
         found | parked | expected
@@ -105,6 +134,7 @@ class GitOperatorAdmissionSpec extends Specification implements OperatorAdmissio
         def refused = result as OperatorAdmission.RangeRefused
         refused.register() == parked
         refused.tip() == tip
+        refused.refs() == new OperatorAdmission.PairRefs(HEAD, REGISTER)
         refused.violation().forLog().contains(offending)
 
         and: 'neither ref moved, in the clone or at origin'
@@ -151,7 +181,7 @@ class GitOperatorAdmissionSpec extends Specification implements OperatorAdmissio
         def second = admit(clone)
 
         then: 'no second commit is written, and the pair is pushed if origin lacked it'
-        second == new OperatorAdmission.NothingAbove(new BranchShape.Parked(), admission,
+        second == new OperatorAdmission.NothingAbove(new BranchShape.Run(new RunState.Parked()), admission,
                 new OperatorAdmission.Delivery.Delivered())
         gitOutput(clone, 'rev-parse', HEAD) == admission
         gitOutput(clone, 'rev-parse', "${HEAD}^") == foreign

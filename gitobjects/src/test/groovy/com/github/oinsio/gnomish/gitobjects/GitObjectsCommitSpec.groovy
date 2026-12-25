@@ -25,12 +25,12 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         when: 'a task branch is created carrying task.json'
         def created = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
-                    new TreeEdit.PutFile('.gnomish-task/task.json', '{"version":1}'.bytes)
+                    new TreeEdit.PutFile('.gnomish-task/task.json', '{"version":2}'.bytes)
                 ], metadata()))
 
         then: 'the branch points at the new commit and the file is readable as a blob'
         git.resolveRef('refs/heads/gnomish/t1').get() == created
-        new String(git.readBlob(created, '.gnomish-task/task.json', 4096), 'UTF-8') == '{"version":1}'
+        new String(git.readBlob(created, '.gnomish-task/task.json', 4096), 'UTF-8') == '{"version":2}'
 
         and: 'nothing was checked out into the bare repo'
         !Files.exists(bare.resolve('.gnomish-task'))

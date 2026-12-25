@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.*
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
@@ -11,11 +10,13 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import java.nio.file.Files
 import java.nio.file.Path
@@ -65,12 +66,12 @@ abstract class HostResumeReplicationSpecBase extends Specification implements Ru
         branches.adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
             new BranchAdoption.AlreadyLocal(taskId)
         }
-        branches.classifyShape(_, _) >> new BranchShape.InProgress()
+        branches.classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
         worktrees.ensureWorktree(_, _) >> worktree
         worktrees.salvage(_) >> Stub(WorktreeSalvager)
         store.taskRepository(_) >> lifecycleStore
         store.attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
-        store.readRecordedState(_, _) >> Optional.of(TaskState.atStageStart('build'))
+        store.readRecordedState(_, _) >> Optional.of(StartStates.at('build'))
         tracker.fetchTask(_) >> heldByUs()
     }
 
@@ -82,7 +83,7 @@ abstract class HostResumeReplicationSpecBase extends Specification implements Ru
     TakeDispositionResume chain(ScriptedExecutor executor, Verdict verdict = new Verdict.Pass(null, [])) {
         def git = git()
         def runner = new TakeResumeRunner(slotWiring(assemblyRunning(executor, verdict), git, tracker, registeredClone))
-        def mechanics = new HostResumeMechanics(runner, git, registeredClone, completingPipeline())
+        def mechanics = new HostResumeMechanics(runner, git, registeredClone)
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
     }
 
@@ -95,6 +96,6 @@ abstract class HostResumeReplicationSpecBase extends Specification implements Ru
     }
 
     TakeResult resume(TakeDispositionResume chain) {
-        chain.resumeExisting(takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+        chain.resumeExisting(takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
     }
 }

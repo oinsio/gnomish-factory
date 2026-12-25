@@ -40,8 +40,9 @@ class SandboxLifecycleGuardReadSpec extends SandboxLifecycleDecisionSpecBase {
     Map<String, String> listed = [:]
 
     def setup() {
-        disposal.dispose(_) >> { String key ->
+        disposal.disposeEach(_) >> { String key ->
             events << "dispose ${key}".toString()
+            [Disposal.GONE]
         }
         docker.onRun = { List<String> args ->
             events << args[0]
@@ -151,7 +152,9 @@ class SandboxLifecycleGuardReadSpec extends SandboxLifecycleDecisionSpecBase {
         where:
         name << [
             'gnomish-guard-k1-a1',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1',
+            // the name of another object of a box of the key is no guard's name
+            'gnomish-box-k1-a1'
         ]
     }
 

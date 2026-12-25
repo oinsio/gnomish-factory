@@ -155,8 +155,10 @@ before any code reads them.
 
 **D11. A seventh escalation kind.** `TransitionStopped` carries the rule, the reason (rule limit,
 task limit, no progress), the limit, and the transitions since the last human act. It joins
-`EscalationKind` (the one owner of the words) and both wire forms. It asks a human for a
-decision. *Alternative rejected:* reuse `AttemptsExhausted`. Its report promises a stage's rounds
+`EscalationKind` (the one owner of the words) and both wire forms. A human must decide what
+follows it, so the two owners of design D8 of `model-task-run-aggregate` answer for it:
+`TaskRun.replyRequired` answers yes, which makes a bare return leave the question open, and
+`TakeOutcomeMapper.parkReason` answers `ESCALATION`. *Alternative rejected:* reuse `AttemptsExhausted`. Its report promises a stage's rounds
 and findings, which is another history.
 
 **D12. A gate records the pending signal.** At a `manual` stage a passing round's signal is

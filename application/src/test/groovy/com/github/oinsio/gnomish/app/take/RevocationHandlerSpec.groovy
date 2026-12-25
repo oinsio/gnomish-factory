@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -29,7 +30,7 @@ class RevocationHandlerSpec extends Specification implements BareGitRepoFixture 
     Path tempDir
 
     private static final TaskRef REF = new TaskRef('PROJ-1')
-    private static final TaskState STATE = TaskState.atStageStart('implement')
+    private static final TaskState STATE = StartStates.at('implement')
     private static final String BRANCH = 'gnomish/PROJ-1'
 
     def runner = new GitProcessRunner()

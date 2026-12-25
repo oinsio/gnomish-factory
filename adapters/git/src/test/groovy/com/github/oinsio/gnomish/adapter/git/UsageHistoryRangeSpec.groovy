@@ -8,8 +8,8 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -42,7 +42,7 @@ class UsageHistoryRangeSpec extends Specification implements UsageHistoryFixture
 
         and: 'PROJ-1 starts from that base and records one round'
         startTask('PROJ-1')
-        persistRound('PROJ-1', TaskState.atStageStart('implement')
+        persistRound('PROJ-1', StartStates.at('implement')
                 .recordUnburnedRound(round('PROJ-1', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none()), 'implement', 0)
 
         when:
@@ -65,7 +65,7 @@ class UsageHistoryRangeSpec extends Specification implements UsageHistoryFixture
         given: 'PROJ-2 starts from the base and records one round'
         def other = otherTaskStates()
         startTask('PROJ-2')
-        persistRound('PROJ-2', TaskState.atStageStart('implement')
+        persistRound('PROJ-2', StartStates.at('implement')
                 .recordUnburnedRound(round('PROJ-2', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none()), 'implement', 0)
 
         and: "the base then gains two commits carrying OTHER-1's state, one round more each"
@@ -107,7 +107,7 @@ class UsageHistoryRangeSpec extends Specification implements UsageHistoryFixture
     //     is not a round of the report.
     def "FR13: a state.json round committed above the register is not reported"() {
         given:
-        def first = TaskState.atStageStart('implement').recordQualityFailure(round('PROJ-9', 'implement', 0, AttemptRecord.Result.QUALITY_FAILURE, 500, 50), ExecutorVersions.none())
+        def first = StartStates.at('implement').recordQualityFailure(round('PROJ-9', 'implement', 0, AttemptRecord.Result.QUALITY_FAILURE, 500, 50), ExecutorVersions.none())
         persistRound('PROJ-9', first)
         def worktree = worktreeFor('PROJ-9')
         def forged = HostRoundPersistence.over(runner, worktree, 'PROJ-9', ClaimEpochSource.NONE)
@@ -127,7 +127,7 @@ class UsageHistoryRangeSpec extends Specification implements UsageHistoryFixture
     /** OTHER-1's state.json after its first and after its second round, as its branch recorded them. */
     private List<String> otherTaskStates() {
         startTask('OTHER-1')
-        def first = TaskState.atStageStart('implement')
+        def first = StartStates.at('implement')
                 .recordQualityFailure(round('OTHER-1', 'implement', 0, AttemptRecord.Result.QUALITY_FAILURE, 100, 10), ExecutorVersions.none())
         persistRound('OTHER-1', first, 'implement', 0)
         def afterFirst = show('gnomish/OTHER-1', STATE)
@@ -141,7 +141,7 @@ class UsageHistoryRangeSpec extends Specification implements UsageHistoryFixture
 
     private void startTask(String taskId) {
         taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('T'), UntrustedText.tracker('B'), []),
-        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
     }
 
     /** Commits {@code state} (and, when asked, OTHER-1's task.json) on the base; returns the commit. */

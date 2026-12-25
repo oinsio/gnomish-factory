@@ -98,6 +98,9 @@ class SubcommandSpec extends Specification {
     def "FR12: parse() recognizes an 'executor' token"() {
         expect:
         Subcommand.parse(new DefaultApplicationArguments('executor', 'verify', '/bin/candidate')) == Subcommand.EXECUTOR
+        // FR18, FR19 of model-task-run-aggregate: the box inventory and its removal
+        Subcommand.parse(new DefaultApplicationArguments('boxes')) == Subcommand.BOXES
+        Subcommand.parse(new DefaultApplicationArguments('boxes', 'rm', '--all')) == Subcommand.BOXES
     }
 
     // FR7 of add-doctor-command (design D2): namesDoctor and parse read one token, so the loader's
@@ -141,6 +144,7 @@ class SubcommandSpec extends Specification {
         ex.message.contains("'gnomish project'")
         ex.message.contains("'gnomish doctor'")
         ex.message.contains("'gnomish executor'")
+        ex.message.contains("'gnomish boxes'")
     }
 
     // FR13, FR14: a flag-only invocation with no subcommand token still defaults to RUN, even

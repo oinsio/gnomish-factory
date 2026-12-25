@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.BasePattern
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -46,7 +47,7 @@ class TrustedBaseLifetimeSpec extends Specification {
 
     private static final Path DIR = Paths.get('/repo')
     private static final TaskRef REF = new TaskRef('PROJ-1')
-    private static final TaskState STATE = TaskState.atStageStart('plan')
+    private static final TaskState STATE = StartStates.at('plan')
 
     private BaseRefGit baseRefs = Mock()
     private PipelineSource pipelineSource = Mock()

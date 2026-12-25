@@ -4,11 +4,15 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
+import com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskListRow
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -67,6 +71,71 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
         gate.health().lastError() == CAUSE
     }
 
+    // FR14 of fix-torn-pair-read: the clone could not read its own ref, which says nothing of origin.
+    def "a lookup whose ref the clone cannot read leaves the gate closed and is rethrown: #lookup"() {
+        given:
+        def unread = new BranchTipUnavailableException('refs/heads/gnomish/PROJ-1', 'show-ref', 1, 'store damaged')
+        delegate."$lookup"(*_) >> { throw unread }
+
+        when:
+        call(lookup)
+
+        then:
+        def refused = thrown(BranchTipUnavailableException)
+        refused.is(unread)
+        !gate.isOpen()
+
+        where:
+        lookup << [
+            'locate',
+            'classifyShape',
+            'ensureLocalTaskBranch',
+            'readState',
+            'readDelivered',
+            'list'
+        ]
+    }
+
+    // FR15 of fix-torn-pair-read (D13): origin answered and carries the branch, so no probe of origin
+    //     could close a gate this opened for a reason of its own.
+    def "a lookup whose branch the fetch did not deliver leaves the gate closed and is rethrown: #lookup"() {
+        given:
+        def undelivered = new BranchUndeliveredException(TASK, UntrustedText.subprocess('bad object'))
+        delegate."$lookup"(CLONE, TASK) >> { throw undelivered }
+
+        when:
+        call(lookup)
+
+        then:
+        def refused = thrown(BranchUndeliveredException)
+        refused.is(undelivered)
+        !gate.isOpen()
+
+        where:
+        lookup << [
+            'classifyShape',
+            'ensureLocalTaskBranch',
+            'readState',
+            'readDelivered'
+        ]
+    }
+
+    def "locate answering #location.class.simpleName for a branch the fetch did not deliver leaves the gate closed"() {
+        given:
+        delegate.locate(CLONE, TASK) >> location
+
+        expect:
+        decorated.locate(CLONE, TASK).is(location)
+        !gate.isOpen()
+
+        where:
+        location << [
+            new BranchLocation.Undelivered(UntrustedText.subprocess('bad object')),
+            new BranchLocation.RemoteTracking(
+            new BranchLocation.OriginRead.Undelivered('refs/remotes/origin/gnomish/PROJ-1', UntrustedText.subprocess('bad object')))
+        ]
+    }
+
     // FR14: an answered lookup is forwarded and signals nothing — not even a confirmed refresh,
     //     since a branch found in the clone was never asked of origin.
     def "an answered lookup is forwarded and leaves the gate closed: #lookup"() {
@@ -80,9 +149,9 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
 
         where:
         lookup | answer
-        'classifyShape' | new BranchShape.InProgress()
+        'classifyShape' | new BranchShape.Run(new RunState.InProgress())
         'readState' | new BranchStateResult.NotFound()
-        'readDelivered' | new DeliveredBranchState(null, null)
+        'readDelivered' | new DeliveredRecord.Read(new DeliveredBranchState(null, null))
         'locate' | new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
     }
 
@@ -91,10 +160,10 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
     //     the gate left closed, and its outage opens the gate and is rethrown unchanged.
     def "classifyShape over a location forwards the answer, and its outage opens the gate"() {
         given:
-        def tracking = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
+        def tracking = new BranchLocation.RemoteTracking(new BranchLocation.OriginRead.Observed('a' * 40, Optional.of('a' * 40)))
         def unavailable = new BranchLocation.Unavailable(UntrustedText.subprocess(CAUSE))
         def outage = new BranchLocationUnavailableException(TASK, UntrustedText.subprocess(CAUSE))
-        def answer = new BranchShape.CompletedUncleaned()
+        def answer = new BranchShape.Run(new RunState.CompletedUncleaned())
         delegate.classifyShape(CLONE, TASK, tracking) >> answer
         delegate.classifyShape(CLONE, TASK, unavailable) >> { throw outage }
 
@@ -129,34 +198,34 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
         ]
     }
 
-    // FR8 of fix-terminal-receipt-convergence: the adoption over a located branch asks no remote of
-    // its own, so it passes through and signals nothing — even when the delegate throws Unavailable.
-    def "adopt forwards the delegate's answer and never signals the gate"() {
-        given:
-        def location = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
+    // FR5 of fix-torn-pair-read (design D4): an adoption whose create was refused locates the branch
+    //     again, so it can meet an outage no earlier lookup signalled.
+    def "adopt over a location forwards the answer, and its outage opens the gate"() {
+        given: 'one adoption that lands, and one whose own locate cannot reach origin'
+        def location = new BranchLocation.RemoteTracking(new BranchLocation.OriginRead.Observed('a' * 40, Optional.of('a' * 40)))
         def adopted = new BranchAdoption.Adopted(TASK)
-        def unavailable = new BranchLocation.Unavailable(UntrustedText.subprocess(CAUSE))
-        delegate.adopt(CLONE, TASK, location) >> adopted
-        delegate.adopt(CLONE, TASK, unavailable) >> {
-            throw new BranchLocationUnavailableException(TASK, UntrustedText.subprocess(CAUSE))
-        }
+        def outage = new BranchLocationUnavailableException(TASK, UntrustedText.subprocess(CAUSE))
+        delegate.adopt(CLONE, TASK, location) >> adopted >> { throw outage }
 
         expect:
         decorated.adopt(CLONE, TASK, location).is(adopted)
+        !gate.isOpen()
 
         when:
-        decorated.adopt(CLONE, TASK, unavailable)
+        decorated.adopt(CLONE, TASK, location)
 
         then:
-        thrown(BranchLocationUnavailableException)
-        !gate.isOpen()
+        def thrown = thrown(BranchLocationUnavailableException)
+        thrown.is(outage)
+        gate.isOpen()
+        gate.health().lastError() == CAUSE
     }
 
     // FR14: the operations that are not lookups pass through untouched.
     def "the other operations reach the delegate unchanged"() {
         given:
         def rows = [
-            new TaskListRow(TASK, null, 0, null, new BranchShape.Bare())
+            new TaskListRow.Read(TASK, null, 0, null, new BranchShape.Bare())
         ]
         def verdict = new ParkDeliveryVerdict.Undelivered('note')
 
@@ -179,6 +248,6 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
     }
 
     private Object call(String lookup) {
-        decorated."$lookup"(CLONE, TASK)
+        lookup == 'list' ? decorated.list(CLONE) : decorated."$lookup"(CLONE, TASK)
     }
 }

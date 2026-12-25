@@ -2,8 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
-import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -16,6 +14,7 @@ import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -36,7 +35,7 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
     Path worktree
 
     Tracker tracker = Mock(Tracker)
-    TaskState state = TaskState.atStageStart('build')
+    TaskState state = StartStates.at('build')
     LawBinding binding = LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)
     List mediums = []
     List assembledWith = []
@@ -127,7 +126,6 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
     }
 
     private ResumeBootstrap bootstrap() {
-        new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(), null, null, worktree,
-                new BranchAdoption.AlreadyLocal('PROJ-1'), 'abc123', false, BasePin.UNPINNED)
+        LoadedBranchFixtures.host(LoadedBranchFixtures.documents(null), worktree)
     }
 }

@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -75,7 +75,7 @@ class ContainerTerminalDriveSpec extends Specification implements BareGitRepoFix
                 ContainerTipReader.recordedDenials(gitRunner, cloneDir, 'T-ABORT'))
         def support = new ContainerRunSupport(gitRunner, cloneDir, 'T-ABORT', environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
         def context = new TaskContext('T-ABORT', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of())
-        support.taskRepository().createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        support.taskRepository().createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'))
         def originalErr = System.err
         System.err = new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8')
@@ -83,7 +83,7 @@ class ContainerTerminalDriveSpec extends Specification implements BareGitRepoFix
         when:
         ContainerTerminalDrive.run(
                 assembly, support, new RunOrder(cloneDir, null, definition, false),
-                context, TaskState.atStageStart('build'), assembly.openLaw(LawBinding.atRevision(cloneDir, GitObjects.HEAD)),
+                context, StartStates.at('build'), assembly.openLaw(LawBinding.atRevision(cloneDir, GitObjects.HEAD)),
                 null)
 
         then: 'the durability break escapes as AbortedException, carrying the outcome'

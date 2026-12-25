@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
 import com.github.oinsio.gnomish.app.port.git.OperatorAdmission
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -33,7 +34,7 @@ class GitOperatorAdmissionPassSpec extends Specification implements OperatorAdmi
 
         then: 'the loser found the parked shape the winner left, and one admission commit stands'
         def admission = gitOutput(clone, 'rev-parse', HEAD)
-        result == new OperatorAdmission.NothingAbove(new BranchShape.Parked(), admission,
+        result == new OperatorAdmission.NothingAbove(new BranchShape.Run(new RunState.Parked()), admission,
                 new OperatorAdmission.Delivery.Delivered())
         gitOutput(clone, 'rev-parse', "${HEAD}^") == foreign
         gitOutput(clone, 'rev-parse', REGISTER) == admission
@@ -72,21 +73,24 @@ class GitOperatorAdmissionPassSpec extends Specification implements OperatorAdmi
         3 | 'refused after three' | false
     }
 
-    // FR22: the one decision over the closed set — every shape, by name.
-    def "FR22: the admission's step for #shape.class.simpleName is #step"() {
+    // FR22: the one decision over the closed set — every shape, by name, and a readable run by its
+    //     run state: an aborted run takes the step of a parked one (FR16 of model-task-run-aggregate,
+    //     design D19).
+    def "FR22: the admission's step for #shape.label() is #step"() {
         expect:
         GitOperatorAdmission.stepFor(shape) == step
 
         where:
         shape | step
         new BranchShape.ForeignRange('a' * 40, 'b' * 40) | GitOperatorAdmission.Step.ADMIT
-        new BranchShape.Parked() | GitOperatorAdmission.Step.NOTHING_ABOVE
-        new BranchShape.AwaitingApproval() | GitOperatorAdmission.Step.NOTHING_ABOVE
+        new BranchShape.Run(new RunState.Parked()) | GitOperatorAdmission.Step.NOTHING_ABOVE
+        new BranchShape.Run(new RunState.Aborted()) | GitOperatorAdmission.Step.NOTHING_ABOVE
+        new BranchShape.Run(new RunState.AwaitingApproval()) | GitOperatorAdmission.Step.NOTHING_ABOVE
         new BranchShape.Bare() | GitOperatorAdmission.Step.NOT_AWAITING
-        new BranchShape.Created() | GitOperatorAdmission.Step.NOT_AWAITING
-        new BranchShape.InProgress() | GitOperatorAdmission.Step.NOT_AWAITING
-        new BranchShape.Answered() | GitOperatorAdmission.Step.NOT_AWAITING
-        new BranchShape.CompletedUncleaned() | GitOperatorAdmission.Step.NOT_AWAITING
+        new BranchShape.Run(new RunState.Created()) | GitOperatorAdmission.Step.NOT_AWAITING
+        new BranchShape.Run(new RunState.InProgress()) | GitOperatorAdmission.Step.NOT_AWAITING
+        new BranchShape.Run(new RunState.Answered()) | GitOperatorAdmission.Step.NOT_AWAITING
+        new BranchShape.Run(new RunState.CompletedUncleaned()) | GitOperatorAdmission.Step.NOT_AWAITING
         new BranchShape.Delivered() | GitOperatorAdmission.Step.NOT_AWAITING
         new BranchShape.Unregistered('r', 't') | GitOperatorAdmission.Step.NOT_AWAITING
         new BranchShape.UnsupportedVersion('task.json', 9, 1) | GitOperatorAdmission.Step.NOT_AWAITING
@@ -94,8 +98,9 @@ class GitOperatorAdmissionPassSpec extends Specification implements OperatorAdmi
         new BranchShape.Unknown('x') | GitOperatorAdmission.Step.NOT_AWAITING
     }
 
-    def "FR22: every shape of the closed set has a row above"() {
-        expect:
-        BranchShape.permittedSubclasses*.simpleName.toSet().size() == 13
+    def "FR22: every shape of the closed set and every run state has a row above"() {
+        expect: 'seven shapes besides the run, and the run in each of its seven states: fourteen rows'
+        BranchShape.permittedSubclasses*.simpleName.toSet().size() == 8
+        RunState.permittedSubclasses*.simpleName.toSet().size() == 7
     }
 }

@@ -4,6 +4,9 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.DefaultBranchDiscovery
 import com.github.oinsio.gnomish.app.port.git.OriginContact
 import com.github.oinsio.gnomish.app.port.pipeline.BoundConfiguration
@@ -143,8 +146,64 @@ class TrustedTierStartupSpec extends Specification {
 
         where:
         outcome | fragment
-        new BaseRefreshOutcome.Refused(UntrustedText.subprocess('ref does not exist')) | 'ref does not exist'
+        new BaseRefreshOutcome.Refused(new BaseRefusal(UntrustedText.subprocess('ref does not exist'), new BaseRemedy.Replace())) | 'ref does not exist'
+        new BaseRefreshOutcome.Refused(BaseRefusal.replaceable('Origin holds no base.', 'Push the base.')) | 'Origin holds no base. Push the base.' +
+                ' If that is not possible, make another branch the default branch of origin.'
         new BaseRefreshOutcome.Unavailable(UntrustedText.subprocess('timed out')) | 'timed out'
+    }
+
+    // FR14 of fix-torn-pair-read (design D13): the clone could not read its own ref. Startup ends under
+    //     its own event, with the clone's ref and git's words, and says nothing of an origin that answered.
+    def "FR14: a default branch the clone itself cannot read ends fail-fast under GF134 and does not blame origin"() {
+        given:
+        def unread = new BranchTipUnavailableException('refs/remotes/origin/develop', 'show-ref', 1, 'store damaged')
+        baseRefs.discoverDefaultBranch(DIR) >> new DefaultBranchDiscovery.Discovered(new DefaultBranch('develop'))
+        baseRefs.refresh(DIR, 'develop') >> { throw unread }
+        def logs = LogCaptureSupport.attach(TrustedTierStartup)
+
+        when:
+        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY, [:])
+
+        then:
+        def error = thrown(DefaultBranchUnboundException)
+        error.message == "cannot bind the configuration of /repo from origin's default branch: the clone's own" +
+                " ref of default branch 'develop' is unreadable: could not read refs/remotes/origin/develop:" +
+                ' git show-ref exited 1 without printing a full object id;' +
+                ' refusing to record or compare it as a tip: store damaged'
+        !error.message.contains('origin did not answer')
+        0 * pipelineSource.bindConfiguration(*_)
+
+        and: 'the refusal stays the cause, and rides on the one coded ERROR'
+        error.cause.is(unread)
+        logs.list.size() == 1
+        logs.list[0].level == Level.ERROR
+        logs.list[0].formattedMessage.startsWith(OperatorEvent.STARTUP_DEFAULT_BRANCH_UNBOUND.head())
+        logs.list[0].formattedMessage.contains("the clone's own ref of default branch 'develop' is unreadable")
+        logs.list[0].throwableProxy.message == unread.message
+
+        cleanup:
+        logs.detach()
+    }
+
+    // FR14 of fix-torn-pair-read (design D13): a read that was cut off says nothing of the clone's ref either.
+    def "FR14: a read of the default branch that was cut off propagates unchanged and is not logged as unbound"() {
+        given:
+        def cutOff = new BranchTipUnavailableException('refs/remotes/origin/develop', 'show-ref', 'INTERRUPTED')
+        baseRefs.discoverDefaultBranch(DIR) >> new DefaultBranchDiscovery.Discovered(new DefaultBranch('develop'))
+        baseRefs.refresh(DIR, 'develop') >> { throw cutOff }
+        def logs = LogCaptureSupport.attach(TrustedTierStartup)
+
+        when:
+        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY, [:])
+
+        then:
+        def refused = thrown(BranchTipUnavailableException)
+        refused.is(cutOff)
+        logs.list.isEmpty()
+        0 * pipelineSource.bindConfiguration(*_)
+
+        cleanup:
+        logs.detach()
     }
 
     // FR12 of add-manual-run, unchanged: a definition that fails to load at the refreshed tip

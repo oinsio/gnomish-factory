@@ -231,6 +231,37 @@ class KeptBoxSettlementSpec extends Specification {
         ]
     }
 
+    // FR17 of model-task-run-aggregate (design D20): the recorded identities are read only when the
+    //     settlement found a box — their read walks the task's history, and no guard needs it
+    def "D20: a settlement that finds no box in #operation reads no recorded identity and hands back nothing"() {
+        given: 'no box of the key is left'
+        int reads = 0
+        def empty = new KeptBoxSettlement(equipment, ownership, 'k1', link, {
+            ->
+            reads++
+            recorded
+        })
+        scripted = { List<String> args -> DockerResult.of(0, '', '') }
+
+        when:
+        def left = operation == 'disposeAll' ? empty.disposeAll()
+                : operation == 'salvage' ? empty.salvage('gnomish/k1', {
+                    true
+                } as KeptWorkSalvage)
+                : empty.release()
+
+        then:
+        reads == 0
+        left.denials().isEmpty()
+
+        where:
+        operation << [
+            'disposeAll',
+            'salvage',
+            'release'
+        ]
+    }
+
     def "FR16, FR17: a box holding an unreported denial survives --discard-work's disposeAll until the handle runs"() {
         expect:
         survivesUntilTheHandle('disposeAll')
@@ -342,8 +373,12 @@ class KeptBoxSettlementSpec extends Specification {
         settlement.stopAll()
         settlement.disposeAll().disposeBoxes()
 
-        then: 'no tenure is excepted: three listings each'
-        docker.runs.count { it.contains('--format') } == 6
+        then: 'no tenure is excepted: three listings each, beside the disposal\'s own by the key alone (D22)'
+        def judged = ObjectKind.values().collect {
+            DockerLifecycleCommands.listStamped(it, new StampSelector('k1', null))
+        }
+        docker.runs.count { it.contains('--format') && !(it in judged) } == 6
+        docker.runs.count { it in judged } == 3
         docker.runs.contains(DockerCommands.stop('gnomish-box-k1-old1'))
         docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
     }

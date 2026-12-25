@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.StatusViewSupport
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 
@@ -27,7 +28,7 @@ class StatusReconstructionMultiStageSpec extends StatusReconstructionSpecBase {
         executor.scripted << completed('test', 0, usage(20, 2))
 
         when: 'the run is driven through both stages'
-        def outcome = new Engine().run(pipeline(stage1, stage2), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stage1, stage2), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         and: 'the status view is rebuilt from the events alone'
         def view = StatusViewSupport.reconstruct(listener.events)

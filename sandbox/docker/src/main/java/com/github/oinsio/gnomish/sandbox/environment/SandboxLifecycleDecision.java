@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipVerdict;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SkippedVerdictSource;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener;
-import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
@@ -33,7 +32,7 @@ final class SandboxLifecycleDecision {
     private final SandboxLifecycleAging aging;
     private final KeptBoxGuardDecision keptBoxGuards;
 
-    SandboxLifecycleDecision(DockerCli docker, TaskEnvironmentDisposal disposal, SweepVerdictListener listener) {
+    SandboxLifecycleDecision(DockerCli docker, KeyDisposal disposal, SweepVerdictListener listener) {
         this.actions = new SandboxLifecycleActions(docker, disposal);
         this.verdicts = new SweepVerdictEmitter(listener);
         this.aging = new SandboxLifecycleAging(actions, verdicts);
@@ -175,7 +174,9 @@ final class SandboxLifecycleDecision {
      * its output was not the shape the reader parses (`sandbox-lifecycle` "Unreadable object still
      * gets a verdict"). An object that has since disappeared gets none: either this same pass
      * already reclaimed it through a sibling's key triple, or another instance removed it between
-     * the listing and the inspect, so nothing is left undone.
+     * the listing and the inspect, so nothing is left undone. Only an answer of the runtime shows it
+     * gone ({@link SandboxLifecycleActions#stillExists}): with the runtime down the object gets its
+     * verdict.
      *
      * @param object the enumerated object whose read failed; never null
      * @param c its classification from the listing labels, which succeeded; never null

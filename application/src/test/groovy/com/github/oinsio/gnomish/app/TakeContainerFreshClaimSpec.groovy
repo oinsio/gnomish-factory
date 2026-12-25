@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
@@ -97,7 +98,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
         result instanceof TakeResult.Delivered
 
         then: 'FR4 of fix-terminal-receipt-convergence: the delivered branch is cleaned behind the finish'
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * repository.finishCleanup('PROJ-1')
     }
 

@@ -8,6 +8,9 @@ import spock.lang.Specification
  * in one atomic push — the closing pushes and the mid-round pushes alike. One feature pins the whole
  * value, so a flag that appears, disappears or moves is a red spec; it opens with the invocation
  * policy's pairs (FR4 of own-git-invocation-policy).
+ *
+ * <p>FR4, NFR-S1 of fix-torn-pair-read (design D3): the push sends the two object ids of one reading,
+ * each beside the ref it belongs to, and refuses anything that is not one full object id.
  */
 class GitPushSpec extends Specification {
 
@@ -28,33 +31,107 @@ class GitPushSpec extends Specification {
         GIT_ALLOW_PROTOCOL: Optional.of('https:http:ssh:file'),
     ]
 
-    // FR13: one atomic push names both refs, each from the clone's own ref of the same name.
-    def "FR13: the closing push is atomic and names the branch and the register in full"() {
+    private static final RegisterRef REGISTER = RegisterRef.forTask('T-1')
+
+    private static final String TIP = 'a1' * 20
+    private static final String REGISTERED = 'b2' * 20
+
+    // FR4 of fix-torn-pair-read: the tip id goes to the branch and the register id to the register.
+    //     The two ids differ, so an exchanged pair is a red spec.
+    def "FR4: the closing push is atomic and sends the tip id to the branch and the register id to the register"() {
         when:
-        def push = GitPush.closing('gnomish/T-1', RegisterRef.forTask('T-1'))
+        def push = GitPush.closing(new GitPush.Branch('gnomish/T-1', tip), new GitPush.Register(REGISTER, registered))
 
         then:
         push.argv() == GitInvocation.configPairs() + ['push', '--atomic'] + COMMON + [
-            'refs/heads/gnomish/T-1:refs/heads/gnomish/T-1',
-            'refs/gnomish-factory/T-1:refs/gnomish-factory/T-1',
+            tip + ':refs/heads/gnomish/T-1',
+            registered + ':refs/gnomish-factory/T-1',
         ]
 
         and: "origin's environment: inherited overrides stripped, the protocol allowlist set"
         push.environment() == ORIGIN_ENVIRONMENT
+
+        where: 'both object formats git has'
+        tip | registered
+        TIP | REGISTERED
+        'a1' * 32 | 'b2' * 32
     }
 
-    // FR21 (design D25): the owner has one push form, so no push can leave the register behind — a
-    //     branch-only value reappearing as a second public factory is a red spec.
-    def "FR21: the closing push is the owner's only push form"() {
+    // FR21 (design D25): every push form takes both refs, so no push can leave the register behind.
+    //     A branch-only value reappearing as another public factory is a red spec.
+    def "FR21: the owner has no push form but the closing push of both refs"() {
         expect:
         GitPush.declaredMethods.findAll {
             java.lang.reflect.Modifier.isPublic(it.modifiers)
-        }*.name == ['closing']
+        }.collect {
+            [
+                it.name,
+                it.parameterTypes.toList()
+            ]
+        }.toSet() == [
+            [
+                'closing',
+                [
+                    GitPush.Branch,
+                    GitPush.Register
+                ]
+            ],
+        ].toSet()
+    }
+
+    // NFR-S1: an empty source would delete origin's ref, and the all-zero id is git's word for "no
+    //     object", so neither is a value to push.
+    def "NFR-S1: a value that is not one full object id is refused for both refs: #label"() {
+        when:
+        new GitPush.Branch('gnomish/T-1', id)
+
+        then:
+        def branch = thrown(IllegalArgumentException)
+        branch.message.contains('refs/heads/gnomish/T-1')
+        branch.message.contains('full object id')
+
+        when:
+        new GitPush.Register(REGISTER, id)
+
+        then:
+        def register = thrown(IllegalArgumentException)
+        register.message.contains('refs/gnomish-factory/T-1')
+        register.message.contains('full object id')
+
+        where:
+        label | id
+        'empty' | ''
+        'blank' | ' ' * 40
+        'abbreviated' | 'a' * 39
+        'one digit too long' | 'a' * 41
+        'between the two formats' | 'a' * 63
+        'longer than SHA-256' | 'a' * 65
+        'upper case' | 'A' * 40
+        'not hexadecimal' | 'g' * 40
+        'a ref name' | 'refs/heads/gnomish/T-1'
+        'an option' | '--force'
+        'a forced id' | '+' + 'a' * 40
+        'a trailing line break' | 'a' * 40 + '\n'
+        'two ids' | 'a' * 40 + ' ' + 'b' * 40
+        'all zeros, SHA-1' | '0' * 40
+        'all zeros, SHA-256' | '0' * 64
+    }
+
+    // Only the whole id being zeros means "no object"; zeros inside one are ordinary digits.
+    def "an id that merely starts or ends with zeros is pushed: '#id'"() {
+        expect:
+        new GitPush.Branch('gnomish/T-1', id).tipId() == id
+
+        where:
+        id << [
+            '0' * 39 + '1',
+            '1' + '0' * 39
+        ]
     }
 
     def "a branch that is blank or carries a refspec separator is refused: '#branch'"() {
         when:
-        GitPush.closing(branch, RegisterRef.forTask('T-1'))
+        new GitPush.Branch(branch, TIP)
 
         then:
         def e = thrown(IllegalArgumentException)
@@ -73,8 +150,10 @@ class GitPushSpec extends Specification {
 
         where:
         construct << [
-            { GitPush.closing(null, RegisterRef.forTask('T-1')) },
-            { GitPush.closing('gnomish/T-1', null) },
+            { new GitPush.Branch(null, TIP) },
+            { new GitPush.Branch('gnomish/T-1', null) },
+            { new GitPush.Register(null, REGISTERED) },
+            { new GitPush.Register(REGISTER, null) },
         ]
     }
 }

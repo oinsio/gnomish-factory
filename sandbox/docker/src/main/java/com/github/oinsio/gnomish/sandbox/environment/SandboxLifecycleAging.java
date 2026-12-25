@@ -128,7 +128,7 @@ final class SandboxLifecycleAging {
      * How long a running container has been running: from its start, or its creation when the
      * runtime reports no start — the quantity the manual threshold is measured against.
      */
-    private static Duration runningAge(ObjectTiming timing, Instant now) {
+    static Duration runningAge(ObjectTiming timing, Instant now) {
         Instant startedAt = timing.startedAt() != null ? timing.startedAt() : timing.createdAt();
         return Duration.between(startedAt, now);
     }

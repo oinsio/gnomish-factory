@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.ShellCheckRounds
 import com.github.oinsio.gnomish.app.VerificationBoxWorld
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
@@ -120,6 +121,6 @@ class VerificationBoxChainEndE2ESpec extends Specification {
                 DescribedExecutors.none(), time.clock(), listener, world.checks)
         orchestrator.verify(VerifyingStages.of(checks), new TaskContext(world.taskId, UntrustedText.tracker('t'),
                 UntrustedText.tracker('b'), []), world.attempt(), new AttemptKey(world.taskId, 'work', 0),
-                TaskState.atStageStart('work'), null)
+                StartStates.at('work'), null)
     }
 }

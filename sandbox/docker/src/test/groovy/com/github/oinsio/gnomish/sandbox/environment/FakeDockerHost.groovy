@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
-import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import java.time.Instant
 
 /**
@@ -38,14 +37,17 @@ class FakeDockerHost {
         running: running, finishedAt: finishedAt)
     }
 
-    /** The {@code TaskEnvironmentDisposal} the sweep disposes key triples through — really removes them. */
-    TaskEnvironmentDisposal disposal() {
+    /**
+     * The {@code KeyDisposal} the sweep disposes the boxes of a key through — really removes them,
+     * and answers one gone box when it removed anything, no box when the key held nothing.
+     */
+    KeyDisposal disposal() {
         { String key ->
             mutations << ['dispose-triple', key]
             objects.values().removeAll {
                 it.labels[FactoryDockerLabels.TASK_LABEL] == key
-            }
-        } as TaskEnvironmentDisposal
+            } ? [Disposal.GONE] : []
+        } as KeyDisposal
     }
 
     /** The {@code onRun} closure a {@link RecordingDockerCli} answers every command through. */
@@ -60,7 +62,7 @@ class FakeDockerHost {
         }
         def probed = existenceProbe(args)
         if (probed != null) {
-            return objects.containsKey(probed) ? ok(probed) : DockerResult.of(1, '', 'Error: No such object')
+            return ok(objects.containsKey(probed) ? probed + '\n' : '')
         }
         def inspected = inspectTarget(args)
         if (inspected != null) {
@@ -87,9 +89,9 @@ class FakeDockerHost {
         labels.collect { k, v -> "${k}=${v}" }.join(',')
     }
 
-    /** The name a "does this still exist" probe asks about, or null when this is not a probe. */
+    /** The name a listing by name ({@link DockerLifecycleCommands#listByName}) asks about, or null. */
     private static String existenceProbe(List<String> args) {
-        args.any { it == '{{.Id}}' || it == '{{.Name}}' } ? args.last() : null
+        args.find { it.startsWith('name=') }?.substring('name='.length())
     }
 
     private Obj inspectTarget(List<String> args) {

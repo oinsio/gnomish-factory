@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
@@ -14,9 +13,12 @@ import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -181,15 +183,14 @@ class LifecycleCommitEventSpec extends Specification implements BareGitRepoFixtu
 
     private TaskLifecycleStore parked(String medium) {
         def repository = created(medium)
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
-                new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         repository
     }
 
     private TaskLifecycleStore completed(String medium) {
         def repository = created(medium)
-        repository.recordOutcome(TASK, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY),
-                TrackerWrite.OWED)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository
     }
 
@@ -201,7 +202,7 @@ class LifecycleCommitEventSpec extends Specification implements BareGitRepoFixtu
                 GitObjects.open(clone.resolve('.git'), Files.createDirectories(tempDir.resolve('index'))),
                 new GitProcessRunner(), clone, new VirtualClock(), ClaimEpochSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, TaskState.atStageStart('implement'))
+        TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, StartStates.at('implement'))
         repository
     }
 }

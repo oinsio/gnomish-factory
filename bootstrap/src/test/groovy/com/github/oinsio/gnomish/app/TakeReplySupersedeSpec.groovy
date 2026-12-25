@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.briefing.BriefingSections
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -14,9 +13,13 @@ import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -55,15 +58,15 @@ class TakeReplySupersedeSpec extends TakeResumeSpecBase {
         given: 'a task whose third decision an arbiter made, parked on a new decision request'
         def taskId = 'PROJ-1'
         repository().createTask(threeRecorded(taskId), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        def escalated = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalated, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        def escalated = StartStates.inFirstVisit(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalated, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         and: 'the fake agent capturing the resumed round\'s prompt'
         def capture = Files.createDirectories(tempDir.resolve('capture')).resolve('plain-round.log')

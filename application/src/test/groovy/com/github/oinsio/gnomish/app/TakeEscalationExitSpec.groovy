@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -32,26 +33,28 @@ class TakeEscalationExitSpec extends Specification {
 
     static final TaskRef REF = new TaskRef('PROJ-1')
     static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
-    static final TaskState STATE = TaskState.atStageStart('build')
+    static final TaskState STATE = StartStates.at('build')
     static final Instant AT = Instant.parse('2026-12-07T10:00:00Z')
 
     Tracker tracker = Mock()
 
-    // FR13, D12: AttemptsExhausted needs a human decision — ESCALATION reason, reply-and-return message.
+    // FR13, D12: AttemptsExhausted parks for the task itself — ESCALATION reason; FR12, D16, UX3 of
+    // model-task-run-aggregate: it needs no reply, so the return path says a reply is optional.
     // Scenario: tracker/tracker-take / Escalation ends the run
-    def "exit parks AttemptsExhausted escalation as ESCALATION with a reply-and-return report"() {
+    // Scenario: tracker/tracker-take / The return path of a spent limit makes the reply optional
+    def "exit parks #kind escalation as ESCALATION with the return path that makes a reply optional"() {
         given: 'the claim is still ours, so the pre-write guard lets the park through (FR7)'
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def escalated = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))
+        def escalated = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, escalationReport)
 
         when:
         def result = TakeEscalationExit.exit(escalated, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:
         1 * tracker.park(REF, ParkReason.ESCALATION, { String report ->
-            report.contains('Attempt limit (3) reached') &&
-            report.toLowerCase().contains('reply') &&
-            report.toLowerCase().contains('ready')
+            report.contains(rendered) &&
+            report.endsWith(EscalationParkComment.REPLY_OPTIONAL_RETURN_PATH) &&
+            !report.contains(EscalationParkComment.REPLY_REQUIRED_RETURN_PATH)
         })
 
         and:
@@ -59,12 +62,19 @@ class TakeEscalationExitSpec extends Specification {
         def awaiting = result as TakeResult.AwaitingHuman
         awaiting.reason() == ParkReason.ESCALATION
         awaiting.finalState() == STATE
-        awaiting.report().contains('Attempt limit (3) reached')
-        awaiting.report().toLowerCase().contains('reply')
+        awaiting.report().contains(rendered)
+        awaiting.report().endsWith(EscalationParkComment.REPLY_OPTIONAL_RETURN_PATH)
+
+        where:
+        kind | escalationReport | rendered
+        'AttemptsExhausted' | new EscalationReport.AttemptsExhausted(3) | 'Attempt limit (3) reached'
+        'BudgetExhausted' | new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 1000')) | 'token bound 1000'
     }
 
-    // FR13, D12, UX3: DecisionNeeded's report must also carry the rendered question/options text.
+    // FR13, D12, UX3: DecisionNeeded's report must also carry the rendered question/options text;
+    // FR12, D16, UX3 of model-task-run-aggregate: a question requires a reply, and the return path says so.
     // Scenario: tracker/tracker-take / Escalation ends the run
+    // Scenario: tracker/tracker-take / The return path of a question asks for a reply
     def "exit parks DecisionNeeded escalation as ESCALATION with the rendered question and a reply-and-return report"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
@@ -81,8 +91,7 @@ class TakeEscalationExitSpec extends Specification {
         1 * tracker.park(REF, ParkReason.ESCALATION, { String r ->
             r.contains('Which approach?') &&
             r.contains('A') && r.contains('B') &&
-            r.toLowerCase().contains('reply') &&
-            r.toLowerCase().contains('ready')
+            r.endsWith(EscalationParkComment.REPLY_REQUIRED_RETURN_PATH)
         })
 
         and:
@@ -126,7 +135,7 @@ class TakeEscalationExitSpec extends Specification {
         posted.contains('use postgres') && posted.contains('keep the schema')
 
         and: 'the return path still closes the comment'
-        posted.endsWith('Reply in the tracker and move the task back to ready to continue.')
+        posted.endsWith(EscalationParkComment.REPLY_REQUIRED_RETURN_PATH)
     }
 
     // FR13, D12, UX3: infra-kind escalations need a fix, not a reply — distinct return-path wording.
@@ -140,8 +149,7 @@ class TakeEscalationExitSpec extends Specification {
         then:
         1 * tracker.park(REF, ParkReason.INFRA, { String r ->
             !r.toLowerCase().contains('reply') &&
-            r.toLowerCase().contains('fix') &&
-            r.toLowerCase().contains('ready')
+            r.endsWith(EscalationParkComment.INFRA_RETURN_PATH)
         })
 
         and:

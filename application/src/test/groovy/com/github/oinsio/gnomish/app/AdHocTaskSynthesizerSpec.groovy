@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -156,7 +157,7 @@ class AdHocTaskSynthesizerSpec extends Specification {
         def result = synthesizer.synthesize(runArgs, definition('plan', 'build', 'ship'))
 
         then:
-        result.initialState() == TaskState.atStageStart('build')
+        result.initialState() == StartStates.at('build')
     }
 
     // Scenario: cli/manual-run / Default invocation from the project directory
@@ -169,7 +170,7 @@ class AdHocTaskSynthesizerSpec extends Specification {
         def result = synthesizer.synthesize(runArgs, definition('plan', 'build', 'ship'))
 
         then:
-        result.initialState() == TaskState.atStageStart('plan')
+        result.initialState() == StartStates.at('plan')
     }
 
     // Scenario: cli/manual-run / Unknown stage is a usage error

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import spock.lang.Specification
 
 /**
@@ -13,7 +14,7 @@ import spock.lang.Specification
  */
 class TakeBatchOutcomeSpec extends Specification {
 
-    private static final TaskState STATE = TaskState.atStageStart('build')
+    private static final TaskState STATE = StartStates.at('build')
 
     def "an ordinary result carries its own exit code and description"() {
         given:

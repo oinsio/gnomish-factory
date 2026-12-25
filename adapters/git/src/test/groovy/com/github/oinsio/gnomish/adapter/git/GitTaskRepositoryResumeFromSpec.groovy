@@ -5,8 +5,6 @@ import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
-import com.github.oinsio.gnomish.app.port.TrackerWrite
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -14,7 +12,11 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -52,7 +54,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
 
     /** The state an exhausted stage parks with: one burned quality failure on record. */
     private static TaskState exhausted() {
-        TaskState.atStageStart('implement').recordQualityFailure(AttemptRecords.of(
+        StartStates.at('implement').recordQualityFailure(AttemptRecords.of(
                         0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
     }
@@ -65,7 +67,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
     /** A task branch whose tip records an {@code escalated} park owing a tracker write. */
     private void parked() {
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
     }
 
     private Path worktree() {
@@ -95,7 +97,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then: 'exactly one commit, labelled as a resumed visit'
         commitCount() == before + 1
@@ -103,7 +105,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
                 ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
 
         and: 'state.json is the reset handed in'
-        tipState() == exhausted().resetAttempts()
+        tipState() == exhausted().resumed()
 
         and: 'task.json: outcome cleared, marker false, the last escalation and the decisions kept'
         def record = tipRecord()
@@ -133,7 +135,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         def refused = thrown(ResumedWriteRefusedException)
@@ -152,29 +154,29 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
     def "NFR-R2: a repeated resumed write finds the tip it already moved and refuses"() {
         given:
         parked()
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
         def before = commitCount()
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         thrown(ResumedWriteRefusedException)
         commitCount() == before
-        tipState() == exhausted().resetAttempts()
+        tipState() == exhausted().resumed()
     }
 
-    def "FR7: a paused park is consumed the same way, whatever the outcome's kind"() {
+    def "FR7: a paused park recorded at its stage is consumed with its state kept as recorded"() {
         given:
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(exhausted(), FinalContextFixture.ANY, 'implement'), TrackerWrite.NONE)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(exhausted(), FinalContextFixture.ANY, 'implement')), TrackerWrite.NONE))
         assert tipRecord().outcome() instanceof RecordedOutcome.Paused
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         tipRecord().outcome() == null
-        tipState() == exhausted().resetAttempts()
+        tipState() == exhausted()
     }
 }

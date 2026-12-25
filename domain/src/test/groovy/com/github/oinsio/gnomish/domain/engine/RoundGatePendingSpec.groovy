@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
@@ -52,7 +53,7 @@ class RoundGatePendingSpec extends PendingTransformRoundSpecBase {
         checks.scripted << new Verdict.Pass(null, [])
 
         when:
-        def outcome = gatedRun(STAGE, TaskState.atStageStart('build'), identity())
+        def outcome = gatedRun(STAGE, StartStates.at('build'), identity())
 
         then:
         outcome instanceof TaskOutcome.Completed
@@ -73,7 +74,7 @@ class RoundGatePendingSpec extends PendingTransformRoundSpecBase {
         def recorded = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), clock.instant(), [])
 
         when:
-        gatedRun(STAGE, TaskState.atStageStart('build').withPendingPolls([recorded]), identity(TOKEN))
+        gatedRun(STAGE, StartStates.at('build').withPendingPolls([recorded]), identity(TOKEN))
 
         then:
         gate.shape() == ['Check', 'told Executed']
@@ -88,7 +89,7 @@ class RoundGatePendingSpec extends PendingTransformRoundSpecBase {
         checks.scripted << ScriptedCheckRounds.pending('ci-1') << new Verdict.Pass(null, [])
 
         when:
-        def outcome = gatedRun(stage, TaskState.atStageStart('build'), identity())
+        def outcome = gatedRun(stage, StartStates.at('build'), identity())
 
         then:
         outcome instanceof TaskOutcome.Completed

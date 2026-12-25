@@ -29,7 +29,7 @@ gnomish status --dir=<clone-dir> [<task>] [--json]
   | Column   | Meaning                                                    |
   |----------|------------------------------------------------------------|
   | task     | task id (the branch name for a branch with no readable id) |
-  | shape    | the branch's classified shape (see below)                  |
+  | shape    | the branch's classified shape, and for a readable branch the state of its run (see below) |
   | stage    | current pipeline stage                                     |
   | attempts | attempts recorded so far                                   |
   | outcome  | last recorded outcome, or the diagnosis of a bad branch    |
@@ -39,8 +39,16 @@ gnomish status --dir=<clone-dir> [<task>] [--json]
   created one with no round yet, an in-flight one, a parked one, and a branch
   whose files cannot be read. One unreadable branch degrades to its own
   diagnostic row naming its shape; it never fails the listing of the others.
+  A branch whose refs git refused to read has no shape to name. Its row shows `Unread` in the
+  `shape` column, the branch name as the task, no stage, `0` attempts, and "could not be read"
+  with git's own reason as the outcome. The exit code is the one a `Corrupt` row gives.
 
-- **Single-task mode** (`<task>` given): reads `.gnomish-task/` straight off `gnomish/<task>` via `git show` — no worktree is materialized, no checkout happens, no local branch is created. If no local branch exists, `status` fetches exactly `gnomish/<task>` and its register together (`git clone` does not copy the register); a remote-tracking ref is used only when that fetch does not deliver, and a branch read that way without its register reports `Unregistered` with the same diagnosis as in list mode, naming `gnomish status <task>` as the step that fetches the register, and exits with code 7, as every shape that refuses inspection does (below). A branch still `Unregistered` after that fetch means origin delivered no register for the task or could not be reached — `status` cannot tell which: inspect it before you return the task to the ready state. A local branch is read as it is, with no fetch. Text and `--json` output are two renders of one StatusReport (`"version": 1`), built from the state recorded at the commit the task's factory register (`refs/gnomish-factory/<task>`) names — the factory's latest commit of the task, never a commit the gnome added on top — so a running task shows its last recorded round, not what it is doing right now — plus the task's worktree path if one currently exists. This is the only status path: `gnomish run` reads no input and has no in-process status command (see [`operator-guide-run.md`](operator-guide-run.md)).
+  A readable branch shows the state of its run in the `shape` column: `Created`, `InProgress`,
+  `Answered`, `AwaitingApproval`, `Parked`, `Aborted` or `CompletedUncleaned`. `Parked` is a task
+  that waits for a human to return it. `Aborted` is a task whose last pickup failed, and the
+  factory retries it itself.
+
+- **Single-task mode** (`<task>` given): reads `.gnomish-task/` straight off `gnomish/<task>` via `git show` — no worktree is materialized, no checkout happens, no local branch is created. If no local branch exists, `status` fetches exactly `gnomish/<task>` and its register together (`git clone` does not copy the register); a remote-tracking ref is used only when that fetch does not deliver, and a branch read that way without its register reports `Unregistered` with the same diagnosis as in list mode, naming `gnomish status <task>` as the step that fetches the register, and exits with code 7, as every shape that refuses inspection does (below). A branch still `Unregistered` after that fetch means origin delivered no register for the task, could not be reached, or answered while the fetch still failed. `status` says which when git reported it: inspect it before you return the task to the ready state. A local branch is read as it is, with no fetch. Text and `--json` output are two renders of one StatusReport (`"version": 1`), built from the state recorded at the commit the task's factory register (`refs/gnomish-factory/<task>`) names — the factory's latest commit of the task, never a commit the gnome added on top — so a running task shows its last recorded round, not what it is doing right now — plus the task's worktree path if one currently exists. This is the only status path: `gnomish run` reads no input and has no in-process status command (see [`operator-guide-run.md`](operator-guide-run.md)).
 - **Totals in the text render**: the text names the task's totals on one line, in the words and figures of the canonical task summary's `task:` part (see [`operator-guide-observability.md` → *The task summary line*](operator-guide-observability.md#the-task-summary-line)), followed by the cost — `Totals: rounds=<N>, tokens={<model>=<input>/<output>/<cache write>/<cache read>, …}; cost $<priced>` when the cost is complete, `…; cost at least $<priced>; cost incomplete: <N> tokens unpriced` (or `usage not reported`) when it is a lower bound. Models are listed in model-id order with exact figures; a task with no reported tokens reads `tokens=unreported`, never zeros. `--json` carries the same figures as `totals.rounds`, `totals.cost.complete` and `totals.cost.unpricedTokens`.
 
 - **Every shape renders**: the branch's shape is classified before anything is read from it, so `status` reports a delivered branch as delivered and a freshly created one as pending instead of failing on state files that shape does not have. For those branches the output is the shape itself:
@@ -55,7 +63,7 @@ gnomish status --dir=<clone-dir> [<task>] [--json]
   ```
   Task: PROJ-1
   Shape: UnsupportedVersion
-  Diagnosis: state.json declaring version 2 where this factory supports 1
+  Diagnosis: task.json declaring version 1 where this factory supports 2
   ```
 
   Exit code 7 means "the branch is there but this factory cannot read it" — distinct from code 6 ("no such branch") and code 1 (the tool itself broke).
@@ -128,6 +136,6 @@ Each row's `usage` lists one participant entry per executor invocation of the ro
 
 `totals` is the usage snapshot — the one usage fold over every walked round, every participant included: tokens by role and model (never priced there), the cost as a lower bound (`priced` sums the costs the executors reported, `unpricedTokens` names per role and model the tokens reported without a cost, and `complete` is false whenever a token went unpriced or an entry reported nothing), `rounds` folded and `through`, the token of the last folded round (omitted when none had one). `state.json` and `status --json` carry the task's recorded snapshot in the same shape.
 
-**Unreadable history**: a historical commit whose `state.json` cannot be read — an unsupported envelope version, a half-written or hand-edited document — is skipped with a WARN naming the commit, and the walk continues. The table and totals render from the readable commits; only the rounds that broken commit itself would have contributed are missing.
+**Unreadable history**: a historical commit whose `state.json` cannot be read — an unsupported envelope version, a half-written or hand-edited document — is skipped with a WARN naming the commit, and the walk continues. The table and totals render from the readable commits; only the rounds that broken commit itself would have contributed are missing. A branch whose `task.json` has an unsupported version, such as a branch of release 0.1.0, has no walk at all: `usage` prints `task.json: unsupported version 1 (supported: 2)` and exits with code 1, because the walk reads the range of the task's history from that file.
 
 **Task not found**: same as `status` — `usage` prints `task not found: <task>` and exits with code 6 when the branch is gone, which is normal after a squash-merged PR, not a bug.

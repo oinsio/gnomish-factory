@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal;
+import com.github.oinsio.gnomish.app.port.git.BaseRefusalReader;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
@@ -51,14 +53,14 @@ final class FreshClaimBaseFailures {
     }
 
     static TakeResult parkRefused(
-            TaskState finalState, TaskRef ref, Tracker tracker, String resolvedRef, UntrustedText refusal) {
+            TaskState finalState, TaskRef ref, Tracker tracker, String resolvedRef, BaseRefusal refusal) {
         String fullReport = FreshClaimBaseReport.refused(ref.id(), resolvedRef, refusal);
         log.error(
                 OperatorEvent.FRESH_CLAIM_BASE_REFUSED.head()
                         + "parking task {}: its resolved base ref '{}' could not be refreshed: {}",
                 ref.id(),
                 resolvedRef,
-                refusal.forLog());
+                BaseRefusalReader.NEW_TASK.reasonAndInstruction(refusal).forLog());
         parkBestEffort(tracker, ref, fullReport);
         return new TakeResult.AwaitingHuman(finalState, ParkReason.INFRA, fullReport);
     }

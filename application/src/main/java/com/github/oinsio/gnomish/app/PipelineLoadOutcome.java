@@ -11,9 +11,8 @@ import java.util.List;
  * design D3).
  *
  * <p>Deliberately a typed value rather than a print + exit inside {@link PipelineStartup}:
- * exit-code mapping (3, for {@link Failed}) is task 7.9's job, via Spring Boot's
- * {@code ExitCodeGenerator}/{@code ExitCodeExceptionMapper} (design D10) — this type is the
- * seam the eventual runner loop (task 7.4+) interprets and acts on.
+ * {@link RunExitCodeMapper} maps a {@link Failed} load to exit code 3 (design D10). This type is
+ * the seam the runner loop interprets and acts on.
  *
  * <p>Implements FR1, FR12, D3 of add-manual-run.
  */

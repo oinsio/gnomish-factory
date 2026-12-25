@@ -26,10 +26,11 @@ import org.slf4j.LoggerFactory;
  *   <li>{@code --force} / {@code --force-with-lease} are never used; a non-fast-forward rejection
  *       is just another failed push — one WARN, no retry;
  *   <li>the push only runs once the preconditions it depends on are freshly confirmed: {@code
- *       HEAD} is still on the task branch, and {@code previousTip} is still an ancestor of {@code
- *       HEAD}. Both checks are delegated to {@link HostBranchProbe}'s non-throwing queries so this
+ *       HEAD} is still on the task branch, and the previous tip is an ancestor of the tip the caller
+ *       read or landed ({@link TipAdvance}). Both checks are delegated to {@link HostBranchProbe}'s non-throwing queries so this
  *       class never duplicates the underlying git commands. A failed precondition skips the push
- *       with a WARN instead of attempting it — the boundary that already ran inside {@link
+ *       with a WARN instead of attempting it, and a {@code HEAD} git could not read is one of them,
+ *       with a WARN of its own that carries git's reason. The boundary that already ran inside {@link
  *       GitAttemptPersistence#persist} remains the authoritative verdict for the round itself.
  * </ul>
  *
@@ -49,7 +50,8 @@ import org.slf4j.LoggerFactory;
  * above concern {@code HEAD} and the branch only, and run before the push, whatever it carries.
  *
  * <p>Implements FR11, NFR-O2, NFR-S1 of add-git-workflow; FR8, NFR-O2, UX3 of
- * bound-subprocess-commands; FR13 of tighten-spec-contract; FR21 of harden-verification-integrity.
+ * bound-subprocess-commands; FR13 of tighten-spec-contract; FR21 of harden-verification-integrity;
+ * FR12 of fix-torn-pair-read.
  */
 final class BestEffortPush {
 
@@ -66,8 +68,7 @@ final class BestEffortPush {
     /**
      * Pushes {@code branch} with its register to {@code origin} in {@code worktreeRoot}, atomically
      * under the exact refspecs, if: {@code origin} is configured, {@code probe} reports
-     * {@code HEAD} is still on {@code branch}, and {@code previousTip} is still an ancestor of
-     * {@code HEAD}. Otherwise does nothing but log a WARN (or, with no {@code origin} configured,
+     * {@code HEAD} is still on {@code branch}, and {@code advance} is a descent. Otherwise does nothing but log a WARN (or, with no {@code origin} configured,
      * does nothing at all — silent, per FR11). Never throws, never retries, never forces.
      *
      * @param taskId the task whose branch is being pushed: names the register, and the WARN log
@@ -77,7 +78,7 @@ final class BestEffortPush {
      * @param worktreeRoot the task worktree; git commands run with this path as {@code cwd}
      * @param branch the task branch name to push, e.g. {@link TaskIdSanitizer#branchName}
      * @param probe supplies the non-throwing branch/ancestry precondition queries
-     * @param previousTip the tip {@code HEAD} must still descend from for the push to proceed
+     * @param advance the move the push follows; its target must descend from its origin
      */
     void pushBestEffort(
             String taskId,
@@ -86,32 +87,47 @@ final class BestEffortPush {
             Path worktreeRoot,
             String branch,
             HostBranchProbe probe,
-            String previousTip) {
+            TipAdvance advance) {
         if (!origin.isConfigured(worktreeRoot)) {
             return;
         }
 
-        if (!probe.isOnExpectedBranch()) {
-            log.warn(
-                    OperatorEvent.PUSH_SKIPPED_HEAD_OFF_BRANCH.head()
-                            + "push skipped: taskId={}, stage={}, round={}, branch={}, reason=HEAD is not on the task branch",
-                    taskId,
-                    stage,
-                    round,
-                    branch);
-            return;
+        switch (probe.headPosition()) {
+            case HeadPosition.OnBranch ignored -> {}
+            case HeadPosition.OffBranch ignored -> {
+                log.warn(
+                        OperatorEvent.PUSH_SKIPPED_HEAD_OFF_BRANCH.head()
+                                + "push skipped: taskId={}, stage={}, round={}, branch={}, reason=HEAD is not on the task branch",
+                        taskId,
+                        stage,
+                        round,
+                        branch);
+                return;
+            }
+            case HeadPosition.Unread unread -> {
+                log.warn(
+                        OperatorEvent.PUSH_SKIPPED_HEAD_UNREAD.head()
+                                + "push skipped: taskId={}, stage={}, round={}, branch={}, reason=HEAD could not be read: {}",
+                        taskId,
+                        stage,
+                        round,
+                        branch,
+                        unread.reason().forLog());
+                return;
+            }
         }
 
-        if (!probe.isAncestor(previousTip)) {
+        if (!probe.isAncestor(advance.from(), advance.to())) {
             log.warn(
                     OperatorEvent.PUSH_SKIPPED_TIP_NOT_ANCESTOR.head()
                             + "push skipped: taskId={}, stage={}, round={}, branch={}, reason=previous tip {} is not an"
-                            + " ancestor of HEAD",
+                            + " ancestor of {}",
                     taskId,
                     stage,
                     round,
                     branch,
-                    previousTip);
+                    advance.from(),
+                    advance.to());
             return;
         }
 

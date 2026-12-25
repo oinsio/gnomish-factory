@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -31,7 +32,7 @@ class InBoxConsultDenialsPersistSpec extends Specification implements InBoxPendi
     def "FR20: a sandboxed asking round's commit carries the consult's denial on its stop, and the attempt's own list keeps only the round's"() {
         given:
         setupPendingRound()
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
                 .recordConsultedRound(HostConsultDenialsPersistSpec.asking(TASK, rounds.opened(), 1), ExecutorVersions.none())
 
         when:

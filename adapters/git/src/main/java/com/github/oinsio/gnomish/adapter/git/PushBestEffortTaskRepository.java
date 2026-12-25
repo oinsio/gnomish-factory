@@ -2,13 +2,11 @@ package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.TaskRepository;
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
-import com.github.oinsio.gnomish.domain.engine.Decision;
-import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
@@ -79,28 +77,18 @@ public final class PushBestEffortTaskRepository implements TaskRepository {
         firstPush.deliver(context.taskId(), cloneDir, TaskIdSanitizer.branchName(context.taskId()));
     }
 
+    /**
+     * Pushes after an event that landed or that the run already records, as the outcome record
+     * pushed after its no-op: the tip may hold a commit an earlier push missed. A {@code StillAsked}
+     * return asked nothing to land and pushes nothing; a refusal propagates and pushes nothing.
+     */
     @Override
-    public void appendDecision(String taskId, Decision decision, TaskState resetState) {
-        delegate.appendDecision(taskId, decision, resetState);
-        pushFor(taskId, TaskLifecycleEvent.RESUMED);
-    }
-
-    @Override
-    public void approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved) {
-        delegate.approveCheckpoint(taskId, gate, approved);
-        pushFor(taskId, TaskLifecycleEvent.APPROVED);
-    }
-
-    @Override
-    public void resumeFrom(String taskId, TaskState reset) {
-        delegate.resumeFrom(taskId, reset);
-        pushFor(taskId, TaskLifecycleEvent.RESUMED);
-    }
-
-    @Override
-    public void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
-        delegate.recordOutcome(taskId, outcome, trackerWrite);
-        pushFor(taskId, TaskOutcomeLifecycleEvent.of(outcome));
+    public RunChange apply(String taskId, RunCommand command) {
+        RunChange change = delegate.apply(taskId, command);
+        if (!(change instanceof RunChange.StillAsked)) {
+            pushFor(taskId, LifecycleWrite.eventOf(command));
+        }
+        return change;
     }
 
     private void pushFor(String taskId, TaskLifecycleEvent event) {

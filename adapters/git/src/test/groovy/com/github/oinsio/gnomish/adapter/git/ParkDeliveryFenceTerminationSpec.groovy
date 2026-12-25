@@ -57,6 +57,7 @@ class ParkDeliveryFenceTerminationSpec extends Specification {
         def note = (verdict as ParkDeliveryVerdict.Undelivered).note()
         note.contains('could not be verified')
         note.contains('was interrupted before it finished')
+        note.contains('(git push --atomic origin refs/heads/gnomish/PROJ-1 refs/gnomish-factory/PROJ-1)')
         !note.contains('origin is behind')
 
         and: 'NFR-O2: the WARN names the interruption and does not call the push a failure'
@@ -103,7 +104,9 @@ class ParkDeliveryFenceTerminationSpec extends Specification {
 
         then:
         verdict instanceof ParkDeliveryVerdict.Undelivered
-        (verdict as ParkDeliveryVerdict.Undelivered).note().contains('origin is behind this park')
+        def note = (verdict as ParkDeliveryVerdict.Undelivered).note()
+        note.contains('origin is behind this park')
+        note.contains('(git push --atomic origin refs/heads/gnomish/PROJ-1 refs/gnomish-factory/PROJ-1)')
 
         and: 'still one push: the deadline proved the remote unresponsive, a second wait proves nothing'
         push.pushAttempts() == 1

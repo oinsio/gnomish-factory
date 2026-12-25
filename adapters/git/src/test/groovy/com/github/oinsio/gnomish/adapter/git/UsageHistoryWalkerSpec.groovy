@@ -5,11 +5,11 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -35,10 +35,10 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
     // Scenario: cli/task-inspection / Failed rounds are visible cost
     def "FR14: a stage that fails round 1 then passes round 2 — both rounds appear with usage and count toward totals"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-1', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-1', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         def failedRound = round('PROJ-1', 'implement', 0, AttemptRecord.Result.QUALITY_FAILURE, 1000, 100)
-        def stateAfterFail = TaskState.atStageStart('implement').recordQualityFailure(failedRound, ExecutorVersions.none())
+        def stateAfterFail = StartStates.at('implement').recordQualityFailure(failedRound, ExecutorVersions.none())
         persistRound('PROJ-1', stateAfterFail, 'implement', 0)
 
         def passedRound = round('PROJ-1', 'implement', 1, AttemptRecord.Result.PASSED, 2000, 200)
@@ -74,17 +74,18 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
     // Scenario: pipeline/stage-engine / Round identity is written, never inferred
     def "FR19: three consecutive stages passing on their first round are billed to the three stages that ran"() {
         given: 'a task whose stages a, b and c each pass on their first round, advancing in the same commit'
-        taskRepository().createTask(new TaskContext('PROJ-9', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('a'))
-        def state = TaskState.atStageStart('a')
+        taskRepository().createTask(new TaskContext('PROJ-9', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('a'))
+        def state = StartStates.at('a')
+        def abc = PassPipelines.auto('a', 'b', 'c')
         [
-            ['a', 'b', 500L],
-            ['b', 'c', 600L],
-            ['c', null, 700L]
-        ].each { String stage, String next, long wall ->
-            def advanced = next == null ? new Position.PipelineEnd() : new Position.AtStage(next)
-            state = state.recordPassAndAdvance(round('PROJ-9', stage, 0, AttemptRecord.Result.PASSED, wall, 10), advanced, ExecutorVersions.none())
+            ['a', 500L],
+            ['b', 600L],
+            ['c', 700L]
+        ].each { String stage, long wall ->
+            state = state.recordPassAndAdvance(round('PROJ-9', stage, 0, AttemptRecord.Result.PASSED, wall, 10),
+            abc.findStage(stage), abc, ExecutorVersions.none())
             persistRound('PROJ-9', state, stage, 0)
-            state = state.advanceTo(advanced)
+            state = state.startOfStage()
         }
 
         when:
@@ -105,14 +106,17 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
     // attributed to the position it is recorded at — the gate, which names the stage that ran it.
     def "FR14: a manual stage's passing first round recorded at its gate is billed to that stage"() {
         given: 'implement passes into release'
-        taskRepository().createTask(new TaskContext('PROJ-7', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        def afterImplement = TaskState.atStageStart('implement')
-                .recordPassAndAdvance(round('PROJ-7', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), new Position.AtStage('release'), ExecutorVersions.none())
+        taskRepository().createTask(new TaskContext('PROJ-7', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        def pipeline = PassPipelines.gated('release', 'implement')
+        def afterImplement = StartStates.at('implement')
+                .recordPassAndAdvance(round('PROJ-7', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50),
+                pipeline.findStage('implement'), pipeline, ExecutorVersions.none())
         persistRound('PROJ-7', afterImplement, 'implement', 0)
 
         and: 'release, a manual stage, passes its first round and holds the task at its gate'
-        def atGate = afterImplement.advanceTo(new Position.AtStage('release'))
-                .recordPassAndAdvance(round('PROJ-7', 'release', 0, AttemptRecord.Result.PASSED, 700, 70), new Position.AwaitingApproval('release'), ExecutorVersions.none())
+        def atGate = afterImplement.startOfStage()
+                .recordPassAndAdvance(round('PROJ-7', 'release', 0, AttemptRecord.Result.PASSED, 700, 70),
+                pipeline.findStage('release'), pipeline, ExecutorVersions.none())
         persistRound('PROJ-7', atGate, 'release', 0)
 
         when:
@@ -125,14 +129,16 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
     // Scenario: git/git-task-persistence / History of past stages lives in git
     def "FR14: advancing to a new stage starts a fresh round history and still yields one row for the new stage's first round"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-2', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-2', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
+        def pipeline = PassPipelines.auto('implement', 'verify')
         def implementRound = round('PROJ-2', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50)
-        def stateAtImplement = TaskState.atStageStart('implement').recordUnburnedRound(implementRound, ExecutorVersions.none())
+        def stateAtImplement = StartStates.at('implement').recordPassAndAdvance(implementRound,
+                pipeline.findStage('implement'), pipeline, ExecutorVersions.none())
         persistRound('PROJ-2', stateAtImplement, 'implement', 0)
 
         def verifyRound = round('PROJ-2', 'verify', 0, AttemptRecord.Result.PASSED, 700, 70)
-        def stateAtVerify = stateAtImplement.advanceTo(new Position.AtStage('verify')).recordUnburnedRound(verifyRound, ExecutorVersions.none())
+        def stateAtVerify = stateAtImplement.startOfStage().recordUnburnedRound(verifyRound, ExecutorVersions.none())
         persistRound('PROJ-2', stateAtVerify, 'verify', 0)
 
         when:
@@ -155,7 +161,7 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
 
     def "FR14: a task branch with only a task.json commit (no rounds yet) yields an empty history"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-4', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-4', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
         def result = (walker.walk(cloneDir, 'PROJ-4') as UsageHistoryResult.Found)
@@ -171,7 +177,7 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
     //     names the rounds unavailable rather than listing none.
     def "FR13, FR24: a task branch with no factory register is told apart as unregistered"() {
         given:
-        persistRound('PROJ-8', TaskState.atStageStart('implement').recordUnburnedRound(round('PROJ-8', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none()))
+        persistRound('PROJ-8', StartStates.at('implement').recordUnburnedRound(round('PROJ-8', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none()))
         assert runner.run(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/PROJ-8').exitCode() == 0
 
         when:

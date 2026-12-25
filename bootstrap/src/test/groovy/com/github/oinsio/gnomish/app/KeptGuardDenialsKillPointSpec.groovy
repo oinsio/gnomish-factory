@@ -22,7 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.FixtureCommits
@@ -129,7 +129,7 @@ class KeptGuardDenialsKillPointSpec extends Specification implements BareGitRepo
     private void createTask() {
         support().taskRepository().createTask(
                 new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
     }
 
     /** The resume of a round killed mid-way, as a process that holds nothing of the first builds it. */
@@ -188,7 +188,7 @@ class KeptGuardDenialsKillPointSpec extends Specification implements BareGitRepo
     }
 
     private List interruptedRoundDenials() {
-        support().readTaskJson().interruptedRoundDenials()
+        support().readRecordedTask().record().interruptedRoundDenials()
     }
 
     /** Everything a pass could change: both refs, the record's list, the daemon's objects. */

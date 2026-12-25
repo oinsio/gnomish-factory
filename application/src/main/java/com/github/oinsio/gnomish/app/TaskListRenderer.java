@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.oinsio.gnomish.app.branch.BranchShapeDiagnosis;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.TaskListRow;
 import com.github.oinsio.gnomish.domain.branch.RecoveryDisposition;
 import java.util.List;
@@ -19,13 +20,19 @@ import org.jspecify.annotations.Nullable;
  * quarantine shapes carry the diagnosis {@link BranchShapeDiagnosis} renders for every other
  * consumer — one bad branch is one row that says what is wrong with it, never a failed listing.
  *
+ * <p>A branch git refused to read is one row as well (design D12 of fix-torn-pair-read): its name,
+ * {@code Unread} in place of a shape, and git's reason in place of a diagnosis.
+ *
  * <p>Implements FR13 of add-git-workflow; FR16, UX4 of harden-task-branch-contract; FR23 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR13 of fix-torn-pair-read.
  */
 final class TaskListRenderer {
 
     private static final String ROW_FORMAT = "%-30s %-19s %-20s %-9s %s";
     private static final String HEADER = ROW_FORMAT.formatted("TASK", "SHAPE", "STAGE", "ATTEMPTS", "OUTCOME");
+
+    /** What the shape column says of a branch git refused to read, which has no shape to name. */
+    private static final String UNREAD = "Unread";
 
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -42,15 +49,31 @@ final class TaskListRenderer {
         }
         StringBuilder out = new StringBuilder(HEADER);
         for (TaskListRow row : rows) {
-            out.append('\n')
-                    .append(ROW_FORMAT.formatted(
-                            row.taskId(),
-                            row.shape().label(),
-                            row.stage() == null ? "-" : row.stage(),
-                            row.attemptsUsed(),
-                            outcomeCell(row)));
+            out.append('\n').append(line(row));
         }
         return out.toString();
+    }
+
+    private static String line(TaskListRow listed) {
+        return switch (listed) {
+            case TaskListRow.Read row ->
+                ROW_FORMAT.formatted(
+                        row.taskId(),
+                        row.shape().label(),
+                        row.stage() == null ? "-" : row.stage(),
+                        row.attemptsUsed(),
+                        outcomeCell(row));
+            case TaskListRow.Unread(String branchName, BranchTipUnavailableException refusal) ->
+                ROW_FORMAT.formatted(branchName, UNREAD, "-", 0, unread(refusal));
+        };
+    }
+
+    /**
+     * What a branch git refused to read has in place of a diagnosis. The words of git inside it left
+     * their carrier through the log exit where the refusal was made, so they hold no line break.
+     */
+    private static String unread(BranchTipUnavailableException refusal) {
+        return "could not be read: " + refusal.reason();
     }
 
     /**
@@ -59,7 +82,7 @@ final class TaskListRenderer {
      * there is one, "in progress" for a readable tip with no outcome yet, and "-" for
      * a tip that carries no state to have an outcome in (delivered, bare, pre-contract).
      */
-    private static String outcomeCell(TaskListRow row) {
+    private static String outcomeCell(TaskListRow.Read row) {
         // Deliberately the quarantine disposition rather than BranchShapeDiagnosis.diagnosisFor:
         // this is the *outcome* column, and a bare branch has no outcome to report — its diagnosis
         // belongs in the diagnosis field, which the JSON view fills from the shared owner. Ahead of
@@ -79,7 +102,8 @@ final class TaskListRenderer {
      * Renders {@code rows} as a pretty-printed JSON array, one object per task with fields {@code
      * taskId}, {@code shape}, {@code stage} (nullable), {@code attemptsUsed}, {@code outcome}
      * (nullable) and {@code diagnosis} (non-null only for a shape whose name is not the whole
-     * answer — see {@link BranchShapeDiagnosis#diagnosisFor}).
+     * answer — see {@link BranchShapeDiagnosis#diagnosisFor} — and for a branch that could not be
+     * read).
      *
      * @param rows the deduplicated per-task rows; possibly empty
      * @return the pretty-printed JSON array
@@ -111,13 +135,23 @@ final class TaskListRenderer {
             @Nullable String outcome,
             @Nullable String diagnosis) {}
 
-    private static TaskListRowJson jsonOf(TaskListRow row) {
-        return new TaskListRowJson(
-                row.taskId(), row.shape().label(), row.stage(), row.attemptsUsed(), row.outcome(), diagnosisOf(row));
+    private static TaskListRowJson jsonOf(TaskListRow listed) {
+        return switch (listed) {
+            case TaskListRow.Read row ->
+                new TaskListRowJson(
+                        row.taskId(),
+                        row.shape().label(),
+                        row.stage(),
+                        row.attemptsUsed(),
+                        row.outcome(),
+                        diagnosisOf(row));
+            case TaskListRow.Unread(String branchName, BranchTipUnavailableException refusal) ->
+                new TaskListRowJson(branchName, UNREAD, null, 0, null, unread(refusal));
+        };
     }
 
     /** The diagnosis a row carries, or null for a shape whose name is the whole answer. */
-    private static @Nullable String diagnosisOf(TaskListRow row) {
+    private static @Nullable String diagnosisOf(TaskListRow.Read row) {
         return BranchShapeDiagnosis.diagnosisFor(row.shape());
     }
 }

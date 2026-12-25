@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.adapter.git.HostRoundPersistence
 import com.github.oinsio.gnomish.adapter.git.VirtualTimeGitRetries
 import com.github.oinsio.gnomish.adapter.git.WorktreeSalvage
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.domain.branch.BranchShape
@@ -18,12 +17,15 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.nio.file.Files
 import java.time.Duration
@@ -122,8 +124,8 @@ final class ReclaimKillPoints {
 
     private static void parkStep(KillPointWorld world, int index) {
         if (index == 0) {
-            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
-                            TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
+            world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(
+                            StartStates.at('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))), TrackerWrite.OWED))
         } else {
             world.store.confirmTerminalWrite(world.taskId)
         }
@@ -134,7 +136,7 @@ final class ReclaimKillPoints {
         if (index == 0) {
             HostRoundPersistence.over(runner, world.worktree, world.taskId, world.epochs).persist(
                     world.taskId,
-                    TaskState.atStageStart('build').recordUnburnedRound(AttemptRecords.of(
+                    StartStates.at('build').recordUnburnedRound(AttemptRecords.of(
                             0, AttemptRecord.Result.PASSED, Instant.parse('2026-07-18T09:00:00Z'), [],
                             ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none()),
                     new ToolTrace(

@@ -48,6 +48,7 @@ record PairCommitWrite(GitObjects gitObjects) {
     /**
      * Lands {@code draft} on the tip of {@code reading}, the register moving with it.
      *
+     * @return the commit this write created, which both refs named when its transaction ended
      * @throws IllegalStateException if {@code judged} was not made for {@code reading}, the pair takes
      *     no closing commit, or the range was refused; nothing moved then
      * @throws com.github.oinsio.gnomish.gitobjects.StaleTipException if either ref moved since the
@@ -57,18 +58,23 @@ record PairCommitWrite(GitObjects gitObjects) {
         return commit(taskId, draft, reading, judged.expectedRegister(reading));
     }
 
-    /** As {@link #land}, a refused range accepted: the task's {@code Aborted} outcome alone. */
-    void landAbort(String taskId, Draft draft, RegisterReading reading, JudgedRange judged) {
-        // Void: the abort's caller reads what landed from the branch, never from a returned id.
-        var _ = commit(taskId, draft, reading, judged.expectedRegisterOfAbort(reading));
+    /**
+     * As {@link #land}, a refused range accepted: the task's {@code Aborted} outcome alone.
+     *
+     * @return the commit this write created, as {@link #land} returns it
+     */
+    ObjectId landAbort(String taskId, Draft draft, RegisterReading reading, JudgedRange judged) {
+        return commit(taskId, draft, reading, judged.expectedRegisterOfAbort(reading));
     }
 
     /**
      * A branch's first closing commit, on {@code base}: the branch and its register both must not
      * exist yet, so there is no pair to read and no range to judge.
+     *
+     * @return the commit this write created, as {@link #land} returns it
      */
-    void createFirst(String taskId, ObjectId base, Draft draft) {
-        var _ = gitObjects.commit(request(taskId, Optional.empty(), base, draft, Optional.empty()));
+    ObjectId createFirst(String taskId, ObjectId base, Draft draft) {
+        return gitObjects.commit(request(taskId, Optional.empty(), base, draft, Optional.empty()));
     }
 
     private ObjectId commit(String taskId, Draft draft, RegisterReading reading, Optional<String> register) {

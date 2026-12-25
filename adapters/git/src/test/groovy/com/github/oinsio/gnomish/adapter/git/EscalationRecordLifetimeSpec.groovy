@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -15,9 +14,12 @@ import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -48,7 +50,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
         registeredClone = RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir)
         repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
     }
 
     private Path worktree() {
@@ -64,7 +66,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
     }
 
     private void park(EscalationReport report) {
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
     }
 
     // FR2 of fix-denial-attribution-durability: the field is written whatever the round produced —
@@ -91,7 +93,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
         park(escalation)
 
         when: 'the task is resumed and a later visit escalates for another reason'
-        repository.resumeFrom(TASK, TaskState.atStageStart('implement'))
+        repository.apply(TASK, new RunCommand.ReturnWithoutReply())
         park(new EscalationReport.AttemptsExhausted(3))
 
         then: 'the tip no longer carries the first escalation'
@@ -119,7 +121,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
         def answer = new Decision('postgres', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.appendDecision(TASK, answer, TaskState.atStageStart('implement'))
+        repository.apply(TASK, new RunCommand.ReturnWithReply(answer))
 
         then: 'the visit is open again: no outcome at the tip'
         def record = recordAt('HEAD')

@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
@@ -13,9 +12,13 @@ import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -52,7 +55,7 @@ class InterruptedDenialsRaceSpec extends Specification implements BareGitRepoFix
     static final BasePin PIN = new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT)
     static final Denial DENIAL = new Denial(new Finding('egress denied: paste.example.com:443', null, null),
     new DenialIdentity('0123456789abcdef0123456789abcdef', '7'))
-    static final TaskState STAGE = TaskState.atStageStart('implement')
+    static final TaskState STAGE = StartStates.at('implement')
 
     @TempDir
     Path tempDir
@@ -82,8 +85,8 @@ class InterruptedDenialsRaceSpec extends Specification implements BareGitRepoFix
     //     (its merge by identity adds nothing)
     def "FR16: two writers of one denials commit land one when the second reads #order"() {
         given: 'a parked task whose kept guard two settlements read'
-        writer(new GitProcessRunner()).recordOutcome(TASK, new TaskOutcome.Escalated(STAGE, FinalContextFixture.ANY,
-                new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        writer(new GitProcessRunner()).apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(STAGE, FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
         def gate = new HeldAfterPairRead(new GitProcessRunner(), REGISTER)
         def second = writer(gate)
         def first = writer(new GitProcessRunner())
@@ -124,8 +127,7 @@ class InterruptedDenialsRaceSpec extends Specification implements BareGitRepoFix
     // FR16, NFR-R4: a delivered cleanup and a denials commit meet on a completed tip; whichever is held loses
     def "FR16: a denials commit against a delivered cleanup, the #held held after its read, converges"() {
         given: 'a completed task, its envelope still on the tip, owing its cleanup'
-        writer(new GitProcessRunner()).recordOutcome(TASK, new TaskOutcome.Completed(STAGE, FinalContextFixture.ANY),
-                TrackerWrite.OWED)
+        writer(new GitProcessRunner()).apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(STAGE, FinalContextFixture.ANY)), TrackerWrite.OWED))
         def gate = new HeldAfterPairRead(new GitProcessRunner(), REGISTER)
         def heldWriter = writer(gate)
         def freeWriter = writer(new GitProcessRunner())

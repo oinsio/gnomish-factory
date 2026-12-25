@@ -166,6 +166,18 @@ class DockerSeedCloneCommandSpec extends Specification {
         !script.contains('fi\ncd ')
         script.contains('if [ -n "${2:-}" ]; then git reset --hard "$2"; fi')
 
+        and: 'FR12 of fix-torn-pair-read: between the clone and the pin, HEAD must name the branch, compared as a quoted word'
+        def lines = script.readLines()
+        def check = lines.indexOf('at=$(git symbolic-ref -q HEAD) || at="detached at $(git rev-parse HEAD || true)"')
+        lines[check - 1] == 'cd ' + ContainerTaskExecutionEnvironment.WORKING_COPY
+        lines[check + 1..check + 4] == [
+            'if [ "$at" != "refs/heads/$1" ]; then',
+            '    printf \'%s\\n\' "the box has no branch refs/heads/$1: after the seed clone its HEAD is $at" >&2',
+            '    exit 1',
+            'fi'
+        ]
+        lines.findIndexOf { it.contains('git reset --hard "$2"') } > check + 4
+
         and: 'the box keeps no remote at all — harvest fetches factory-side'
         script.contains('git remote remove origin')
     }

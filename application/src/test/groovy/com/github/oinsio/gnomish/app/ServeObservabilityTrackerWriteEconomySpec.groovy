@@ -36,6 +36,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.BudgetedVirtualSleeper
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo
@@ -165,7 +166,7 @@ class ServeObservabilityTrackerWriteEconomySpec extends Specification {
     }
 
     private static TakeResult.Delivered scriptedResult() {
-        new TakeResult.Delivered(new TaskState(new Position.AtStage('build'), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'shipped it')
+        new TakeResult.Delivered(StartStates.inFirstVisit(new Position.AtStage('build'), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'shipped it')
     }
 
     /** The bare {@code SlotRunner} every daemon slot ran before task 5.1: fetch, finish, nothing else. */

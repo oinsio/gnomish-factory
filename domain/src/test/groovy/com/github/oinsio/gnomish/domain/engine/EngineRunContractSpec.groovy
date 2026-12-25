@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
@@ -44,7 +45,7 @@ class EngineRunContractSpec extends Specification {
     def clock = new VirtualClock(START)
     def sleeper = new VirtualSleeper(clock)
 
-    private TaskOutcome run(List<VerifyCheck> verify, int attemptLimit = 3, TaskState state = TaskState.atStageStart('build')) {
+    private TaskOutcome run(List<VerifyCheck> verify, int attemptLimit = 3, TaskState state = StartStates.at('build')) {
         def stage = new StageDefinition('build', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
         'instructions.md', verify, new AutonomyLimits(attemptLimit), AdvancementMode.AUTO)
         def ports = new EnginePorts(CheckRouting.of(executor, builtinRunner, new ScriptedCheckRounds(), externalClient), new RecordingEventListener(), persistence, VirtualTimeEquipment.on(clock, sleeper), RoundIdentity.inPlace())
@@ -118,7 +119,7 @@ class EngineRunContractSpec extends Specification {
     // Scenario: pipeline/stage-engine / Cumulative totals survive resume
     def "a resumed run starts its totals from the persisted ones and adds every round it records"() {
         given: 'a persisted state that already carries totals from earlier rounds'
-        def persisted = new TaskState(new Position.AtStage('build'), 0, [], Snapshots.executed(['model-a': new TokenUsage(1000, 0, 0, 0)]), ExecutorVersions.none())
+        def persisted = StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], Snapshots.executed(['model-a': new TokenUsage(1000, 0, 0, 0)]), ExecutorVersions.none())
         builtinRunner.scripted << new Verdict.Fail([
             new Finding('red', null, null)
         ]) << new Verdict.Pass(null, [])

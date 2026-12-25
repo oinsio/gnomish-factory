@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -29,7 +30,7 @@ class CheckRoundDispatchSpec extends VerifyOrchestratorSpecBase {
         def check = builtin('files_exist')
 
         when: 'the single builtin check is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'only the builtin runner was invoked, with that exact check'
         builtinRunner.calls == [check]
@@ -49,7 +50,7 @@ class CheckRoundDispatchSpec extends VerifyOrchestratorSpecBase {
         def check = command('./gradlew test')
 
         when: 'the single command check is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'only the command runner was invoked, with that exact check'
         commandRunner.calls == [check]
@@ -73,7 +74,7 @@ class CheckRoundDispatchSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'both runners received the exact WORKSPACE instance the chain was given'
         seen.size() == 2
@@ -90,7 +91,7 @@ class CheckRoundDispatchSpec extends VerifyOrchestratorSpecBase {
         def commandRunner = new ScriptedCheckRounds()
 
         when: 'the single builtin check is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([builtin('files_exist')]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([builtin('files_exist')]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the recorded duration is the exact clock advance during the call'
         result.results[0].duration() == Duration.ofSeconds(5)
@@ -106,7 +107,7 @@ class CheckRoundDispatchSpec extends VerifyOrchestratorSpecBase {
         }
 
         when: 'the single command check is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([command('./gradlew test')]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([command('./gradlew test')]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the recorded duration is the exact clock advance during the call'
         result.results[0].duration() == Duration.ofMillis(250)
@@ -129,7 +130,7 @@ class CheckRoundDispatchSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'each result carries only its own call duration, not the cumulative time'
         result.results[0].duration() == Duration.ofSeconds(2)

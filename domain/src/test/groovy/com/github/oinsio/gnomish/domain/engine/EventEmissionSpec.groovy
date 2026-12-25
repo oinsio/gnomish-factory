@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+
 /**
  * Whole-run event emission — choreography and keys, task 6.1: driven end to end through
  * {@code Engine.run}, this spec pins the FULL ordered stream of the seven sealed events
@@ -22,7 +24,7 @@ class EventEmissionSpec extends EventEmissionSpecBase {
         executor.scripted << completed(1)
 
         when: 'the run is driven end to end'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the emitted event classes are exactly the choreographed sequence'
         listener.events*.getClass() == [
@@ -53,7 +55,7 @@ class EventEmissionSpec extends EventEmissionSpecBase {
         executor.scripted << completed(1)
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the keyed events of round 0 all carry AttemptKey(TASK-1, build, 0)'
         def keyed = listener.events.findAll {
@@ -85,7 +87,7 @@ class EventEmissionSpec extends EventEmissionSpecBase {
         executor.scripted << completed(0, fed)
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the single ExecutionFinished carries the fed usage and the round key'
         def exec = listener.events.findAll {

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
@@ -36,7 +37,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
         def check = withThreshold(builtin('files_exist'), threshold)
 
         when:
-        def result = orchestrator(builtinRunner, new ScriptedCheckRounds()).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, new ScriptedCheckRounds()).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         result.results*.verdict() == [verdict]
@@ -65,7 +66,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
         def check = withThreshold(builtin('files_exist'), threshold)
 
         when:
-        def result = orchestrator(executor, new ScriptedCheckRounds()).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(executor, new ScriptedCheckRounds()).verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         executor.calls == [check]
@@ -99,7 +100,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
 
         expect:
         orchestrator(new ScriptedCheckRounds(), commandRunner)
-                .verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null).results*.verdict() == [new Verdict.Fail([WARNING])]
+                .verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null).results*.verdict() == [new Verdict.Fail([WARNING])]
     }
 
     // FR7: a failed status from a runner derives through the same owner, cannot-verify included
@@ -117,7 +118,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
                 .verify(VerifyingStages.of([
                     command('./lint'),
                     builtin('files_exist')
-                ]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                ]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         result.results*.verdict() == [
@@ -136,7 +137,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
 
         expect:
         orchestrator(new ScriptedCheckRounds(), new ScriptedCheckRounds(), client)
-                .verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null).results*.verdict() == [
+                .verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null).results*.verdict() == [
                     new Verdict.Pass('https://ci.example/runs/9', [])
                 ]
     }
@@ -149,7 +150,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
 
         expect:
         orchestrator(new ScriptedCheckRounds(), new ScriptedCheckRounds(), client)
-                .verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null).results*.verdict() == [new Verdict.Fail([])]
+                .verify(VerifyingStages.of([check]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null).results*.verdict() == [new Verdict.Fail([])]
 
         where:
         threshold << Threshold.values()

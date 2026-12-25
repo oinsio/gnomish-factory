@@ -1,13 +1,10 @@
 package com.github.oinsio.gnomish.adapter.git
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
-import com.github.oinsio.gnomish.domain.engine.Decision
-import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
@@ -16,10 +13,13 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.PendingPollRecord
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.pipeline.Severity
@@ -93,16 +93,17 @@ class HostCheckDenialsPersistSpec extends Specification implements HostSnapshotR
         recorded().pendingPolls() == [entry]
     }
 
-    // FR15: a lifecycle rewrite renders state.json from the state it is handed, which the caller
-    //     read from the tip; whatever attempts that state keeps, the rewrite keeps their checks'
-    //     denials (a stage reset drops the stage's attempts, the denials with them, by the domain)
+    // FR15: a lifecycle rewrite renders state.json from the state the task run kept, which the
+    //     write read from the tip; whatever attempts that state keeps, the rewrite keeps their
+    //     checks' denials (a decision resets the stage's attempts, the denials with them, by the
+    //     domain, so only the return of a pause keeps one to judge; D17 of model-task-run-aggregate)
     def "FR15: a host #transition handed a recorded state whose check carries a denial keeps it"() {
         given:
         persistRoundWithCheckDenial()
         def tipState = recorded()
         def repository = store.taskRepository(registeredClone)
         if (parked) {
-            repository.recordOutcome(TASK, new TaskOutcome.Paused(tipState, FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+            repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(tipState, FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         }
 
         when:
@@ -114,11 +115,8 @@ class HostCheckDenialsPersistSpec extends Specification implements HostSnapshotR
 
         where:
         transition | parked | write
-        'decision append' | false | { TaskLifecycleStore r, TaskState s ->
-            r.appendDecision(TASK, new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), s)
-        }
         'resume' | true | { TaskLifecycleStore r, TaskState s ->
-            r.resumeFrom(TASK, s)
+            r.apply(TASK, new RunCommand.ReturnWithoutReply())
         }
     }
 }

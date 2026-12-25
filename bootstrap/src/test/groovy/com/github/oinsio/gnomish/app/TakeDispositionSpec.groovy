@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.app.lease.ClaimBeat
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.lease.EpochRecordingTracker
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.app.take.TakeExitCodeMapper
 import com.github.oinsio.gnomish.app.take.TakeResult
@@ -16,8 +15,12 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -228,7 +231,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "FR15: an unreadable state envelope parks the task once, burning no attempt"() {
         given: 'a claimed task whose branch carries an unreadable state.json'
         def taskId = 'PROJ-23'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def worktree = expectedWorktree(taskId)
         Files.writeString(worktree.resolve('.gnomish-task/state.json'), 'not json at all')
         commitAll(worktree, 'corrupt state')
@@ -265,7 +268,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         // the default branch pushed; this scenario only needs its bare path back.
         def bare = Path.of(gitOutput(cloneDir, 'remote', 'get-url', 'origin'))
         def taskId = 'PROJ-22'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         gitOutput(cloneDir, 'push', 'origin', 'gnomish/PROJ-22')
         def worktree = expectedWorktree(taskId)
 
@@ -308,8 +311,8 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "Ready with an existing branch resumes it instead of creating a new one"() {
         given:
         def taskId = 'PROJ-2'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def disposition = newDisposition()
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
@@ -327,15 +330,15 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "Ready with an existing branch and a DecisionNeeded outcome re-parks restating the question"() {
         given:
         def taskId = 'PROJ-3'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        def escalatedState = StartStates.inFirstVisit(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         tracker.collectDecisions(REF) >> []
         def disposition = newDisposition()
@@ -369,10 +372,10 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "Ready with an existing branch recorded Completed reconciles the deferred finish, zero engine rounds"() {
         given: 'a delivered branch whose finish never reached the tracker'
         def taskId = 'PROJ-4'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(taskId, new TaskOutcome.Completed(state, FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(state, FinalContextFixture.ANY)), TrackerWrite.OWED))
         def tipBefore = gitOutput(cloneDir, 'rev-parse', 'gnomish/PROJ-4')
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         def disposition = newDisposition()
@@ -402,11 +405,11 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "Ready with an existing branch recorded Aborted resumes it on the return alone"() {
         given:
         def taskId = 'PROJ-5'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(
-                taskId, new TaskOutcome.Aborted(state, FinalContextFixture.ANY, new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full')), TrackerWrite.OWED)
+        repository().apply(
+                taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(state, FinalContextFixture.ANY, new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full'))), TrackerWrite.OWED))
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         def disposition = newDisposition()
 
@@ -532,8 +535,8 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "Working confirmed via TTY removes the stale claim, claims ordinarily, and resumes to Delivered"() {
         given: 'an existing branch for the held task, resumable from its last durable round'
         def taskId = 'PROJ-1'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         def observed = new ClaimVersion('claim-comment-1', NOW.minusSeconds(47 * 60), new ClaimEpoch(1))
         openFronts = [
             new OpenTask(REF, new TrackerTaskState.Working('gnomish-dead-x1'), observed, UntrustedText.tracker('fixture title'))
@@ -562,8 +565,8 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "Working headless with --takeover proceeds as a confirmed takeover, bypassing the seam"() {
         given:
         def taskId = 'PROJ-1'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         def observed = new ClaimVersion('claim-comment-1', NOW.minusSeconds(47 * 60), new ClaimEpoch(1))
         openFronts = [
             new OpenTask(REF, new TrackerTaskState.Working('gnomish-dead-x1'), observed, UntrustedText.tracker('fixture title'))
@@ -700,10 +703,10 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
     def "Finished with a delivered branch still owing its cleanup lands the cleanup without a claim, once"() {
         given: 'a delivered branch whose cleanup commit never landed'
         def taskId = 'PROJ-6'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(taskId, new TaskOutcome.Completed(state, FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(state, FinalContextFixture.ANY)), TrackerWrite.OWED))
         def tipBefore = gitOutput(cloneDir, 'rev-parse', "gnomish/${taskId}")
         def disposition = newDisposition()
         def finished = trackerTask(new TrackerTaskState.Finished(), true, taskId)

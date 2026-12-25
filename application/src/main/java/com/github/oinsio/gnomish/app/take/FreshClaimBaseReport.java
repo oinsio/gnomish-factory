@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app.take;
 
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal;
+import com.github.oinsio.gnomish.app.port.git.BaseRefusalReader;
 import com.github.oinsio.gnomish.baseref.UnderdeterminedCause;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
@@ -74,13 +76,14 @@ public final class FreshClaimBaseReport {
      * @param taskId the parked task; never null
      * @param ref the resolved base ref the refresh was attempted for, already held to the ref-name
      *     grammar; never null
-     * @param detail the refresh's own account of what stood in the way, quoting git; never blank
+     * @param refusal the refresh's own account of what stood in the way, quoting git, and its remedy;
+     *     never null
      * @return the operator-facing report; never blank
      */
-    public static String refused(String taskId, String ref, UntrustedText detail) {
+    public static String refused(String taskId, String ref, BaseRefusal refusal) {
         return "Task " + taskId + " is parked: its resolved base ref could not be refreshed.\n"
                 + "Resolved ref: " + ref + "\n"
-                + "Detail:\n" + detail.forComment() + "\n"
-                + ParkedBaseTrailer.withRemedy(ParkedBaseTrailer.REPOINT_BASE);
+                + "Detail:\n" + refusal.reason().forComment() + "\n"
+                + ParkedBaseTrailer.of(BaseRefusalReader.NEW_TASK, refusal);
     }
 }

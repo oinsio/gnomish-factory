@@ -71,7 +71,7 @@ public final class BranchRepairLog {
      * too (FR2).
      */
     private static String describe(BranchShape shape) {
-        String name = shape.getClass().getSimpleName();
+        String name = shape.label();
         return switch (shape) {
             case BranchShape.Corrupt(String reason) -> name + "(" + reason + ")";
             case BranchShape.Unknown(String reason) -> name + "(" + reason + ")";
@@ -81,17 +81,11 @@ public final class BranchRepairLog {
                 name + "(" + register + ".." + tip + " above a register that awaits a human)";
             case BranchShape.UnsupportedVersion(String file, int observed, int supported) ->
                 name + "(" + file + ": " + observed + ", supported " + supported + ")";
-            // The five clean shapes are listed first on purpose: only a non-clean shape is logged
-            // at all (see classified), so the arm's last label has to be one that can really
-            // arrive here — otherwise its type test is unreachable code.
-            case BranchShape.Created(),
-                    BranchShape.InProgress(),
-                    BranchShape.Answered(),
-                    BranchShape.AwaitingApproval(),
-                    BranchShape.Delivered(),
-                    BranchShape.Bare(),
-                    BranchShape.Parked(),
-                    BranchShape.CompletedUncleaned() -> name;
+            // The clean shape is listed first on purpose: only a non-clean shape is logged at all
+            // (see classified), so the arm's last label has to be one that can really arrive
+            // here, otherwise its type test is unreachable code. A readable run is named by its
+            // run state (design D19 of model-task-run-aggregate).
+            case BranchShape.Delivered(), BranchShape.Bare(), BranchShape.Run _ -> name;
         };
     }
 

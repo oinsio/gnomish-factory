@@ -73,8 +73,8 @@ class ContainerEnvironmentStopSpec extends Specification {
         when:
         e.dispose()
 
-        then:
-        docker.runs == [
+        then: 'the four removals, then the listings the answer is judged by (D22 of model-task-run-aggregate)'
+        docker.runs.take(4) == [
             DockerCommands.removeContainer('gnomish-box-' + KEY + '-s1'),
             GuardCommands.removeGuard(BoxNames.name(KEY)),
             DockerCommands.removeVolume('gnomish-vol-' + KEY + '-s1'),

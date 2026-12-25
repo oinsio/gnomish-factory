@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -71,7 +72,7 @@ class RuntimeDiskRefusalPassThroughSpec extends Specification {
         def logs = LogCaptureSupport.attach(RoundFailures)
 
         when:
-        new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then:
         def thrown = thrown(RuntimeDiskRefusedException)
@@ -99,7 +100,7 @@ class RuntimeDiskRefusalPassThroughSpec extends Specification {
         def logs = LogCaptureSupport.attach(VerifyOrchestrator)
 
         when:
-        new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the refusal itself, never a cannot-verify'
         def thrown = thrown(RuntimeDiskRefusedException)

@@ -91,8 +91,7 @@ final class TakeWorkRouter {
         var plan = plan(definition);
         ResumeMechanics<? extends ResumedBranch> mechanics =
                 switch (plan.mode()) {
-                    case HOST ->
-                        new HostResumeMechanics(resumeRunner, wiring.git(), wiring.registeredClone(), definition);
+                    case HOST -> new HostResumeMechanics(resumeRunner, wiring.git(), wiring.registeredClone());
                     case CONTAINER -> new ContainerResumeMechanics(containerResumeRunner, definition);
                 };
         return routingTable(mechanics, wiring.git(), wiring.terminalWriteRetry())

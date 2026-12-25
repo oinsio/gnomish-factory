@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -140,7 +141,7 @@ class PendingRoundWaitSpec extends PendingTransformRoundSpecBase {
         executor.scripted << pending('job-42', Duration.ofMinutes(20))
         def poll = new PendingPoll(executor, persistence, VirtualTimeEquipment.on(clock, sleeper), listener)
         def start = new StageExecutor.Request(CONTEXT, STAGE, new FakeWorkspace(), 0, [])
-        def ask = new RoundAsk(start, new AttemptKey('TASK-1', 'build', 0), TaskState.atStageStart('build'), TOKEN,
+        def ask = new RoundAsk(start, new AttemptKey('TASK-1', 'build', 0), StartStates.at('build'), TOKEN,
                 'remote', BOUNDS)
 
         when:

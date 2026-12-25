@@ -1,12 +1,13 @@
 package com.github.oinsio.gnomish.app;
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
 import com.github.oinsio.gnomish.app.take.AdvisoryNote;
+import com.github.oinsio.gnomish.domain.engine.Advancement;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -59,7 +60,7 @@ final class ContainerTerminalDrive {
             TaskState state,
             OpenedLaw law) {
         support.sweepOrphans();
-        FirstBoxStep.makeLive(support, order.definition().stages().getFirst().name(), law.environmentLaw());
+        FirstBoxStep.makeLive(support, Advancement.start(order.definition()).name(), law.environmentLaw());
         drive(assembly, support, order, context, state, law, null);
     }
 

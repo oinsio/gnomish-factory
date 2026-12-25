@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
 import com.github.oinsio.gnomish.app.port.git.DefaultBranchDiscovery
 import com.github.oinsio.gnomish.app.port.git.OriginContact
 import com.github.oinsio.gnomish.app.port.git.ResumeBaseOutcome
@@ -14,6 +16,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -43,7 +46,7 @@ class ResumeLawBindingSpec extends Specification {
      */
     private static final ResumeLawBinding.PinnedBase PINNED =
     new ResumeLawBinding.PinnedBase('release/1.18', BaseRefKind.BRANCH)
-    private static final TaskState STATE = TaskState.atStageStart('build')
+    private static final TaskState STATE = StartStates.at('build')
 
     private BaseRefGit baseRefGit = Mock()
     private Tracker tracker = Mock()
@@ -82,7 +85,7 @@ class ResumeLawBindingSpec extends Specification {
 
         then:
         1 * baseRefGit.resolveForResume(ROOT, 'release/1.18', BaseRefKind.BRANCH) >>
-                new ResumeBaseOutcome.Refused(UntrustedText.subprocess("origin holds no ref named 'release/1.18'"))
+                new ResumeBaseOutcome.Refused(new BaseRefusal(UntrustedText.subprocess("origin holds no ref named 'release/1.18'"), new BaseRemedy.Replace()))
 
         and:
         1 * tracker.park(REF, ParkReason.INFRA, { String report ->
@@ -110,11 +113,37 @@ class ResumeLawBindingSpec extends Specification {
         logs.detach()
     }
 
+    // FR12 of fix-torn-pair-read (design D11): the refusal's remedy reaches both the comment and the log.
+    def "FR12: the park report closes with the refusal's own remedy, and the log line keeps it"() {
+        given:
+        def logs = LogCaptureSupport.attach(ResumeLawBinding)
+        def refusal = new BaseRefusal(UntrustedText.factory('This pin cannot be rebound.'),
+                new BaseRemedy.ContinueByHand(UntrustedText.factory('Continue by hand.')))
+
+        when:
+        ResumeLawBinding.bind(baseRefGit, ROOT, PINNED, STATE, REF, tracker)
+
+        then:
+        1 * baseRefGit.resolveForResume(*_) >> new ResumeBaseOutcome.Refused(refusal)
+        1 * tracker.park(REF, ParkReason.INFRA, { String report ->
+            report.endsWith('would only repeat it. Continue by hand.') && report.count('Continue by hand.') == 1
+        })
+
+        and:
+        logs.list.any {
+            it.formattedMessage.startsWith(OperatorEvent.RESUME_PINNED_REF_UNRESOLVED.head())
+            && it.formattedMessage.endsWith('This pin cannot be rebound. Continue by hand.')
+        }
+
+        cleanup:
+        logs.detach()
+    }
+
     // NFR-R2: a tracker that cannot be written to must not turn the classified park into an
     // escaping exception — the task still parks, and the failed write is its own coded ERROR.
     def "a park failure is swallowed, logs GF136, and still returns AwaitingHuman(INFRA)"() {
         given:
-        baseRefGit.resolveForResume(ROOT, 'release/1.18', BaseRefKind.BRANCH) >> new ResumeBaseOutcome.Refused(UntrustedText.subprocess('gone'))
+        baseRefGit.resolveForResume(ROOT, 'release/1.18', BaseRefKind.BRANCH) >> new ResumeBaseOutcome.Refused(new BaseRefusal(UntrustedText.subprocess('gone'), new BaseRemedy.Replace()))
         tracker.park(REF, ParkReason.INFRA, _ as String) >> {
             throw new RuntimeException('tracker unreachable')
         }

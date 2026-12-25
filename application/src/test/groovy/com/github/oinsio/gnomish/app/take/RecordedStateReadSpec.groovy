@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.app.TaskGitFixture
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -38,7 +39,7 @@ class RecordedStateReadSpec extends Specification implements SeededCloneFixture 
     //     round was recorded in is gone, so nothing but the clone's .git can have answered
     def "FR16: the state at the register is read by the clone's path with no worktree"() {
         given: 'a task whose round recorded a state at a later stage, and whose worktree is removed'
-        def written = new TaskState(new Position.AtStage('review'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def written = new TaskState(new Position.AtStage('review'), StageVisit.first(), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         persistRound('PROJ-1', written, 'review')
         gitOutput(cloneDir, 'worktree', 'remove', '--force', worktreeFor('PROJ-1').toString())
         assert !Files.exists(worktreeFor('PROJ-1'))

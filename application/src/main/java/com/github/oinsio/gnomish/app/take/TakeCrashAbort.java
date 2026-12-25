@@ -22,10 +22,11 @@ import org.slf4j.LoggerFactory;
  * durability guarantee therefore release the claim and decide the K fuse identically, and the run
  * exits 12 or 13 rather than a bare 1 leaving a hanging {@code Working} claim.
  *
- * <p>Only genuinely unexpected failures reach here: deliberate, dedicated-exit-code control flow
- * ({@code UsageException} &rarr; 2) is rethrown by the
- * caller ({@code ClaimedRunFailureDispatch}) and never funnels into this protocol, since D16 keeps the exit
- * codes shared with {@code run} at their own meaning.
+ * <p>Only genuinely unexpected failures reach here. The caller ({@code ClaimedRunFailureDispatch})
+ * gives every failure with an outcome of its own that outcome, and rethrows deliberate,
+ * dedicated-exit-code control flow ({@code UsageException} &rarr; 2), since D16 keeps the exit codes
+ * shared with {@code run} at their own meaning. It judges the failure a repair's wrapper carries,
+ * so a wrapped one that reaches here is unexpected too (FR11 of fix-torn-pair-read).
  *
  * <p>Abort facts are read best-effort: a dead tracker is itself a plausible crash cause and must
  * never turn the abort into a bare 1, so an unreadable fact set is treated as {@link
@@ -35,11 +36,12 @@ import org.slf4j.LoggerFactory;
  *
  * <p>The attempt is categorized before it is spent (FR14, design D9 of harden-task-branch-contract):
  * a crash carrying a {@link BranchRecoveryFailedException} anywhere in its cause chain is a failed
- * branch repair, everything else is an instance crash. Both spend from the same counter and trip
- * the same threshold — the category only decides how the quarantine report reads.
+ * branch repair, which is the one thing the wrapper is read for, and everything else is an instance
+ * crash. Both spend from the same counter and trip the same threshold — the category only decides
+ * how the quarantine report reads.
  *
  * <p>Implements FR14, NFR-R2, D3, D16 of add-tracker-port; FR14 of harden-task-branch-contract; FR16 of
- * fix-untruthful-operator-reports.
+ * fix-untruthful-operator-reports; FR11 of fix-torn-pair-read.
  */
 public final class TakeCrashAbort {
 
@@ -92,7 +94,7 @@ public final class TakeCrashAbort {
 
     /**
      * Which category of the unified accounting this crash spends: a failed repair of a non-clean
-     * branch shape names itself on the way up ({@link BranchRecoveryFailedException}), possibly
+     * branch shape is named on the way up ({@link BranchRecoveryFailedException}), possibly
      * wrapped by a layer above it, so the whole cause chain is searched; anything else is an
      * instance crash (FR14 of harden-task-branch-contract).
      */

@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app.killpoint
 import com.github.oinsio.gnomish.adapter.git.state.EscalationReportDto
 import com.github.oinsio.gnomish.adapter.git.state.TaskOutcomeDto
 import com.github.oinsio.gnomish.app.ParkPipelines
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
@@ -11,10 +10,15 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -154,7 +158,7 @@ final class GateKillPoints {
         if (index == 0) {
             world.roundCommit(round)
         } else if (index == 1) {
-            world.store.recordOutcome(world.taskId, outcome(world, reason), TrackerWrite.OWED)
+            world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(outcome(world, reason)), TrackerWrite.OWED))
         } else if (index == 2) {
             world.tracker.park(world.ref, reason, REPORT)
         } else {
@@ -170,8 +174,9 @@ final class GateKillPoints {
 
     /** The round commit of a {@code manual} pass: the pass recorded, the position at the gate. */
     static TaskState gated() {
-        TaskState.atStageStart(GATE).recordPassAndAdvance(round(AttemptRecord.Result.PASSED, Stop.none()),
-                new Position.AwaitingApproval(GATE), ExecutorVersions.none())
+        def pipeline = PassPipelines.gated(GATE)
+        StartStates.at(GATE).recordPassAndAdvance(round(AttemptRecord.Result.PASSED, Stop.none()),
+                pipeline.findStage(GATE), pipeline, ExecutorVersions.none())
     }
 
     private static TaskState asked() {
@@ -179,7 +184,7 @@ final class GateKillPoints {
             UntrustedText.agent('pg'),
             UntrustedText.agent('sqlite')
         ])
-        TaskState.atStageStart(GATE).recordUnburnedRound(round(AttemptRecord.Result.DECISION_NEEDED, stop), ExecutorVersions.none())
+        StartStates.at(GATE).recordUnburnedRound(round(AttemptRecord.Result.DECISION_NEEDED, stop), ExecutorVersions.none())
     }
 
     private static AttemptRecord round(AttemptRecord.Result result, Stop stop) {

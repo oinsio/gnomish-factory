@@ -5,11 +5,12 @@ import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 
 /**
  * What a lifecycle commit of the factory clone stands on (design D22, D26 of
- * harden-verification-integrity): the pair read once ({@link FactoryRegisterRead#at}) and the range
+ * harden-verification-integrity): the pair read once ({@link WriteReading#begin}) and the range
  * above the register judged for that reading ({@link JudgedRange}), before anything is built. A
  * lifecycle commit admits no gnome content, but it moves the register over whatever range stands
  * above it — a mid-round admission a kill left open, or a range the clone took from origin — so it
@@ -20,7 +21,7 @@ import java.nio.file.Path;
  * task (design D28 rule 4), and the operator's admission answers it as a refusal (design D27).
  * Its {@code Aborted} outcome is the one commit that closes such a range ({@link #ofOutcome}).
  *
- * <p>Implements FR18, FR19, FR22 of harden-verification-integrity.
+ * <p>Implements FR18, FR19, FR22 of harden-verification-integrity; FR8, UX2 of fix-torn-pair-read.
  */
 final class LifecycleRange {
 
@@ -61,8 +62,9 @@ final class LifecycleRange {
      * The pair of {@code taskId}, its range judged.
      *
      * @throws RoundBoundaryViolationException if a commit of the range breaks the gnome range rule
-     * @throws GitTaskRepositoryException if the pair could not be read or judged, or takes no closing
-     *     commit
+     * @throws GitTaskRepositoryException if git refused the pair's read, or the pair could not be judged,
+     *     or it takes no closing commit
+     * @throws BranchTipUnavailableException if the pair's read was cut off
      */
     Closing judged(String taskId, TaskLifecycleEvent event) {
         return judged(taskId, event, read(runner, cloneDir, taskId, event));
@@ -103,14 +105,32 @@ final class LifecycleRange {
     }
 
     /**
-     * One reading of {@code taskId}'s pair in {@code repo}, a failed read refused as the lifecycle
-     * write it was for.
+     * One reading of {@code taskId}'s pair in {@code repo}, stated by the rule of {@link WriteReading}: a
+     * read git refused fails the lifecycle write it was for.
+     *
+     * @throws GitTaskRepositoryException if git refused the read
+     * @throws BranchTipUnavailableException if the read was cut off
      */
     static RegisterReading read(GitRunner runner, Path repo, String taskId, TaskLifecycleEvent event) {
-        try {
-            return new FactoryRegisterRead(runner).at(repo, taskId, TaskBranchRefs.head(taskId));
-        } catch (BranchTipUnavailableException unread) {
-            throw new GitTaskRepositoryException(taskId, event, "locating task branch", unread);
-        }
+        return WriteReading.begin(
+                runner,
+                repo,
+                taskId,
+                (step, unread) -> GitTaskRepositoryException.unread(taskId, event, "locating task branch", unread));
+    }
+
+    /**
+     * The registered commit of a reading a host lifecycle write began with: where it reads both
+     * documents and restores the factory-owned paths from (FR8, design D7 of fix-torn-pair-read).
+     *
+     * @throws GitTaskRepositoryException if the clone holds no register of the task
+     */
+    static RegisteredCommit registeredOf(RegisterReading reading, String taskId, TaskLifecycleEvent event) {
+        return reading.registered()
+                .orElseThrow(() -> new GitTaskRepositoryException(
+                        taskId,
+                        event,
+                        "reading the task's register",
+                        UntrustedText.factory("the clone holds no factory register of the task")));
     }
 }

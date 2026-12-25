@@ -17,10 +17,11 @@ import java.util.stream.Stream;
  * One factory git transfer as a value: the argument list from the leading {@code -c} pairs
  * through the refspec (the executable itself excluded), and the environment entries to set (a
  * present value) and to unset (an empty one). Built from a {@link TransferSource} and its {@link
- * Refspec}s by {@link #fetch}, {@link #harvest} and {@link #clone}, and for origin's two pushes by
- * {@link GitPush} — the only construction sites of a transfer argv in the factory (design D1, D2 of
- * own-git-transfer-argv; design D13 of tighten-spec-contract). Nothing here launches a process: the
- * git runner applies the value to a {@code ProcessBuilder}, the seed helper renders it.
+ * Refspec}s by {@link #fetch}, {@link #reportingFetch}, {@link #harvest} and {@link #clone}, and
+ * for origin's two pushes by {@link GitPush} — the only construction sites of a transfer argv in the
+ * factory (design D1, D2 of own-git-transfer-argv; design D13 of tighten-spec-contract). Nothing
+ * here launches a process: the git runner applies the value to a {@code ProcessBuilder}, the seed
+ * helper renders it.
  *
  * <p>Every argv opens with the invocation policy, {@link GitInvocation#configPairs()}; the
  * compact constructor refuses one that does not (design D2 of own-git-invocation-policy). The
@@ -47,7 +48,7 @@ import java.util.stream.Stream;
  * travels beside it (FR4) — and appends the source's configuration-isolation shape (FR6).
  *
  * <p>Implements FR1, FR3, FR4, FR5, FR6, FR7 of own-git-transfer-argv; FR4 of
- * own-git-invocation-policy.
+ * own-git-invocation-policy; FR3 of fix-torn-pair-read.
  *
  * @param argv the git arguments, executable excluded; read-only
  * @param environment variables to set (present) or unset (empty), in emission order; read-only
@@ -77,6 +78,15 @@ public record GitTransfer(List<String> argv, SequencedMap<String, Optional<Strin
     private static final List<String> STRIPPED =
             List.of("GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_WORK_TREE", "GIT_INDEX_FILE");
 
+    /** All refs of a transfer land together or none does. */
+    private static final String ATOMIC = "--atomic";
+
+    /**
+     * What makes a fetch report each ref on standard output. {@code --verbose} is needed because
+     * without it git leaves out a ref that did not change.
+     */
+    private static final List<String> REPORT = List.of("--porcelain", "--verbose");
+
     /** Package-private: the push factories of {@link GitPush} place the same terminator. */
     static final String END_OF_OPTIONS = "--end-of-options";
 
@@ -91,28 +101,55 @@ public record GitTransfer(List<String> argv, SequencedMap<String, Optional<Strin
     }
 
     /**
-     * A {@code git fetch} of exactly {@code refspec} — and of each of {@code more}, in one transfer,
-     * so every ref it moves reflects one advertisement of the source — from {@code origin} into the
-     * clone the runner executes it in. A touchpoint fetch names the task branch and the factory
-     * register together this way (FR13 of tighten-spec-contract). A fetch of more than one refspec
-     * passes {@code --atomic}: one ref can still fail to be written in the clone (another writer's
-     * value under the fetch's read, a ref standing under its name) while the others would land, and
-     * {@code --atomic} makes every ref of the transfer land together or none (design D13 of
-     * tighten-spec-contract, as amended 2026-10-13; both refspecs of a touchpoint fetch are forced
-     * since design D24 of harden-verification-integrity, as amended 2026-12-03).
-     * A fetch of one refspec has nothing to pair and keeps the plain form.
+     * A {@code git fetch} of exactly {@code refspec} from {@code origin} into the clone the runner
+     * executes it in. Several refspecs go through {@link #reportingFetch} alone, so refs that belong
+     * together are never fetched without a report of their values (design D2 of
+     * fix-torn-pair-read).
+     *
+     * @param source the named remote; never null
+     * @param refspec the one refspec to move; never null
+     * @return the transfer value
+     */
+    public static GitTransfer fetch(Origin source, Refspec refspec) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(refspec, "refspec");
+        return fetchFrom(source, List.of(refspec), List.of());
+    }
+
+    /**
+     * A {@code git fetch} of {@code refspec} and of each of {@code more} from {@code origin}, in one
+     * transfer, that also reports what it did. Every ref it moves reflects one advertisement of the
+     * source. A touchpoint fetch names the task branch and the factory register together this way
+     * (FR13 of tighten-spec-contract).
+     *
+     * <p>Git prints one line per ref on standard output, {@code <flag> <old id> <new id> <local
+     * ref>}, for a ref it wrote and for a ref it found unchanged. A caller that needs origin's values
+     * takes them from these lines, because a later read of the local refs may already see another
+     * fetch (design D2 of fix-torn-pair-read). The lines count only when the fetch exited zero: an
+     * atomic fetch that could not write one ref prints them too, and moves nothing.
+     *
+     * <p>A fetch of more than one refspec passes {@code --atomic}. One ref can fail to be written in
+     * the clone while the others would land, for example because another writer moved it during the
+     * fetch or because a ref stands under its name. With {@code --atomic} every ref of the transfer
+     * lands together or none does (design D13 of tighten-spec-contract, as amended 2026-10-13; both
+     * refspecs of a touchpoint fetch are forced since design D24 of harden-verification-integrity, as
+     * amended 2026-12-03). A fetch of one refspec has nothing to pair and leaves the flag out.
      *
      * @param source the named remote; never null
      * @param refspec the first refspec to move; never null
      * @param more further refspecs moved by the same transfer, in order; none null
      * @return the transfer value
      */
-    public static GitTransfer fetch(Origin source, Refspec refspec, Refspec... more) {
+    public static GitTransfer reportingFetch(Origin source, Refspec refspec, Refspec... more) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(refspec, "refspec");
         List<Refspec> refspecs = new ArrayList<>(List.of(more));
         refspecs.addFirst(refspec);
-        return fetchFrom(source, refspecs, refspecs.size() > 1);
+        List<String> options = new ArrayList<>(REPORT);
+        if (refspecs.size() > 1) {
+            options.add(ATOMIC);
+        }
+        return fetchFrom(source, refspecs, options);
     }
 
     /**
@@ -129,18 +166,17 @@ public record GitTransfer(List<String> argv, SequencedMap<String, Optional<Strin
     public static GitTransfer harvest(Container source, String boxBranch, QuarantineRef quarantine) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(quarantine, "quarantine");
-        return fetchFrom(source, List.of(quarantine.harvestRefspec(boxBranch)), false);
+        return fetchFrom(source, List.of(quarantine.harvestRefspec(boxBranch)), List.of());
     }
 
-    private static GitTransfer fetchFrom(FetchSource source, List<Refspec> refspecs, boolean atomic) {
+    /** The one builder of every fetch, so the forms differ in {@code options} and refspecs alone. */
+    private static GitTransfer fetchFrom(FetchSource source, List<Refspec> refspecs, List<String> options) {
         List<String> argv = configPairs();
         argv.add("fetch");
         argv.add("--no-tags");
         argv.add("--no-recurse-submodules");
         argv.add("--no-write-fetch-head");
-        if (atomic) {
-            argv.add("--atomic");
-        }
+        argv.addAll(options);
         String remote =
                 switch (source) {
                     case Origin _ -> {

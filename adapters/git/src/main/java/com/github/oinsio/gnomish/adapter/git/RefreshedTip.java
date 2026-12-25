@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind;
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.OriginContact;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -21,12 +22,13 @@ import java.util.Optional;
  * so the ref must be read back too rather than trusting the status.
  *
  * <p>A fetch that <em>failed</em> is put to the same probe {@link CommitBaseFetch} uses: by the time
- * this method runs, an earlier refs read already told the caller origin holds the ref, so a failed
- * fetch means either origin stopped answering in between, or it answered the fetch itself but
- * declined — most often a mid-fetch authentication or permission refusal. Git's own words are the
- * wrong evidence to tell those apart (localized, reworded between releases), so {@link OriginProbe}
- * asks a second, simpler question instead: a remote that still answers may put a task-level refusal
- * on the record, one that does not may not.
+ * this method runs, an earlier refs read already told the caller origin holds the ref. A failed fetch
+ * then means one of three things: origin stopped answering in between, origin answered and refused to
+ * serve the ref, or the clone could not store what origin sent. Git's own words are the wrong evidence
+ * to tell these apart (localized, reworded between releases), so {@link OriginProbe} asks a second,
+ * simpler question instead: a remote that still answers may put a task-level refusal on the record, one
+ * that does not may not. The probe does not separate the last two, so the refusal gives git's words and
+ * names both ({@link UndeliveredBase}).
  *
  * <p>A fetch that exits <em>zero</em> and still leaves no ref takes the other road — {@code
  * Unavailable}, with no probe. Git reported success, so nothing here points at a refusal of this
@@ -35,10 +37,15 @@ import java.util.Optional;
  * which probes on any non-delivery, is that a SHA fetch has no prior refs read to lean on at all
  * ({@code docs/adr/0006-base-refresh-fetch.md}, "Auth refusal vs. genuine outage").
  *
+ * <p>A destination ref the clone could not read is no answer of this class. The refusal of {@link
+ * RefLookup} is thrown on, because {@code Unavailable} means an outage of origin to its readers
+ * (design D11 of fix-torn-pair-read).
+ *
  * <p>A fetch git's own object validation refused is neither: it is asked about first, from the
  * stderr alone, and is a task-level refusal naming the object (FR5 of own-git-transfer-argv).
  *
- * <p>Implements FR6, FR9 of add-base-ref-resolution; FR5 of own-git-transfer-argv.
+ * <p>Implements FR6, FR9 of add-base-ref-resolution; FR5 of own-git-transfer-argv; FR12,
+ * FR14, FR15 of fix-torn-pair-read.
  */
 final class RefreshedTip {
 
@@ -55,6 +62,7 @@ final class RefreshedTip {
      * @param kind which namespace the base lives in
      * @return the refreshed commit, a task-level refusal, or the infrastructure arm naming what the
      *     fetch did
+     * @throws BranchTipUnavailableException if the clone could not read {@code ref}
      */
     static BaseRefreshOutcome of(
             GitRunner runner, Path cloneDir, GitCommandResult fetch, String ref, String name, BaseRefKind kind) {
@@ -64,7 +72,8 @@ final class RefreshedTip {
         // This method is only ever called with a completed fetch, so a delivery here always came
         // from origin (design D2 of signal-outage-gate-on-origin-contact).
         // Implements FR1 of signal-outage-gate-on-origin-contact.
-        return VerifiedTip.read(runner.run(cloneDir, "rev-parse", "--verify", "--quiet", ref + "^{commit}"))
+        return new RefLookup(runner)
+                .commit(cloneDir, ref)
                 .<BaseRefreshOutcome>map(
                         commit -> new BaseRefreshOutcome.Refreshed(name, commit, kind, OriginContact.CONTACTED))
                 .orElseGet(() -> new BaseRefreshOutcome.Unavailable(UntrustedText.factory(
@@ -83,23 +92,21 @@ final class RefreshedTip {
         // learning whether origin answers — it did.
         Optional<FetchRefusal> refusal = FetchRefusal.parse(fetch.stderr());
         if (refusal.isPresent()) {
-            return new BaseRefreshOutcome.Refused(refusal.get()
-                    .report(
-                            "The base " + label(kind) + " '" + name + "' was found on origin",
-                            FetchRefusal.Remedy.NAME_ANOTHER_BASE));
+            return new BaseRefreshOutcome.Refused(
+                    refusal.get().refusalOfBase("The base " + label(kind) + " '" + name + "' was found on origin"));
         }
         if (fetch.termination() != Termination.EXITED || !new OriginProbe(runner).answers(cloneDir)) {
             return new BaseRefreshOutcome.Unavailable(fetch.failureDetail(label(kind) + " fetch of " + name));
         }
-        return new BaseRefreshOutcome.Refused(
-                UntrustedText.factory("The base " + label(kind) + " '" + name + "' was found on origin, "
-                        + "which is reachable, but the fetch was refused: "
-                        + fetch.failureDetail(label(kind) + " fetch of " + name).forLog()
-                        + ". This is most often an authentication or permission problem for this ref; check "
-                        + "credentials and access on origin."));
+        return new BaseRefreshOutcome.Refused(UndeliveredBase.ofRef(
+                fetch.failureDetail(label(kind) + " fetch of " + name),
+                "The base " + label(kind) + " '" + name
+                        + "' was found on origin, which is reachable, but the fetch did not deliver it",
+                "the credentials and the access to this " + label(kind)));
     }
 
-    private static String label(BaseRefKind kind) {
+    /** The word a report calls a base of this kind by, for a branch or a tag. */
+    static String label(BaseRefKind kind) {
         return kind == BaseRefKind.TAG ? "tag" : "branch";
     }
 }

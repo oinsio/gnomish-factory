@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
@@ -68,7 +69,7 @@ class EnginePreflightGateSpec extends Specification {
 
     static TaskState atGate(String gate) {
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
-        new TaskState(new Position.AwaitingApproval(gate), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AwaitingApproval(gate), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
     // FR2 of make-checkpoint-gate-durable: a run from a gate pauses again with the recorded state

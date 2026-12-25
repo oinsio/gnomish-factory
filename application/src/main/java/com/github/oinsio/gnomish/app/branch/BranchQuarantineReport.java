@@ -16,7 +16,8 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * factory retried it four times", which is the first thing a diagnosis needs.
  *
  * <p>Implements FR15, NFR-O2, UX2 of harden-task-branch-contract; FR10 of
- * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity; NFR-R2, UX2 of
+ * model-task-run-aggregate.
  */
 public final class BranchQuarantineReport {
 
@@ -65,6 +66,32 @@ public final class BranchQuarantineReport {
                 + " the ready state; if it names a kept box's content, resume with `gnomish take "
                 + taskId
                 + " --discard-work` instead.";
+    }
+
+    /**
+     * Composes the {@code park(INFRA)} report text for a delivered task whose record behind the tip
+     * cannot be read (design D3 as amended 2026-12-20 of model-task-run-aggregate): the task was
+     * delivered, only its finish in the tracker is owed, and the diagnosis names the file of the
+     * completed commit the finish would be built from.
+     *
+     * <p>Implements NFR-R2, UX2 of model-task-run-aggregate.
+     *
+     * @param taskId the delivered task; never blank
+     * @param shape the shape of the file that could not be read; never null
+     * @param facts the unified recovery accounting as it stands, unchanged by this park; never null
+     * @return finished report text; never blank
+     */
+    public static String ofDelivered(String taskId, BranchShape shape, AbortFacts facts) {
+        return "Delivered task not finished: the task branch for "
+                + taskId
+                + " is delivered, and only its finish in the tracker is owed, but the record of its completed"
+                + " commit classifies as "
+                + BranchShapeDiagnosis.phrase(shape)
+                + ", so the factory cannot post the finish from it. Neither the task branch nor its factory"
+                + " register moved; retrying would read the same commit again, so the factory stops on the"
+                + " first read instead of looping."
+                + consumed(facts)
+                + " Next: the work is delivered; close the task in the tracker by hand.";
     }
 
     private static String consumed(AbortFacts facts) {

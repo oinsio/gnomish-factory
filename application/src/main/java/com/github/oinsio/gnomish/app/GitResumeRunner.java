@@ -3,11 +3,11 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -120,7 +120,7 @@ final class GitResumeRunner {
      */
     private void reportDelivered(RunOrder order, String taskId, @Nullable String decision) {
         DeliveredBranchState delivered =
-                CompletedResume.readDelivered(git.branches(), order.cloneDir(), taskId, decision);
+                CompletedResume.readDelivered(assembly, git.branches(), order.cloneDir(), taskId, decision);
         MDC.put(resumeBootstrap.taskIdMdcKey(), delivered.context().taskId());
         git.worktrees().environmentDisposal(clone).dispose(TaskIdSanitizer.sanitize(taskId));
         CompletedResume.print(assembly, delivered.context(), delivered.finalState());
@@ -153,7 +153,7 @@ final class GitResumeRunner {
     /**
      * Switches on {@code bootstrap.outcome()} (FR8, design D9) and drives the matching
      * continuation, delegated to {@link GitResumeContinuation}: {@code null} continues the engine
-     * loop directly from {@code state.json}'s recorded position; {@code escalated} resolves the
+     * loop directly from the position the loaded {@code state.json} records; {@code escalated} resolves the
      * decision first; {@code paused} continues; {@code completed} cleans a delivered tip still
      * carrying its envelope, reports and returns without another engine run. A decision over any
      * other outcome is refused here, before any arm writes.
@@ -161,8 +161,9 @@ final class GitResumeRunner {
     private void continueFrom(RunOrder order, ResumeBootstrap bootstrap, @Nullable String decision) {
         Path cloneDir = order.cloneDir();
         var taskRepository = git.store().taskRepository(clone);
-        TaskState finalState = git.store()
-                .readRecordedState(bootstrap.worktreePath(), bootstrap.taskId())
+        TaskState finalState = bootstrap
+                .recorded()
+                .state()
                 .orElseThrow(() -> AbsentEnvelope.state(bootstrap.taskId(), bootstrap.worktreePath()));
 
         RecordedOutcome outcome = bootstrap.outcome();

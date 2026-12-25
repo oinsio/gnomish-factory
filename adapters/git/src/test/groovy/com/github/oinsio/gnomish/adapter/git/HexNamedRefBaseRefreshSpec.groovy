@@ -59,7 +59,7 @@ class HexNamedRefBaseRefreshSpec extends Specification implements BareGitRepoFix
 
         and: 'origin holds no such name either, so the task parks with a report'
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains(abbreviation)
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains(abbreviation)
 
         where:
         namespace | ref
@@ -76,7 +76,7 @@ class HexNamedRefBaseRefreshSpec extends Specification implements BareGitRepoFix
 
         then: 'the pin names an object this clone cannot name unambiguously — a refusal, not the branch tip'
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains(abbreviation)
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains(abbreviation)
     }
 
     def "FR8: the abbreviation still resolves offline when no ref shadows it"() {

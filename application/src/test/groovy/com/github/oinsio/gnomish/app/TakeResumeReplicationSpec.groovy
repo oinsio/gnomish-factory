@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.*
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
@@ -9,11 +8,14 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import java.nio.file.Files
 import java.nio.file.Path
@@ -35,7 +37,7 @@ class TakeResumeReplicationSpec extends HostResumeReplicationSpecBase {
     // but never got pushed.
     def "reconciles the remote at resume start"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
         branches.fenceParkDelivery(_, _) >> new ParkDeliveryVerdict.Delivered()
 
         when:
@@ -51,7 +53,7 @@ class TakeResumeReplicationSpec extends HostResumeReplicationSpecBase {
     // Scenario: git/git-task-persistence / Completed and Aborted outcomes run no fence
     def "a delivered run runs no delivery fence"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
 
         when:
         def result = resume(chain(new ScriptedExecutor([completedRound()])))
@@ -67,13 +69,15 @@ class TakeResumeReplicationSpec extends HostResumeReplicationSpecBase {
     // Scenario: git/git-task-persistence / Fence delivers before the park lands
     def "the delivery fence runs before the park's tracker write"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
 
         when:
         resume(parkingChain())
 
         then: 'FR10: the park\'s durable intent — the outcome commit — is recorded first of all'
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Escalated, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Escalated, TrackerWrite.OWED)
+        })
 
         then: 'the fence is asked next'
         1 * branches.fenceParkDelivery(CLONE_DIR, 'PROJ-1') >> new ParkDeliveryVerdict.Delivered()

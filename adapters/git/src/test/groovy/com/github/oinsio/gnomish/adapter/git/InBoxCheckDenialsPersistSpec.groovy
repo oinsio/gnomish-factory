@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -60,7 +61,7 @@ class InBoxCheckDenialsPersistSpec extends Specification implements InBoxPending
                 ]), Duration.ofMillis(5), Severity.BLOCKING, [CHECK_DENIAL])
         def record = AttemptRecords.identified(TASK, 'implement', rounds.opened(), 1, AttemptRecord.Result.QUALITY_FAILURE,
                 Instant.parse('2026-12-13T09:00:00Z'), [check], ExecutorUsage.none(), [ROUND_DENIAL], Stop.none())
-        def state = TaskState.atStageStart('implement').recordQualityFailure(record, ExecutorVersions.none())
+        def state = StartStates.at('implement').recordQualityFailure(record, ExecutorVersions.none())
 
         when:
         persistence().persist(TASK, state, new ToolTrace(new AttemptKey(TASK, 'implement', 1), []))
@@ -79,7 +80,7 @@ class InBoxCheckDenialsPersistSpec extends Specification implements InBoxPending
                 rounds.opened(), new PendingKey('run-1'), Instant.parse('2026-12-13T09:00:00Z'), [CHECK_DENIAL])
 
         when:
-        persistence().persistPending(TASK, TaskState.atStageStart('implement').withPendingPolls([entry]))
+        persistence().persistPending(TASK, StartStates.at('implement').withPendingPolls([entry]))
 
         then:
         stateAt(registered()).pendingPolls() == [entry]
@@ -93,7 +94,7 @@ class InBoxCheckDenialsPersistSpec extends Specification implements InBoxPending
                 Instant.parse('2026-12-13T09:00:00Z'), [CHECK_DENIAL])
 
         when:
-        persistence().persistPending(TASK, TaskState.atStageStart('implement').withPendingPolls([entry]))
+        persistence().persistPending(TASK, StartStates.at('implement').withPendingPolls([entry]))
 
         then:
         stateAt(registered()).pendingPolls() == [entry]

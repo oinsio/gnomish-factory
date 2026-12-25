@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.adapter.git
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskListRow
 import com.github.oinsio.gnomish.app.port.git.TaskListingFailedException
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -16,15 +15,21 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -39,9 +44,10 @@ import spock.lang.TempDir
 /**
  * FR13 of add-git-workflow (task 5.4): enumerates local + remote-tracking {@code gnomish/*}
  * branches, deduplicated per task with the local tip preferred, into a compact
- * {@link TaskListRow} summary — the source for {@code gnomish status}'s list mode.
+ * {@link TaskListRow} summary — the source for {@code gnomish status}'s list mode. FR13 of
+ * fix-torn-pair-read: a branch whose pair git refused to read is a row of its own.
  */
-class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
+class TaskBranchListerSpec extends Specification implements PlumbingCommitFixture, RegisteredBranchFixture {
 
     @TempDir
     Path tempDir
@@ -74,14 +80,14 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
                 new TaskContext(taskId, UntrustedText.tracker('T'), UntrustedText.tracker('B'), []),
                 TaskStart.commit(repo, 'HEAD'),
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
         registerTip(repo, taskId)
     }
 
     private void createLocalTask(String taskId, String stage = 'implement', int attemptsUsed = 0) {
         createTaskAtHead(registeredClone, taskId)
         def worktree = worktreeFor(registeredClone, taskId)
-        def state = new TaskState(new Position.AtStage(stage), attemptsUsed, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage(stage), StageVisit.first(), attemptsUsed, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         def trace = new ToolTrace(new AttemptKey(taskId, stage, 0), [
             new ToolCall(0, 'bash', Instant.parse('2026-07-18T09:00:00Z'), Duration.ofMillis(100))
         ])
@@ -93,7 +99,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
     /** Records one completed round on an existing task branch, so its tip classifies as in-flight. */
     private void recordRound(String taskId, String stage = 'implement') {
         def worktree = worktreeFor(registeredClone, taskId)
-        def state = TaskState.atStageStart(stage).recordQualityFailure(AttemptRecords.of(
+        def state = StartStates.at(stage).recordQualityFailure(AttemptRecords.of(
                         0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
         HostRoundPersistence.over(runner, worktree, taskId, ClaimEpochSource.NONE).persist(taskId, state,
@@ -123,7 +129,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
     def "FR13: a task held at a gate is listed with the stage that passed"() {
         given:
         createTaskAtHead(registeredClone, 'PROJ-1')
-        def state = new TaskState(new Position.AwaitingApproval('release'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AwaitingApproval('release'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         HostRoundPersistence.over(runner, worktreeFor(registeredClone, 'PROJ-1'), 'PROJ-1', ClaimEpochSource.NONE)
                 .persist('PROJ-1', RoundStates.withRound(state, new AttemptKey('PROJ-1', 'release', 0)),
                 new ToolTrace(new AttemptKey('PROJ-1', 'release', 0), []))
@@ -185,7 +191,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         def observer = register(observerClone)
         // BOTH also gets a local branch in the observer clone, at a further-along stage than origin.
         createTaskAtHead(observer, 'BOTH')
-        def state = new TaskState(new Position.AtStage('verify'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage('verify'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         HostRoundPersistence.over(runner, worktreeFor(observer, 'BOTH'), 'BOTH', ClaimEpochSource.NONE)
                 .persist('BOTH', RoundStates.withRound(state, new AttemptKey('BOTH', 'verify', 0)),
                 new ToolTrace(new AttemptKey('BOTH', 'verify', 0), [
@@ -290,14 +296,14 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         given: 'a delivered branch, a freshly created one, an in-flight one and a parked one'
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
         createLocalTask('DELIVERED-1')
-        repository.recordOutcome('DELIVERED-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('DELIVERED-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('DELIVERED-1')
         registerTip(cloneDir, 'DELIVERED-1')
         createTaskAtHead(registeredClone, 'FRESH-1')
         createLocalTask('FLIGHT-1')
         recordRound('FLIGHT-1')
         createLocalTask('PARKED-1')
-        repository.recordOutcome('PARKED-1', new TaskOutcome.Paused(TaskState.atStageStart('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PARKED-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         registerTip(cloneDir, 'PARKED-1')
 
         when:
@@ -308,9 +314,9 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         rows.size() == 4
         def byId = rows.collectEntries { [(it.taskId()): it] }
         byId['DELIVERED-1'].shape() instanceof BranchShape.Delivered
-        byId['FRESH-1'].shape() instanceof BranchShape.Created
-        byId['FLIGHT-1'].shape() instanceof BranchShape.InProgress
-        byId['PARKED-1'].shape() instanceof BranchShape.Parked
+        byId['FRESH-1'].shape() == new BranchShape.Run(new RunState.Created())
+        byId['FLIGHT-1'].shape() == new BranchShape.Run(new RunState.InProgress())
+        byId['PARKED-1'].shape() == new BranchShape.Run(new RunState.Parked())
 
         and: 'the in-flight row still carries its content facts'
         byId['FLIGHT-1'].attemptsUsed() == 1
@@ -338,16 +344,41 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         rows.size() == 3
         rows.find {
             it.taskId() == 'HEALTHY-1'
-        }.shape() instanceof BranchShape.InProgress
+        }.shape() == new BranchShape.Run(new RunState.InProgress())
         rows.find {
             it.taskId() == 'HEALTHY-2'
-        }.shape() instanceof BranchShape.InProgress
+        }.shape() == new BranchShape.Run(new RunState.InProgress())
 
         and: 'the bad branch is one row naming its shape, identified by its branch name'
         def broken = rows.find { it.shape() instanceof BranchShape.Corrupt }
         broken.taskId() == 'BROKEN-1'
         (broken.shape() as BranchShape.Corrupt).reason().startsWith('state.json')
         broken.stage() == null
+    }
+
+    // Scenario: cli/task-inspection / A branch whose register git refused to read is one row
+    def "FR13: a branch whose register names an object the clone does not hold is one row beside the healthy ones"() {
+        given: 'the damaged branch lists between two healthy ones'
+        createLocalTask('A-HEALTHY')
+        createLocalTask('B-DAMAGED')
+        createLocalTask('C-HEALTHY')
+        loseCommitOf(cloneDir, FactoryRegisterRefs.of('B-DAMAGED').name())
+
+        when:
+        def rows = lister.list(cloneDir)
+
+        then: 'three rows, in the order the branches list'
+        rows.size() == 3
+        rows[0].taskId() == 'A-HEALTHY'
+        rows[2].taskId() == 'C-HEALTHY'
+        [rows[0], rows[2]].every {
+            it.shape() instanceof BranchShape.Run && it.stage() == 'implement'
+        }
+
+        and: "the damaged one names its branch and carries git's refusal"
+        rows[1].branchName() == 'B-DAMAGED'
+        rows[1].refusal().message.contains('bad ref refs/gnomish-factory/B-DAMAGED')
+        rows[1].refusal().cutOff().isEmpty()
     }
 
     // FR3, FR16: a pre-contract tip carries identity without state, so there is nothing to read a
@@ -366,7 +397,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         then:
         noExceptionThrown()
         rows.size() == 1
-        rows[0].shape() instanceof BranchShape.Created
+        rows[0].shape() == new BranchShape.Run(new RunState.Created())
         rows[0].taskId() == 'PRE-1'
         rows[0].stage() == null
         rows[0].attemptsUsed() == 0

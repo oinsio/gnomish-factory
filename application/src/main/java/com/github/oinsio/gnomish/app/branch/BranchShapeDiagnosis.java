@@ -53,14 +53,9 @@ public final class BranchShapeDiagnosis {
             case BranchShape.Bare() ->
                 "a task branch carrying no STARTED commit — nothing of the task is recorded on it yet";
             // Every other shape has an owner that converges it, so reaching here is a routing
-            // defect rather than a branch state; the name is the whole diagnosis.
-            case BranchShape.Created(),
-                    BranchShape.InProgress(),
-                    BranchShape.AwaitingApproval(),
-                    BranchShape.Parked(),
-                    BranchShape.Answered(),
-                    BranchShape.CompletedUncleaned(),
-                    BranchShape.Delivered() -> shape.getClass().getSimpleName();
+            // defect rather than a branch state; the name is the whole diagnosis, a readable run's
+            // being its run state's (design D19 of model-task-run-aggregate).
+            case BranchShape.Run _, BranchShape.Delivered() -> shape.label();
         };
     }
 

@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
@@ -15,7 +14,11 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -64,7 +67,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
 
     /** The state an exhausted stage parks with: one burned quality failure on record. */
     private static TaskState exhausted() {
-        TaskState.atStageStart('implement').recordQualityFailure(AttemptRecords.of(
+        StartStates.at('implement').recordQualityFailure(AttemptRecords.of(
                         0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
     }
@@ -77,7 +80,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
     /** A task branch whose tip records an {@code escalated} park owing a tracker write. */
     private void parked() {
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
     }
 
     private TaskState tipState() {
@@ -117,14 +120,14 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then: 'exactly one commit, labelled as a resumed visit'
         commitCount() == before + 1
         gitOutput(bareDir, 'log', '-1', '--format=%s', REF) == ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
 
         and: 'state.json is the reset handed in'
-        tipState() == exhausted().resetAttempts()
+        tipState() == exhausted().resumed()
 
         and: 'task.json: outcome cleared, marker false, the last escalation and the decisions kept'
         def record = tipRecord()
@@ -153,7 +156,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         def refused = thrown(ResumedWriteRefusedException)
@@ -171,16 +174,16 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
     def "NFR-R2: a repeated resumed write finds the tip it already moved and refuses"() {
         given:
         parked()
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
         def before = commitCount()
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         thrown(ResumedWriteRefusedException)
         commitCount() == before
-        tipState() == exhausted().resetAttempts()
+        tipState() == exhausted().resumed()
     }
 
     // FR10 of fix-egress-denial-channel: the resumed write takes no field from the tip's state.json,
@@ -198,10 +201,10 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
         assert gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         !gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')
-        tipState() == exhausted().resetAttempts()
+        tipState() == exhausted().resumed()
     }
 }

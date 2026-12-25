@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -41,7 +42,7 @@ class TakeOutcomeDispatchSpec extends Specification {
     static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
     static final TaskContext CONTEXT = new TaskContext(
     'PROJ-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('body'), List.<Decision> of())
-    static final TaskState STATE = TaskState.atStageStart('build')
+    static final TaskState STATE = StartStates.at('build')
     static final String BRANCH = 'gnomish/PROJ-1'
 
     Tracker tracker = Mock()
@@ -117,7 +118,7 @@ class TakeOutcomeDispatchSpec extends Specification {
 
     def "a Completed outcome is finished through the finish transition"() {
         given:
-        def finalState = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def finalState = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def result = dispatch(new TaskOutcome.Completed(finalState, CONTEXT))

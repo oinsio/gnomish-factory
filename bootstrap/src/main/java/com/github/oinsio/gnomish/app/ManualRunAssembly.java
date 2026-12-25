@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.FactoryProperties;
 import com.github.oinsio.gnomish.app.condition.ConditionWiring;
 import com.github.oinsio.gnomish.app.console.DialogConsole;
 import com.github.oinsio.gnomish.app.console.SystemConsoleIO;
-import com.github.oinsio.gnomish.app.port.TaskRepository;
+import com.github.oinsio.gnomish.app.port.LifecycleEvents;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
@@ -87,8 +87,10 @@ public final class ManualRunAssembly implements RunAssembly {
     // Attached per invocation by take/serve (FR13 of add-base-ref-resolution); a manual run never
     // reads a task tier by binding, so it stays unattached and bindTaskTier is never reached.
     final @Nullable PipelineSource pipelineSource;
-    // Attached by every run on a task branch (FR5, FR8, D7, D9 of add-decision-arbiter): the one decision
-    // append an arbiter's decision lands through, and its advisory note; the in-place run keeps it in memory.
+    // Attached by every run (FR5, FR8, D7, D9 of add-decision-arbiter; D23 of model-task-run-aggregate):
+    // the lifecycle port an arbiter's decision is applied through, and its advisory note. A run on a task
+    // branch attaches its repository, the in-place run its task run in memory; null while none is
+    // attached, and the consult then refuses a decision (DecisionLog.unattached()).
     final @Nullable DecisionLog decisionLog;
     // NONE by default (design D18 of add-subscription-limit-gate): `run` consults no condition; take and
     // serve attach their binding, from which each run's round port is built over the task's own law.
@@ -261,16 +263,16 @@ public final class ManualRunAssembly implements RunAssembly {
     }
 
     /**
-     * Returns a copy of this assembly whose runs record an arbiter's decision through {@code
-     * repository} and announce it through {@code note} (FR5, FR8, D7, D9 of add-decision-arbiter); see
-     * {@link RunAssembly#withDecisionLog}.
+     * Returns a copy of this assembly whose runs apply an arbiter's decision through {@code events}
+     * and announce it through {@code note} (FR5, FR8, D7, D9 of add-decision-arbiter; D23 of
+     * model-task-run-aggregate); see {@link RunAssembly#withDecisionLog}.
      *
-     * @param repository the task's repository; never null
+     * @param events the lifecycle port of the run's medium; never null
      * @param note the announcement of a recorded decision; never null
      * @return a new assembly identical but for the attached decision log; never null
      */
     @Override
-    public ManualRunAssembly withDecisionLog(TaskRepository repository, AdvisoryNote note) {
+    public ManualRunAssembly withDecisionLog(LifecycleEvents events, AdvisoryNote note) {
         return new ManualRunAssembly(
                 this,
                 new ManualRunSeams(
@@ -279,7 +281,7 @@ public final class ManualRunAssembly implements RunAssembly {
                         hostGitPush,
                         hostRun,
                         pipelineSource,
-                        new DecisionLog(repository, note),
+                        new DecisionLog(events, note),
                         conditions));
     }
 

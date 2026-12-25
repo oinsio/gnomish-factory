@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -68,7 +69,7 @@ class ManualRunAssemblyWiringSpec extends Specification implements AppAssemblyFi
         def event = new EngineEvent.AttemptStarted(new AttemptKey('task-1', 'build', 0))
 
         when:
-        def run = assemble(TaskState.atStageStart('build'), listener)
+        def run = assemble(StartStates.at('build'), listener)
         run.ports().listener().onEvent(event)
 
         then:
@@ -82,7 +83,7 @@ class ManualRunAssemblyWiringSpec extends Specification implements AppAssemblyFi
         def event = new EngineEvent.AttemptStarted(new AttemptKey('task-1', 'build', 0))
 
         when: 'assembling without an extra listener and firing an event does not fail'
-        def run = assemble(TaskState.atStageStart('build'))
+        def run = assemble(StartStates.at('build'))
         run.ports().listener().onEvent(event)
 
         then:
@@ -103,7 +104,7 @@ class ManualRunAssemblyWiringSpec extends Specification implements AppAssemblyFi
         def run = copy.assemble(
                 new RunOrder(Path.of('').toAbsolutePath(), null, definition(), false),
                 context('task-1'),
-                TaskState.atStageStart('build'),
+                StartStates.at('build'),
                 new InMemoryAttemptPersistence(),
                 [],
                 new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('').toAbsolutePath())), [:]))

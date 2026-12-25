@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.StatusViewSupport
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 
@@ -29,7 +30,7 @@ class StatusReconstructionSpec extends StatusReconstructionSpecBase {
         executor.scripted << completed('build', 1, usage1)
 
         when: 'the run is driven end to end'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         and: 'a downstream consumer rebuilds the status view from the recorded events alone'
         def view = StatusViewSupport.reconstruct(listener.events)
@@ -86,7 +87,7 @@ class StatusReconstructionSpec extends StatusReconstructionSpecBase {
         executor.scripted << completed('build', 1, ExecutorUsage.none())
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'for every AttemptFinished the check/exec/finished events of that round share ONE key'
         def finished = listener.events.findAll {

@@ -24,7 +24,7 @@ class TaskJsonDecisionScopeSpec extends Specification {
 
     private static TaskJsonDto write(Decision decision) {
         def context = new TaskContext('task-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [decision])
-        TaskJsonMapper.toDto(new TaskRecord(context, 'abc123', AT, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        TaskJsonMapper.birth(new TaskRecord(context, 'abc123', AT, null, null, false, BasePin.UNPINNED, []))
     }
 
     private static String entryJson(TaskJsonDto dto) {
@@ -32,7 +32,7 @@ class TaskJsonDecisionScopeSpec extends Specification {
     }
 
     private static Decision readEntry(String entry) {
-        def json = """{"version":1,"taskId":"task-1","title":"t","body":"b","createdAt":"2026-07-18T09:00:00Z",
+        def json = """{"version":2,"taskId":"task-1","title":"t","body":"b","createdAt":"2026-07-18T09:00:00Z",
                      "baseCommit":"abc123","decisions":[${entry}],"outcome":null,"lastEscalation":null}"""
         TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(json))).context().decisions().first()
     }

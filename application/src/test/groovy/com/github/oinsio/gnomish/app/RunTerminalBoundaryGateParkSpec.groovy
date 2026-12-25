@@ -2,10 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
-import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -14,8 +11,11 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.git.WorktreeSalvager
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
@@ -30,7 +30,7 @@ import spock.lang.TempDir
  * the park commit"): every manual-run terminal boundary — {@link GitModeRunner#run}, the shared tail
  * of {@link GitResumeContinuation}, {@link ContainerTerminalDrive#run} — handed a state at a gate
  * receives {@code Paused(stage)} from the Engine with no execution or persistence port invoked,
- * records that park through the repository exactly once (whose {@code recordOutcome} is a content
+ * records that park through the repository exactly once (whose {@code apply} of the run's {@code End} is a content
  * no-op on a tip that already carries it: {@code RecordOutcomeLostParkSpec}), renders the stop
  * through {@link TerminalOutcomeRender#paused}, and leaves by the checkpoint exit.
  *
@@ -92,9 +92,7 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
         stop.checkpoint()
 
         and: 'one park record, owing no tracker write; the worktree kept by the park disposal'
-        1 * lifecycleStore.recordOutcome('PROJ-1', {
-            isGatePark(it)
-        }, TrackerWrite.NONE)
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Paused('build'), TrackerWrite.NONE))
         1 * worktrees.cleanUp(cloneDir, _, { isGatePark(it) })
         0 * lifecycleStore.finishCleanup(_)
 
@@ -109,8 +107,7 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
         Path worktree = Files.createDirectories(tempDir.resolve('worktree'))
         worktrees.salvage(worktree) >> Stub(WorktreeSalvager)
         worktrees.interruptedVerification(worktree, _) >> Optional.empty()
-        def bootstrap = new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(), null, null, worktree,
-                new BranchAdoption.AlreadyLocal('PROJ-1'), 'abc123', false, BasePin.UNPINNED)
+        def bootstrap = LoadedBranchFixtures.host(LoadedBranchFixtures.documents(null), worktree)
         def continuation = new GitResumeContinuation(assemblyRunningLoop(executor, io), git(), lifecycleStore, cloneDir, bootstrap,
                 new DeliveredCleanup(Stub(TaskBranchGit), lifecycleStore, { String key -> } as TaskEnvironmentDisposal))
 
@@ -120,9 +117,7 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
         then:
         def stop = thrown(RunParkedException)
         stop.checkpoint()
-        1 * lifecycleStore.recordOutcome('PROJ-1', {
-            isGatePark(it)
-        }, TrackerWrite.NONE)
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Paused('build'), TrackerWrite.NONE))
         1 * worktrees.cleanUp(cloneDir, worktree, { isGatePark(it) })
         0 * lifecycleStore.finishCleanup(_)
 

@@ -5,7 +5,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 
 /**
@@ -23,6 +23,6 @@ class FreshClaimBaseBindingLogRun {
     static void bind(BaseRefGit baseRefGit, Path cloneDir, TrackerTask task, Tracker tracker) {
         def request = new FreshClaimBaseBinding.Request(
                 null, task, new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main')))
-        FreshClaimBaseBinding.bind(baseRefGit, cloneDir, request, TaskState.atStageStart('build'), tracker)
+        FreshClaimBaseBinding.bind(baseRefGit, cloneDir, request, StartStates.at('build'), tracker)
     }
 }

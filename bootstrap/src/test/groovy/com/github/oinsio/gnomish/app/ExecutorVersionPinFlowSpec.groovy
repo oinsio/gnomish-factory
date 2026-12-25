@@ -2,15 +2,20 @@ package com.github.oinsio.gnomish.app
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
@@ -40,13 +45,13 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
 
     def "FR13: the version the preflight obtained rides the round the run records, under the executor's name"() {
         given: 'a task at its first stage, nothing pinned'
-        start('PROJ-1', TaskState.atStageStart('build'))
+        start('PROJ-1', StartStates.at('build'))
         def runner = newTakeResumeRunner()
 
         when: 'the run describes acme at version 1 and runs one round of a manual stage'
         def result = runner.resumeWithoutDecision(
                 resumeOrder(law(running('completed'), AdvancementMode.MANUAL)),
-                runner.bootstrap(cloneDir, 'PROJ-1'), TaskState.atStageStart('build'))
+                runner.bootstrap(cloneDir, 'PROJ-1'), StartStates.at('build'))
 
         then: 'the round ran and the gate parked the task'
         result instanceof TakeResult.AwaitingHuman
@@ -60,7 +65,7 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
     def "FR13: a resume whose executor now describes version 2 escalates PipelineMismatch naming both versions, and no round runs"() {
         given: 'a task whose recorded round pinned acme at version 1'
         def pinned = recordedAt('1')
-        start('PROJ-1', TaskState.atStageStart('build'))
+        start('PROJ-1', StartStates.at('build'))
         persistOneRound('PROJ-1', pinned)
         def roundsBefore = branchJson('PROJ-1', 'state.json').get('attempts').size()
         def runner = newTakeResumeRunner()
@@ -81,21 +86,21 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
     def "FR13: a task parked on an escalation and returned by a human still compares the pin, and no round runs"() {
         given: 'a task whose recorded round pinned acme at version 1, parked for a decision'
         def pinned = recordedAt('1')
-        start('PROJ-1', TaskState.atStageStart('build'))
+        start('PROJ-1', StartStates.at('build'))
         persistOneRound('PROJ-1', pinned)
-        def escalated = new TaskState(pinned.position(), 1, pinned.attempts(), pinned.totals(), pinned.executorVersions())
-        repository().recordOutcome('PROJ-1', new TaskOutcome.Escalated(escalated, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(
+        def escalated = new TaskState(pinned.position(), pinned.visit(), 1, pinned.attempts(), pinned.totals(), pinned.executorVersions(), [], 0)
+        repository().apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalated, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(
                         UntrustedText.agent('continue?'), [
                             UntrustedText.agent('yes'),
                             UntrustedText.agent('no')
-                        ])), TrackerWrite.OWED)
+                        ]))), TrackerWrite.OWED))
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, 'PROJ-1')
 
         when: 'the human answers, the attempts reset, and the executor now describes version 2'
-        def decided = runner.appendDecision(bootstrap, escalated, escalated.resetAttempts(), 'go ahead')
+        def decided = (runner.appendDecision(bootstrap, escalated, 'go ahead') as RunChange.Applied).run()
         def result = runner.resumeDecided(
-                resumeOrder(law(describing('version-2'))), bootstrap, decided, escalated.resetAttempts())
+                resumeOrder(law(describing('version-2'))), bootstrap, decided.context(), decided.state())
 
         then:
         result instanceof TakeResult.AwaitingHuman
@@ -111,14 +116,14 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
     // Scenario: pipeline/pipeline-config / Settings typo is caught before the first round
     def "FR4, UX1: a program that cannot be described parks the task as an invalid law does, naming the executor and the failure"() {
         given:
-        start('PROJ-1', TaskState.atStageStart('build'))
+        start('PROJ-1', StartStates.at('build'))
         def runner = newTakeResumeRunner()
         def stateBefore = branchJson('PROJ-1', 'state.json')
 
         when:
         def result = runner.resumeWithoutDecision(
                 resumeOrder(law(executor(program), AdvancementMode.AUTO, settings)), runner.bootstrap(cloneDir, 'PROJ-1'),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then: 'the task parks INFRA with the located error, as an invalid law parks it, every byte of it inert'
         1 * tracker.park(REF, ParkReason.INFRA, { String report ->
@@ -167,8 +172,8 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
     }
 
     private static TaskState recordedAt(String version) {
-        new TaskState(TaskState.atStageStart('build').position(), 0, [], TaskState.atStageStart('build').totals(),
-        new ExecutorVersions([acme: UntrustedText.subprocess(version)]))
+        new TaskState(StartStates.at('build').position(), StageVisit.first(), 0, [], StartStates.at('build').totals(),
+        new ExecutorVersions([acme: UntrustedText.subprocess(version)]), [], 0)
     }
 
     /** The stand-in executor describing version 1 whose start answers the result {@code answer} names. */

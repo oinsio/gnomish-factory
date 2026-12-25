@@ -1,12 +1,16 @@
 package com.github.oinsio.gnomish.adapter.law
 
+import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.LawBinding
 import com.github.oinsio.gnomish.app.UsageException
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
 import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
+import com.github.oinsio.gnomish.gitobjects.GitObjectsException
 import com.github.oinsio.gnomish.gitobjects.GitObjectsFixture
+import com.github.oinsio.gnomish.gitobjects.RefTables
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -25,6 +29,9 @@ class LawSourcesSpec extends Specification implements GitObjectsFixture {
     private static final Map<String, String> TREE = [
         '.gnomish/instructions.md': 'Committed law.',
     ]
+
+    private static final String NO_CHECKOUT =
+    'working-tree law binding resolves no checkout; the external-check pin has no commit'
 
     @TempDir
     Path tempDir
@@ -142,6 +149,165 @@ class LawSourcesSpec extends Specification implements GitObjectsFixture {
         def e = thrown(UsageException)
         e.message.contains('refs/heads/gone')
         e.message.contains('cannot bind the pipeline law')
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): a ref binding reads exactly the ref it names. `git
+    //     rev-parse` searches other namespaces for a full name too, and would answer the tag's commit.
+    def "FR12: a ref binding reads its own ref, and a tag called by that full name never stands in for it"() {
+        given: 'the ref beside a tag that bears its full name and carries other law'
+        Path bare = seedBareRepo(tempDir, TREE)
+        def git = openGitObjects(bare, tempDir)
+        def base = git.ref('refs/heads/base').get()
+        git.commit(FixtureCommits.request('refs/tags/refs/heads/base', Optional.empty(), base, [
+            new TreeEdit.PutFile('.gnomish/instructions.md', 'Law of the tag.'.getBytes(StandardCharsets.UTF_8))
+        ], metadata()))
+
+        when:
+        def bound = LawSources.open(LawBinding.atRef(tempDir, 'refs/heads/base'), git)
+
+        then:
+        bound.source().read('instructions.md') == new LawSource.Text('Committed law.')
+        bound.lawCommit() == base
+
+        when: 'the ref is gone and only the tag is left'
+        gitOutput(bare, 'update-ref', '-d', 'refs/heads/base')
+        LawSources.open(LawBinding.atRef(tempDir, 'refs/heads/base'), git)
+
+        then: 'the base resolves to no commit'
+        def refused = thrown(UsageException)
+        refused.message == "cannot bind the pipeline law: 'refs/heads/base' resolves to no commit in the factory" +
+                " clone — the law of a task is read from its base's own commit, never from the clone's working tree"
+    }
+
+    // Scenario: git/git-task-persistence / A ref store that cannot be opened hides no ref
+    def "FR12: a ref binding over a store git cannot open is refused with git's reason"() {
+        given:
+        Path bare = seedBareRepo(tempDir, TREE)
+        def git = openGitObjects(bare, tempDir)
+        RefTables.cutInHalf(bare)
+
+        when:
+        LawSources.open(LawBinding.atRef(tempDir, 'refs/heads/base'), git)
+
+        then: 'it is not taken for a base that resolves to no commit'
+        def refused = thrown(GitObjectsException)
+        refused.message.startsWith('could not read refs/heads/base: git show-ref exited 1: ')
+    }
+
+    // Scenario: git/git-task-persistence / A tag named HEAD does not stand in for a missing checkout
+    def "FR12: a working tree whose branch is gone carries no pin, and a tag called HEAD gives it none"() {
+        given:
+        Path bare = checkedOutAtBase(seedBareRepo(tempDir, TREE))
+        def git = openGitObjects(bare, tempDir)
+        gitOutput(bare, 'update-ref', 'refs/tags/HEAD', 'refs/heads/base')
+        gitOutput(bare, 'update-ref', '-d', 'refs/heads/base')
+        def logs = LogCaptureSupport.attach(LawSources, Level.DEBUG)
+
+        when:
+        def bound = LawSources.open(LawBinding.workingTree(tempDir), git)
+
+        then:
+        bound.source() instanceof WorkingTreeLawSource
+        bound.lawCommit() == null
+        logs.list*.level == [Level.DEBUG]
+        logs.list*.formattedMessage == [NO_CHECKOUT]
+
+        cleanup:
+        logs.detach()
+    }
+
+    def "FR12: a working tree over #kind carries no pin, and says so at DEBUG"() {
+        given:
+        def logs = LogCaptureSupport.attach(LawSources, Level.DEBUG)
+
+        when:
+        def bound = LawSources.open(LawBinding.workingTree(tempDir), GitObjects.open(gitDir.call(this), tempDir))
+
+        then:
+        bound.lawCommit() == null
+        logs.list*.level == [Level.DEBUG]
+        logs.list*.formattedMessage == [NO_CHECKOUT]
+
+        cleanup:
+        logs.detach()
+
+        where:
+        kind | gitDir
+        'a repository with no commit' | { s ->
+            s.initBareRepo(s.tempDir, 'empty.git')
+        }
+        'a root with no git directory' | { s ->
+            s.tempDir.resolve('workspace/.git')
+        }
+        'a root whose .git is a file, as in a linked worktree' | { s ->
+            Files.writeString(s.tempDir.resolve('.git'), 'gitdir: elsewhere')
+        }
+    }
+
+    // FR12 (design D11): the null pin says that no commit is checked out, which nobody established here.
+    def "FR12: a working tree over a store git cannot read is refused with git's reason (#kind)"() {
+        given:
+        Path bare = checkedOutAtBase(seedBareRepo(tempDir, TREE))
+        def git = openGitObjects(bare, tempDir)
+        damage.call(bare)
+
+        when:
+        LawSources.open(LawBinding.workingTree(tempDir), git)
+
+        then:
+        def refused = thrown(GitObjectsException)
+        refused.message.startsWith("could not read HEAD: git ${refusing} exited 128: ")
+
+        where:
+        kind | damage | refusing
+        'it cannot be opened' | RefTables.&cutInHalf | 'symbolic-ref'
+        'git takes it for an empty one' | RefTables.&loseList | 'show-ref'
+    }
+
+    // Scenario: git/git-task-persistence / A tag named HEAD does not stand in for a missing checkout
+    def "FR12: the revision HEAD whose branch is gone resolves to no commit, and gives no law of a tag called HEAD"() {
+        given: 'a tag called HEAD that carries other law'
+        Path bare = checkedOutAtBase(seedBareRepo(tempDir, TREE))
+        def git = openGitObjects(bare, tempDir)
+        def base = git.ref('refs/heads/base').get()
+        def tagged = git.commit(FixtureCommits.request('refs/tags/HEAD', Optional.empty(), base, [
+            new TreeEdit.PutFile('.gnomish/instructions.md', 'Law of the tag.'.getBytes(StandardCharsets.UTF_8))
+        ], metadata()))
+
+        when:
+        def bound = LawSources.open(LawBinding.atRevision(tempDir, GitObjects.HEAD), git)
+
+        then: 'while the branch is there, it is the branch that is read'
+        bound.lawCommit() == base
+        bound.source().read('instructions.md') == new LawSource.Text('Committed law.')
+
+        when: 'the branch is gone, and only the tag answers for the word'
+        gitOutput(bare, 'update-ref', '-d', 'refs/heads/base')
+        assert git.resolveRef(GitObjects.HEAD).get() == tagged
+        LawSources.open(LawBinding.atRevision(tempDir, GitObjects.HEAD), git)
+
+        then: 'the base resolves to no commit'
+        def refused = thrown(UsageException)
+        refused.message.startsWith("cannot bind the pipeline law: 'HEAD' resolves to no commit in the factory clone")
+    }
+
+    def "FR12: the revision HEAD over a store git cannot read is refused with git's reason (#kind)"() {
+        given:
+        Path bare = checkedOutAtBase(seedBareRepo(tempDir, TREE))
+        def git = openGitObjects(bare, tempDir)
+        damage.call(bare)
+
+        when:
+        LawSources.open(LawBinding.atRevision(tempDir, GitObjects.HEAD), git)
+
+        then: 'it is not taken for a base that resolves to no commit'
+        def refused = thrown(GitObjectsException)
+        refused.message.startsWith("could not read HEAD: git ${refusing} exited 128: ")
+
+        where:
+        kind | damage | refusing
+        'it cannot be opened' | RefTables.&cutInHalf | 'symbolic-ref'
+        'git takes it for an empty one' | RefTables.&loseList | 'show-ref'
     }
 
     /** Points the bare repository's {@code HEAD} at {@code refs/heads/base}, as a clone's checkout would. */

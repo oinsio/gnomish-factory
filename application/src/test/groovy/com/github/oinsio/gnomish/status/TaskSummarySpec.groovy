@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -45,7 +46,7 @@ class TaskSummarySpec extends Specification {
     }
 
     private static TaskState state(Position position, int attempts, UsageSnapshot totals) {
-        new TaskState(position, attempts, [], totals, ExecutorVersions.none())
+        StartStates.inFirstVisit(position, attempts, [], totals, ExecutorVersions.none())
     }
 
     // FR4, FR5: the pickup's usage is what the final totals hold beyond the baseline; the task's is the totals

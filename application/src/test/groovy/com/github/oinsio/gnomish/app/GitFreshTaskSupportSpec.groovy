@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.baseref.UnderdeterminedCause
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -46,7 +46,7 @@ class GitFreshTaskSupportSpec extends Specification {
         def pin = new BasePin('release/1.2', null, BaseRule.EXPLICIT_ARGUMENT)
 
         when:
-        GitFreshTaskSupport.createTask(taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, pin, TaskState.atStageStart('build'))
+        GitFreshTaskSupport.createTask(taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, pin, StartStates.at('build'))
 
         then:
         1 * taskRepository.createTask(CONTEXT, LAW_COMMIT, pin, _)
@@ -63,13 +63,38 @@ class GitFreshTaskSupportSpec extends Specification {
         }
         when:
         GitFreshTaskSupport.createTask(
-                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, TaskState.atStageStart('build'))
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
 
         then:
         def ex = thrown(UsageException)
         ex.message.startsWith('could not start git-mode task "PROJ-1"')
         ex.message.contains('branch exists')
         ex.message.contains('--resume')
+    }
+
+    // FR12 of fix-torn-pair-read: the port's one failure type also carries a git step that was
+    // refused, where another task id or another base helps nobody. Each piece of advice names the
+    // reason it answers, so none of them is untrue for the failure it follows.
+    def "ties each piece of advice to the reason it answers"() {
+        given:
+        def taskRepository = Stub(TaskRepository) {
+            createTask(_, _, _, _) >> {
+                throw new GitTaskRepositoryException('PROJ-1', TaskLifecycleEvent.STARTED, 'creating branch',
+                UntrustedText.subprocess('the git branch exited 128: fatal: no space left'))
+            }
+        }
+
+        when:
+        GitFreshTaskSupport.createTask(
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
+
+        then:
+        def ex = thrown(UsageException)
+        ex.message == 'could not start git-mode task "PROJ-1": failed to record task started for taskId "PROJ-1"' +
+                ' (creating branch): the git branch exited 128: fatal: no space left. This is a fresh run, not --resume.' +
+                ' If the branch already exists, pick a different --task-id or resume the existing task.' +
+                ' If the base commit is not in this clone, fix --base.' +
+                ' For any other reason another --task-id or --base does not help: repair what the reason names.'
     }
 
     // FR5, design D5 of type-untrusted-text: a `getMessage()` fold is a mint site. The lower
@@ -88,7 +113,7 @@ class GitFreshTaskSupportSpec extends Specification {
 
         when:
         GitFreshTaskSupport.createTask(
-                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, TaskState.atStageStart('build'))
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
 
         then: 'the usage error still names the failure'
         def ex = thrown(UsageException)
@@ -109,7 +134,7 @@ class GitFreshTaskSupportSpec extends Specification {
         }
         when:
         GitFreshTaskSupport.createTask(
-                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, TaskState.atStageStart('build'))
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
 
         then:
         def thrownEx = thrown(IllegalStateException)

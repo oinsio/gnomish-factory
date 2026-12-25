@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.verification.ChangeKind
 import com.github.oinsio.gnomish.domain.verification.ChangedPath
@@ -55,7 +55,7 @@ class GitAttemptChangesSpec extends Specification implements BareGitRepoFixture 
         new GitObjectsTaskRepository(GitObjects.open(clone.resolve('.git'), Files.createDirectories(tempDir.resolve('index'))),
                 runner, clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE)
                 .createTask(context, TaskStart.commit(clone, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
         addConvergedOrigin(clone, tempDir)
         worktree = tempDir.resolve('worktree')
         gitOutput(clone, 'worktree', 'add', worktree.toString(), BRANCH)
@@ -172,12 +172,12 @@ class GitAttemptChangesSpec extends Specification implements BareGitRepoFixture 
         why | content
         'not JSON' | '{not json'
         'a base that is no object id' | taskJson('main')
-        'an unsupported version' | taskJson('b' * 40).replace('"version":1', '"version":99')
+        'an unsupported version' | taskJson('b' * 40).replace('"version":2', '"version":99')
         'a base git cannot read' | taskJson('0' * 40)
     }
 
     private static String taskJson(String baseCommit) {
-        '{"version":1,"taskId":"PROJ-1","title":"T","body":"B","createdAt":"2026-07-18T09:00:00Z",' +
+        '{"version":2,"taskId":"PROJ-1","title":"T","body":"B","createdAt":"2026-07-18T09:00:00Z",' +
                 '"baseCommit":"' + baseCommit + '","decisions":[]}'
     }
 }

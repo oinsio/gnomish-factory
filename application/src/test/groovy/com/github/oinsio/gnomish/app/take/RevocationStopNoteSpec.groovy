@@ -6,8 +6,8 @@ import spock.lang.Specification
 
 /**
  * The one "work stopped" note of a revoked claim (FR15 of add-tracker-port): the fenced revocation
- * reason, then one sentence per fact of {@link RevocationLeftovers} — a salvage commit, the discard
- * over an interrupted verification (FR19 of migrate-verify-to-executor-contract), or a salvage the
+ * reason, then one sentence per fact of {@link RevocationLeftovers} — a salvage commit, leftovers
+ * kept out over an interrupted verification (FR19 of migrate-verify-to-executor-contract), or a salvage the
  * gnome range rule refused (FR23 of harden-verification-integrity, design D28 rule 4).
  */
 class RevocationStopNoteSpec extends Specification {
@@ -26,7 +26,9 @@ class RevocationStopNoteSpec extends Specification {
         new RevocationLeftovers.Salvaged() || 'salvage-committed and the branch left in place for whoever resumes this task.' | ['discarded', 'refused']
         new RevocationLeftovers.KeptOverVerification() || 'whoever resumes this task to verify the round again.' | [
             'salvage-committed',
-            'refused'
+            'refused',
+            // the host's discard is best effort and the box keeps its leftovers, so neither is claimed
+            'discarded'
         ]
         // FR8 of harden-verification-integrity (D13 as amended): the round box was stopped after its harvest.
         new RevocationLeftovers.StoppedAfterHarvest() || 'the box kept for whoever resumes this task.' | [

@@ -3,11 +3,11 @@ package com.github.oinsio.gnomish.adapter.git;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.app.port.git.TaskListRow;
 import com.github.oinsio.gnomish.app.port.git.TaskListingFailedException;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
@@ -46,10 +46,12 @@ import org.slf4j.LoggerFactory;
  * which branches exist, so {@link #list} fails ({@link
  * com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException}, {@link
  * TaskListingFailedException}) rather than returning the empty listing that renders as a verified
- * "no tasks" (FR13 of harden-logging-observability).
+ * "no tasks" (FR13 of harden-logging-observability). An enumeration that printed no branch is not yet
+ * such a fact: git answers so, with exit 0, for a ref store that lost its list of tables, so it is
+ * believed only when {@link RefLookup} confirms it (design D11 of fix-torn-pair-read).
  *
  * <p>Implements FR13 of add-git-workflow; FR16, FR2 of harden-task-branch-contract; FR13 of
- * harden-logging-observability.
+ * harden-logging-observability; FR12, FR13 of fix-torn-pair-read.
  */
 @UntrustedParser
 public final class TaskBranchLister {
@@ -60,10 +62,12 @@ public final class TaskBranchLister {
     private static final String REMOTE_PREFIX = TaskBranchRefs.TRACKING_NAMESPACE;
 
     private final GitRunner runner;
+    private final RefLookup refs;
     private final TipEnvelopeReader tipEnvelopeReader = new TipEnvelopeReader();
 
     public TaskBranchLister(GitRunner runner) {
         this.runner = runner;
+        this.refs = new RefLookup(runner);
     }
 
     /**
@@ -74,6 +78,9 @@ public final class TaskBranchLister {
      * @return one row per task, in the order first encountered (local branches first); empty only
      *     when the enumeration ran and found no {@code gnomish/*} branch anywhere
      * @throws TaskListingFailedException if the ref enumeration exited non-zero
+     * @throws BranchTipUnavailableException if the enumeration or the read of a branch was cut off
+     *     before git exited, or if git printed no branch and the clone's ref store could not be read; a
+     *     read git refused is that branch's {@link TaskListRow.Unread}
      */
     public List<TaskListRow> list(Path cloneDir) {
         Map<String, TaskListRow> byBranch = new LinkedHashMap<>();
@@ -83,6 +90,11 @@ public final class TaskBranchLister {
         for (String ref : listRefs(cloneDir, REMOTE_PREFIX)) {
             byBranch.computeIfAbsent(
                     ref.substring(REMOTE_PREFIX.length()), ignored -> readRow(cloneDir, ref, REMOTE_PREFIX));
+        }
+        // Git prints no ref at all from a store that it takes for an empty one. A listing that printed one
+        // asks nothing more (design D11 of fix-torn-pair-read).
+        if (byBranch.isEmpty()) {
+            refs.requireNoneListed(cloneDir, LOCAL_PREFIX + "* and " + REMOTE_PREFIX + "*");
         }
         return List.copyOf(byBranch.values());
     }
@@ -123,15 +135,30 @@ public final class TaskBranchLister {
 
     /**
      * Classifies one ref and reduces it to its row: content for a tip that carries readable
-     * envelopes, the shape alone for every other branch (FR16).
+     * envelopes, the shape alone for every other branch (FR16), and git's refusal for a branch it
+     * would not read (design D12 of fix-torn-pair-read). A read that was cut off before git exited
+     * says nothing about this one branch, so it is thrown, as a cut-off enumeration is.
      */
     private TaskListRow readRow(Path cloneDir, String ref, String prefix) {
         String branchName = ref.substring(prefix.length());
+        try {
+            return classifiedRow(cloneDir, ref, branchName);
+        } catch (BranchTipUnavailableException refusal) {
+            if (refusal.cutOff().isPresent()) {
+                throw refusal;
+            }
+            // DEBUG, not WARN: the row, or the caller that throws the refusal, reports it.
+            log.debug("branch {} is listed as unread: git refused the read of its pair", branchName, refusal);
+            return new TaskListRow.Unread(branchName, refusal);
+        }
+    }
+
+    private TaskListRow classifiedRow(Path cloneDir, String ref, String branchName) {
         // The branch name's core string is the register's task part (design D13 of
         // tighten-spec-contract): it only selects the register, never the identity shown.
         BranchTipSource source = RefTipSource.at(runner, cloneDir, branchName, ref);
         return switch (tipEnvelopeReader.read(source)) {
-            case TipEnvelopeRead.NoState(BranchShape shape) -> new TaskListRow(branchName, null, 0, null, shape);
+            case TipEnvelopeRead.NoState(BranchShape shape) -> new TaskListRow.Read(branchName, null, 0, null, shape);
             case TipEnvelopeRead.Loaded(BranchShape shape, UntrustedText taskJson, UntrustedText stateJson) ->
                 contentRow(shape, taskJson, stateJson);
         };
@@ -140,7 +167,7 @@ public final class TaskBranchLister {
     private static TaskListRow contentRow(BranchShape shape, UntrustedText taskJson, UntrustedText stateJson) {
         var taskContent = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(taskJson));
         TaskState state = StateJsonMapper.fromDto(StateJsonMapper.readDto(stateJson));
-        return new TaskListRow(
+        return new TaskListRow.Read(
                 taskContent.context().taskId(),
                 stageName(state),
                 state.attemptsUsed(),

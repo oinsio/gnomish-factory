@@ -46,8 +46,7 @@ public final class TrackerTaskSynthesizer {
      */
     public static SynthesizedTrackerTask synthesize(TaskSnapshot snapshot, PipelineDefinition definition) {
         TaskContext context = new TaskContext(snapshot.id(), snapshot.title(), snapshot.body(), List.of());
-        String startStage = definition.stages().getFirst().name();
-        TaskState initialState = TaskState.atStageStart(startStage);
+        TaskState initialState = TaskState.atStart(definition);
         return new SynthesizedTrackerTask(context, initialState);
     }
 

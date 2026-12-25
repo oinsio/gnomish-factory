@@ -214,10 +214,17 @@ public class TrackerCommandConfiguration {
                 errorConsoleIO);
     }
 
-    /** Routes every subcommand but {@code run} (FR13, FR14 of add-git-workflow; FR9 of add-tracker-port). */
+    /**
+     * Routes every subcommand but {@code run} (FR13, FR14 of add-git-workflow; FR9 of add-tracker-port;
+     * FR18, FR19 of model-task-run-aggregate).
+     */
     @Bean
     SubcommandDispatch subcommandDispatch(
-            ReportCommands reportCommands, AdmitCommand admit, TakeCommand takeCommand, ServeCommand serveCommand) {
-        return new SubcommandDispatch(reportCommands, admit, takeCommand, serveCommand);
+            ReportCommands reportCommands,
+            AdmitCommand admit,
+            BoxesCommand boxesCommand,
+            TakeCommand takeCommand,
+            ServeCommand serveCommand) {
+        return new SubcommandDispatch(reportCommands, admit, boxesCommand, takeCommand, serveCommand);
     }
 }

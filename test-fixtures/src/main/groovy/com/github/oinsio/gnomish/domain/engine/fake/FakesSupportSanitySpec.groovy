@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.domain.engine.fake
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.Position
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import java.time.Duration
@@ -52,7 +51,7 @@ class FakesSupportSanitySpec extends Specification {
     def "InMemoryAttemptPersistence records each persist call in order"() {
         given: 'a persistence fake'
         def persistence = new InMemoryAttemptPersistence()
-        def state = TaskState.atStageStart('build')
+        def state = StartStates.at('build')
 
         when: 'two rounds are persisted'
         persistence.persist('TASK-1', state, trace())
@@ -66,7 +65,7 @@ class FakesSupportSanitySpec extends Specification {
         given: 'a persistence fake set to fail on the second call'
         def persistence = new InMemoryAttemptPersistence()
         persistence.failOnCall = 2
-        def state = TaskState.atStageStart('build')
+        def state = StartStates.at('build')
 
         when: 'the first persist succeeds'
         persistence.persist('TASK-1', state, trace())

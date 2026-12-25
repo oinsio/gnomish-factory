@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolUsage
 import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.executorcontract.usagewire.RecordedProvenance
 import com.github.oinsio.gnomish.status.StatusReport
@@ -54,7 +55,7 @@ class StatusUsageEntriesSpec extends Specification {
         ]
         def attempt = AttemptRecords.of(
                 0, AttemptRecord.Result.PASSED, Instant.parse("2026-07-17T09:00:00Z"), [], usage, [], Stop.none())
-        def state = new TaskState(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def json = new ObjectMapper().readValue(mapper.serialize(StatusReport.build(context, state, null, null, [])), Map)
@@ -93,7 +94,7 @@ class StatusUsageEntriesSpec extends Specification {
                     Participants.verdict('claude', 0, [:])
                 ], [],
                 Stop.none())
-        def state = new TaskState(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def vote = mapper.toDto(StatusReport.build(context, state, null, null, [])).currentStage().attempts()[0].usage()[1]

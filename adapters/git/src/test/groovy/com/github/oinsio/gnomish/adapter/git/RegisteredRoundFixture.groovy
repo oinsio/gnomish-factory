@@ -12,9 +12,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -47,11 +47,11 @@ trait RegisteredRoundFixture implements BareGitRepoFixture, RegisteredBranchFixt
         store.taskRepository(registeredClone).createTask(
                 new TaskContext(TASK, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []),
                 TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
         def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
         ExecutorUsage.none(), [], Stop.none())
         store.attemptPersistence(worktree(), TASK, HostRoundPersistence.openedAtHead(runner, worktree())).persist(TASK,
-                TaskState.atStageStart('implement').recordQualityFailure(round, ExecutorVersions.none()),
+                StartStates.at('implement').recordQualityFailure(round, ExecutorVersions.none()),
                 new ToolTrace(new AttemptKey(TASK, 'implement', 0), []))
     }
 

@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -87,7 +87,7 @@ class AgentDecisionRoundTripSpec extends Specification implements AppAssemblyFix
                 fakeAgentProperties('decision-then-plain', captureFile.toPath()))
 
         def context = new TaskContext('task-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of())
-        def initialState = TaskState.atStageStart('build')
+        def initialState = StartStates.at('build')
         def persistence = new InMemoryAttemptPersistence()
         def run = assembly.assemble(new RunOrder(workspaceDir, null, pipeline(), false),
                 context, initialState, persistence, [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspaceDir)), [:]))
@@ -112,7 +112,7 @@ class AgentDecisionRoundTripSpec extends Specification implements AppAssemblyFix
                 [
                     new Decision(ANSWER, 'build', 'operator', Instant.parse('2026-10-06T10:00:00Z'), DecisionScope.TASK)
                 ])
-        def resetState = stop.finalState().resetAttempts()
+        def resetState = stop.finalState().decided()
         def resumed = assembly.assemble(new RunOrder(workspaceDir, null, pipeline(), false),
                 answered, resetState, persistence, [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspaceDir)), [:]))
         def finished = resumed.loop().run(pipeline(), answered, resetState, new DirectoryWorkspace(workspaceDir), resumed.ports(), null)

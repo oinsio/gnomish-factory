@@ -11,14 +11,16 @@ import org.slf4j.LoggerFactory;
 /**
  * The touchpoint fetch of a task (design D13 of tighten-spec-contract): the task branch and the
  * task's factory register from {@code origin} in one transfer of the owner ({@link
- * GitTransfer#fetch}), so both reflect one advertisement of origin and a closing push another
+ * GitTransfer#reportingFetch}), so both reflect one advertisement of origin and a closing push another
  * instance made lands here whole. Shared by the two touchpoints that fetch a task branch — the
  * locate of a take, resume or status read ({@link TaskBranchLocator}) and the replica reconcile
  * ({@link ReplicaPairReconciler}); each names where the register lands ({@link Landing}).
  *
  * <p>It is the one producer of {@link OriginObservation} (design D24 of
  * harden-verification-integrity): it answers what this fetch saw, never what the clone's tracking
- * names happen to hold. The branch's tracking name and the register's tracking copy are resolved
+ * names happen to hold. The values are the ones the fetch itself reported ({@link FetchReport},
+ * design D2 of fix-torn-pair-read), because the names may already hold the result of a later fetch
+ * when the answer is built. The branch's tracking name and the register's tracking copy are resolved
  * here, as the fetch's destinations; a decision that writes the pair takes the observation. Both
  * refspecs are forced, so origin's branch lands whether or not it fast-forwards (D24 as amended
  * 2026-12-03); the fetch still fails, moving neither ref, when the clone cannot write the tracking
@@ -31,13 +33,18 @@ import org.slf4j.LoggerFactory;
  * deleted in the same step, so a copy an earlier fetch left never outlives origin's own register.
  * Any other failure is {@link OriginObservation.Unobserved}, after exactly one fetch.
  *
+ * <p>A fetch that exits zero without reporting each ref it was asked for is unobserved too. A missing
+ * register line in particular does not say that origin carries no register, because only git's
+ * refusal above says that.
+ *
  * <p>The touchpoint fetch is the first write every task touchpoint makes to the clone — before
  * any run path's own ref-backend check, and on the {@code status}/{@code usage} reads that never
  * make one — so the clone's ref backend is required here, before the fetch ({@link
  * FactoryCloneRefFormat}): a clone the factory refuses receives no ref (design D13 of
  * tighten-spec-contract, as amended 2026-10-13).
  *
- * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR20 of harden-verification-integrity.
+ * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR20 of harden-verification-integrity;
+ * FR3 of fix-torn-pair-read.
  */
 final class TouchpointFetch {
 
@@ -72,7 +79,7 @@ final class TouchpointFetch {
      * @param taskId the tracker's original taskId, naming the register and the tracking ref
      * @param branchName the task branch's short name on origin, e.g. {@code gnomish/PROJ-1}
      * @param landing where origin's register lands
-     * @return the observation: origin's tip and register as this fetch landed them, or unobserved
+     * @return the observation: origin's tip and register as this fetch reported them, or unobserved
      * @throws com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException when the clone
      *     is not on the factory's ref backend; nothing was fetched
      */
@@ -86,13 +93,14 @@ final class TouchpointFetch {
         boolean inPlace = landing == Landing.IN_PLACE;
         Refspec registerSpec =
                 inPlace ? FactoryRegisterRefs.fetchedInPlace(taskId) : FactoryRegisterRefs.fetchedTracking(taskId);
-        GitCommandResult both = runner.run(repo, GitTransfer.fetch(TransferSource.ORIGIN, branch, registerSpec));
+        GitCommandResult both =
+                runner.run(repo, GitTransfer.reportingFetch(TransferSource.ORIGIN, branch, registerSpec));
         if (both.succeeded()) {
             String landed = inPlace
                     ? FactoryRegisterRefs.of(taskId).name()
                     : FactoryRegisterRefs.of(taskId).trackingName();
-            Optional<String> tip = tipOf(repo, tracking);
-            Optional<String> registered = tipOf(repo, landed);
+            Optional<String> tip = FetchReport.landed(tracking, both.stdout());
+            Optional<String> registered = FetchReport.landed(landed, both.stdout());
             return tip.isPresent() && registered.isPresent()
                     ? new OriginObservation.Observed(tip.get(), registered)
                     : new OriginObservation.Unobserved(both);
@@ -103,7 +111,7 @@ final class TouchpointFetch {
         }
         // throwable-not-subject: git reported a status; nothing was thrown.
         log.debug("origin carries no factory register for taskId={}, fetching the branch alone", taskId);
-        GitCommandResult alone = runner.run(repo, GitTransfer.fetch(TransferSource.ORIGIN, branch));
+        GitCommandResult alone = runner.run(repo, GitTransfer.reportingFetch(TransferSource.ORIGIN, branch));
         if (!alone.succeeded()) {
             return new OriginObservation.Unobserved(alone);
         }
@@ -116,19 +124,8 @@ final class TouchpointFetch {
                     taskId,
                     dropped.failureDetail("ref transaction").forLog());
         }
-        return tipOf(repo, tracking)
+        return FetchReport.landed(tracking, alone.stdout())
                 .<OriginObservation>map(tip -> new OriginObservation.Observed(tip, Optional.empty()))
                 .orElseGet(() -> new OriginObservation.Unobserved(alone));
-    }
-
-    /**
-     * A ref a zero-exit fetch should have written. Its absence is no delivery, whatever the exit
-     * code said ({@code Unobserved}); a read cut off is unavailability, never absence.
-     */
-    private Optional<String> tipOf(Path repo, String ref) {
-        return VerifiedTip.answered(
-                ref,
-                "rev-parse",
-                GitReadGate.answered(ref, "rev-parse", runner.run(repo, "rev-parse", "--verify", "--quiet", ref)));
     }
 }

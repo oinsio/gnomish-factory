@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers
 import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
@@ -21,13 +20,16 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -99,7 +101,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
             taskRepository() >> store
         }
         def branches = Stub(TaskBranchGit) {
-            classifyShape(_, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+            classifyShape(_, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         }
 
         when:
@@ -343,6 +345,6 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
     }
 
     private static TaskState trackerState() {
-        TaskState.atStageStart('build')
+        StartStates.at('build')
     }
 }

@@ -1,11 +1,14 @@
 package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.app.ParkPipelines
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 
 /**
  * The approval as a kill-point table row (FR4, NFR-R1, NFR-R2 of make-checkpoint-gate-durable,
@@ -52,20 +55,32 @@ final class ApprovalKillPoints {
                 converged: 'Delivered')
     }
 
+    /**
+     * The container row with the gate round's box kept (D20 of model-task-run-aggregate): the
+     * approval lands while the box stands, and the real take after the kill settles it at the
+     * pipeline's end — its guard's unreported denial recorded once, the box removed — before the
+     * delivery, with no agent round.
+     *
+     * @param worldFor {@code (PipelineDefinition) -> TakeKillPointWorld}: a fresh claimed container task
+     */
+    static KillPointTransition keptBox(Closure worldFor) {
+        KeptBoxRows.extend(transition('container', worldFor), false)
+    }
+
     /** The premise: the gate's round, its park delivered and receipted, then the human's return. */
     private static TakeKillPointWorld returnedGate(TakeKillPointWorld world) {
         world.roundCommit(GateKillPoints.gated())
-        world.store.recordOutcome(world.taskId, new TaskOutcome.Paused(world.tipState(), FinalContextFixture.ANY, GateKillPoints.GATE), TrackerWrite.OWED)
+        world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(world.tipState(), FinalContextFixture.ANY, GateKillPoints.GATE)), TrackerWrite.OWED))
         world.tracker.park(world.ref, ParkReason.CHECKPOINT, 'stopped for a human')
         world.store.confirmTerminalWrite(world.taskId)
         world.returnedAndReclaimed()
         world
     }
 
-    /** The approval write, from the gate on the tip and the state the pinned definition approves to. */
+    /** The approval write: the gate on the tip and the pinned definition; the task run decides the rest. */
     private static void approve(TakeKillPointWorld world) {
         def gated = world.tipState()
-        world.store.approveCheckpoint(world.taskId, gated.position() as Position.AwaitingApproval,
-                gated.approveGate(world.definition))
+        assert world.store.apply(world.taskId, new RunCommand.Approve(gated.position() as Position.AwaitingApproval,
+        world.definition)) instanceof RunChange.Applied
     }
 }

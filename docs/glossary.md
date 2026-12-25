@@ -217,7 +217,8 @@ never uses it, and the change that renames the last holder deletes the part.
 - **Pickup** — one handling of a task by one factory process, from taking it
   (a claim under `take` and `serve`, the start of `run`) to its terminal
   result. It is the middle of the three scopes an operator-facing number
-  belongs to: a stage visit (the **attempt** counter), a pickup, or the task.
+  belongs to: a **stage visit** (the **attempt** counter), a pickup, or the
+  task.
   A task delivered after an escalation and a resume has had two pickups, and
   each spends its own part of the task's usage: the task's totals at the
   terminal result less the totals the pickup's first engine run started from
@@ -301,9 +302,7 @@ never uses it, and the change that renames the last holder deletes the part.
   candidate) join it rather than becoming new root keys (D16 of
   `add-base-ref-resolution`).
 - **State file** — the machine-readable task state committed to the task
-  branch after every attempt.
-- **Round** — one iteration of the factory's execution loop for a task; round
-  boundaries are where claim-loss and staleness decisions take effect.
+  branch after every **round**.
 - **Provider hold** — what an executor reports when its model provider refuses
   the request for the account itself: a `failed/infrastructure` result whose
   reason is `quota` (a usage limit reached) or `credit` (no balance left),
@@ -393,25 +392,26 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   copy only as the staging step of the next commit. *Never:* "state directory" for
   the concept (that names the path), "worktree state" (a working copy holds no
   envelope, only a staged copy of one).
-- **Branch shape** — the classification of a task branch: the file set and
-  envelope versions of its **registered commit** mapped to exactly one name
-  from a closed set of thirteen. Classified at the registered commit, never at the tip;
-  the tip contributes one fact, its relation to the register (at it, above it,
-  diverged from it, or no register at all — type `TipRelation`). A diverged
-  tip classifies `Unknown` with a diagnosis; a missing register over an
-  envelope classifies `Unregistered`, and over no envelope `Bare`; a tip above
-  a register that awaits a human classifies as a **foreign range**. Classified by content alone — the claim epoch is
-  provenance, not an input. Total by construction — every combination classifies, `Unknown`
-  included, and classification never throws on content. The closed set and the
-  meaning of each name are owned by the `task-branch-contract` capability, in
-  its "Total branch-shape classification" requirement
-  (`openspec/specs/lifecycle/task-branch-contract/spec.md`); it is the only place the
-  table lives. Recovery owner and roll-forward/discard disposition per shape
-  live in `docs/adr/0003-crash-consistency.md`. *Never:* `Escalated` for the
-  `Parked` shape (that name belongs to a `TaskOutcome` variant), `Decision`
-  for the `Answered` shape (that name belongs to the human's answer record),
-  `Paused` for the `AwaitingApproval` shape (that name belongs to a
-  `TaskOutcome` variant).
+- **Branch shape** — the outcome of reading a task branch: either a reason
+  the branch cannot be read as a **task run** (`Bare`, `Unregistered`,
+  `ForeignRange`, `UnsupportedVersion`, `Corrupt`, `Unknown`), or `Delivered`,
+  or a readable run, which then carries its **run state**. Classified at the
+  **registered commit**, never at the tip; the tip contributes one fact, its
+  relation to the register (at it, above it, diverged from it, or no register
+  at all — type `TipRelation`). A diverged tip classifies `Unknown` with a
+  diagnosis; a missing register over an envelope classifies `Unregistered`,
+  and over no envelope `Bare`; a tip above a register whose run is `Parked`,
+  `Aborted` or `AwaitingApproval` classifies as a **foreign range**.
+  Classified by content alone — the claim epoch is provenance, not an input.
+  Total by construction — every combination classifies, `Unknown` included,
+  and classification never throws on content. The closed sets and the meaning
+  of each name are owned by the `task-branch-contract` capability, in its
+  "Total branch-shape classification" requirement
+  (`openspec/specs/lifecycle/task-branch-contract/spec.md`); it is the only
+  place the table lives. Recovery owner and roll-forward/discard disposition
+  live in `docs/adr/0003-crash-consistency.md`. *Never:* "the shape is
+  `Parked`" in a new text, for a **run state**: the shape is a readable run,
+  and the run is parked. *Not:* a run state.
 - **Unregistered** — the **branch shape** of a task branch whose tip carries a
   factory **envelope** while this clone holds no **factory register** for the
   task, as an operator's or an IDE's `git fetch`, or a `git clone`, leaves one.
@@ -461,9 +461,13 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 - **Branch adoption** — making a task branch that a clone holds only as a
   remote-tracking ref (`refs/remotes/origin/gnomish/<task>`) a local branch,
   by one compare-and-swap ref create: one `git update-ref --stdin` transaction
-  creates `refs/heads/gnomish/<task>` at the tracking tip only if no such head
-  exists yet. The factory register is not touched: the touchpoint fetch that
-  located the branch already landed it. Two adopters in one clone race only at
+  creates `refs/heads/gnomish/<task>` at the tip the touchpoint fetch observed,
+  only if no such head exists yet. The factory register is not moved: the
+  touchpoint fetch that located the branch already landed it. The same
+  transaction verifies that the register is still the one the location was read
+  at, so no head is created beside a register the adoption did not see; when it
+  is refused and no head exists, the adoption locates the branch again, a bounded
+  number of times. Two adopters in one clone race only at
   that create; the loser finds the winner's head and continues on it. Nothing
   undoes an adoption. Owner: `TaskBranchAdoption`, behind the git port's
   `ensureLocalTaskBranch` and `adopt`; answer type `BranchAdoption` (`Adopted`, `AlreadyLocal`,
@@ -544,8 +548,8 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   inspection itself, which is the rule the proof records was applied.
 - **Origin observation** — what one touchpoint fetch saw of origin's pair:
   *unobserved* (the fetch did not complete, for any reason other than origin
-  holding no register; nothing in the clone's remote-tracking refs is then
-  evidence), or *observed* — the tip and the register landed from one
+  holding no register, or it completed without reporting a ref it was asked
+  for; nothing in the clone's remote-tracking refs is then evidence), or *observed* — the tip and the register landed from one
   advertisement of origin, the register absent only when origin answered that
   it holds none, in which case the fetch drops the clone's stale copy of it in
   the same step. Every decision that writes a task's branch or register from
@@ -670,7 +674,7 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 - **Gate** — a stop that a durable write records and only a later durable
   write may open: whatever the **registered commit** of a task branch
   records, a pickup may do no more than that commit allows, so the gate lives in the record of the step
-  that reaches it, never in the step that follows. The `manual` checkpoint is
+  that reaches it, never in the step that follows. The **checkpoint** is
   the gate this vocabulary was introduced for: its passing round commit already
   records **awaiting approval**, and only the **approval** moves past it
   (`.claude/rules/crash-consistency.md`, item 12; introduced by
@@ -679,9 +683,10 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 - **Awaiting approval** — the pipeline position a passing `manual` stage
   leaves on the task branch, naming that stage: the round commit itself
   records it, so a pickup that finds it pauses without running anything,
-  however many times it runs. Type: `Position.AwaitingApproval`; the branch
-  shape of such a tip is `BranchShape.AwaitingApproval` (introduced by
-  `make-checkpoint-gate-durable`). *Not:* the `Paused` task outcome, which is
+  however many times it runs. Type: `Position.AwaitingApproval`; the run
+  state of such a tip is `RunState.AwaitingApproval`, carried by the branch
+  shape `BranchShape.Run` (introduced by `make-checkpoint-gate-durable`; the
+  run state by `model-task-run-aggregate`, design D19). *Not:* the `Paused` task outcome, which is
   the run's report that it stopped at the gate.
 - **Approval** — the pivot write that opens a gate: one commit that moves the
   position from **awaiting approval** to the position following the gate stage
@@ -763,6 +768,70 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   declaratively in the target repo under `.gnomish/`.
 - **Stage** — one pipeline step, described as IDEF0/ICOM + Quality Control
   (see `.claude/rules/stage-description.md`).
+- **Checkpoint** — a **stage** with `manual` **advancement**. When it passes,
+  the task stops there, and that stop is a **gate**: the passing round commit
+  records the **position** **awaiting approval**, and only the **approval**
+  moves past it. Introduced by `model-task-run-aggregate` (design D10).
+- **Position** — where a task stands in its pipeline: at a stage, awaiting
+  approval of a stage, or at the pipeline end. The task branch records it in
+  `state.json`, and the transitions of the **task run** are the only writers
+  that move it. Type: `Position` (`AtStage`, `AwaitingApproval`,
+  `PipelineEnd`). Introduced by `model-task-run-aggregate` (design D10).
+  *Not:* a round number or a visit number.
+- **Stage visit** — one run of a stage's **attempt** counter from zero. It
+  begins at the commit that opens it and ends at the next commit that opens a
+  visit. It is identified by its visit number, which counts from one for the
+  task and grows by one at each opening, so no later visit repeats it. Each
+  **round** record names the visit it ran in. The **visit opening** says which
+  event began it. Recorded in `state.json` as `visit` (`number`, `openedBy`);
+  a `state.json` without it is refused as unreadable (format version 2). Introduced
+  by `model-task-run-aggregate` (design D1, D2, D3, D10). *Not:* a
+  **pickup**, since one pickup may visit several stages and one visit may span
+  two pickups. *Not:* a **round**, since one visit holds every round its
+  stage ran until the next opening.
+- **Visit opening** — which of five events began a **stage visit**:
+  `started` (the task started), `advanced` (the previous stage passed),
+  `approved` (an **approval** opened a gate), `decided` (a **decision** was
+  recorded, by a human or by the **arbiter**) or `resumed` (a **resumed
+  write** returned the task with no reply). Recorded in `state.json` as
+  `visit.openedBy`. Introduced by `model-task-run-aggregate` (design D1, D3,
+  D10).
+- **Task run** — everything a task's branch records about its progress: the
+  task context with its **decisions**, the **position**, the current **stage
+  visit**, the counters, the **rounds**, the recorded outcome, the last
+  escalation and the mark that a tracker write is owed. They change together,
+  one commit per transition. A lifecycle event (a **return**, an arbiter's
+  decision, an approval, an outcome) is handed to the run, and the run answers
+  what the event changes; the writer lands that answer and holds no rule of
+  its own. Type: `TaskRun`, with `TaskState` for the progress part. Introduced
+  by `model-task-run-aggregate` (design D6, D10, D17). *Not:* the `run`
+  command, nor a **pickup**, which is one handling of the task by one process.
+- **Run state** — where a readable **task run** stands, answered by the run
+  itself: `Created`, `InProgress`, `Answered`, `AwaitingApproval`, `Parked`,
+  `Aborted` or `CompletedUncleaned`. The first three are a run at a stage,
+  told apart by the visit record and the rounds. `Parked` is a run whose
+  escalation waits for a **return**; `Aborted` is a run whose last pickup
+  failed and which the factory retries. Type: `RunState`. Introduced by
+  `model-task-run-aggregate` (design D19). *Not:* a **branch shape**, which
+  says whether a branch can be read as a run at all.
+- **Park reason** — why the tracker shows a task as awaiting a human:
+  `ESCALATION` (the task itself stopped: a spent attempt limit, a question, a
+  spent budget), `CHECKPOINT` (a gate), `INFRA` (the environment or the
+  pipeline needs a fix). It decides whether `take` reads a reply. Type:
+  `ParkReason`. *Not:* whether a reply is required; only a question requires
+  one.
+- **Return** (of a parked task) — a human moving the task back to ready, or
+  `run --resume`, with a reply or with none. The **task run** answers what a
+  return does: a decision is recorded, the task resumes, the state is kept, or
+  the question is still open. *Not:* an approval, which opens a gate.
+- **Round** — one execution of a stage's executor and its verification,
+  inside one **stage visit**, identified by its **round token**. Round
+  boundaries are where claim-loss and staleness decisions take effect. A round
+  burns an **attempt** only on a **quality failure**. Corrected by
+  `model-task-run-aggregate` (design D10). *Legacy:* `AttemptRecord` (the
+  record of one round), `AttemptKey.attempt` (the number that keys a round's
+  record) and the `attempts` field of `state.json` (the list of round records).
+  They still carry these names; a reader who meets them reads round.
 - **The law** — the `.gnomish/` pipeline definition and rules, taken from the
   factory's trusted clone; the gnome cannot edit its own acceptance criteria.
 - **Law directory** — the law tree sealed into one environment: every file of
@@ -832,17 +901,17 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   executors by `migrate-verify-to-executor-contract` (design D1); the agent
   CLI and the judge as executors, and the one executor block, by
   `extract-agent-round-runner` (design D1, D2, D12).
-- **Attempt** — one counted try of a stage; only quality failures burn
-  attempts, and every attempt is committed to the task branch. Its number
-  counts within one visit of a stage and restarts at zero on every reset (an
-  answer, an advancement, the resume of a killed round), so the same stage and
-  attempt number repeat across visits — it identifies no round; the **round
-  token** does. A visit of a stage is not a **pickup**: one pickup may visit
-  several stages, and one visit may span two pickups, so an attempt count
-  names its scope as `stageAttempts`.
-  *Never:* retry
-  for this counted unit (a **retry** is the uncounted repeat of one request;
-  see **Retry**).
+- **Attempt** — one **round** counted against the stage's attempt limit. Only
+  a **quality failure** burns an attempt. Its number counts within one
+  **stage visit** and restarts at zero when a new visit opens (see **visit
+  opening**), so the same stage and attempt number repeat across visits. It
+  therefore identifies no round; the **round token** does. A visit of a stage
+  is not a **pickup**: one pickup may visit several stages, and one visit may
+  span two pickups, so an attempt count names its scope as `stageAttempts`.
+  Corrected by `model-task-run-aggregate` (design D10). *Not:* a round that
+  burned no attempt (a passing round, an infrastructure or limit failure, a
+  round stopped on a decision request). *Never:* retry for this counted unit
+  (a **retry** is the uncounted repeat of one request; see **Retry**).
 - **Retry** — the uncounted repeat of a `verdict` or `decision` request whose
   box the factory saw fail: the request's result is `failed/infrastructure`
   with the **infrastructure reason** `environment`, and one owner,
@@ -981,7 +1050,7 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   decision 4. *Not:* a quality failure — the work was not judged; nor an
   infrastructure failure — a verdict was not sought.
 - **Advancement** — what happens after a stage verifies: `auto` (proceed) or
-  `manual` (park at a checkpoint until a human returns the task).
+  `manual` (park at a **checkpoint** until a human returns the task).
 - **Reference pipeline** — a public repository whose `.gnomish/` tree is a
   working pipeline for one technology stack, listed in
   `docs/reference-pipelines.md` with a maturity level (`sketch`, `runs`,
@@ -1909,9 +1978,23 @@ trusted/task tier split, and the law-root rule.
   being orphaned; new objects are stamped with the project identity only, and
   no object is ever relabelled. Absent when an override is set, when there is
   no `origin`, and once the two digests agree.
-- **Remnant** — a container-less Docker object (a volume or network whose
-  container is gone) left by a partial materialize or dispose; governed by
-  the same aged-reap policy as a kept environment, never disposed on sight.
+- **Remnant** — the objects of a **box** that are left when some are gone: after
+  a kill inside a creation or a disposal, after a removal the runtime refused,
+  or after a removal by hand. Governed by the same aged-reap policy as a kept
+  environment, never disposed on sight. *Not:* a **kept box**, which still has
+  its container.
+- **Box inventory** — every Docker object on a host that carries the factory's
+  ownership label, of every project, grouped into **boxes** by their **box
+  stamp**. Printed by `gnomish boxes`, which needs no project directory.
+  Introduced by `model-task-run-aggregate` (design D21). *Not:* the kept
+  inventory of the `serve` snapshot, which lists one project's kept
+  environments.
+- **Box removal** — the operator's removal of whole **boxes** through
+  `gnomish boxes rm`, by a scope of one task, one project or the whole host.
+  Introduced by `model-task-run-aggregate` (design D21). *Not:* a disposal,
+  which a factory process decides; *not:* `--discard-work`, which drops the
+  leftovers of an interrupted round at a resume. *Never:* prune, purge,
+  discard.
 - **Minimum age** — the grace period after creation during which an object is
   never touched by a sweep regardless of verdict, protecting a still-launching
   slot from a concurrent tick.

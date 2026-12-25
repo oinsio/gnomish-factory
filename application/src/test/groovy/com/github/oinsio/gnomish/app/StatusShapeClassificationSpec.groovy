@@ -111,7 +111,7 @@ class StatusShapeClassificationSpec extends Specification implements BranchShape
         rows.count { it.contains('UNSUPPORTEDVERSION') } == 1
         rows.find {
             it.contains('UNSUPPORTEDVERSION')
-        }.contains('state.json declaring version 2 where this factory supports 1')
+        }.contains('state.json declaring version 1 where this factory supports 2')
         rows.count { it.contains('UNKNOWN') } == 1
         rows.find {
             it.contains('UNKNOWN')

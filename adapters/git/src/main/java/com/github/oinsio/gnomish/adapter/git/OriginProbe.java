@@ -10,7 +10,7 @@ import java.nio.file.Path;
  * evidence to decide <em>why</em>: they are localized, they are reworded between releases, and
  * "could not resolve host" and "server refused this request" arrive through the same non-zero exit.
  * Asking the remote a second, simpler question separates them by behavior instead — the same move
- * {@link TaskBranchLocator} makes when a narrow fetch fails, so that only a remote which actually
+ * {@link UndeliveredFetchClassifier} makes when a narrow fetch fails, so that only a remote which actually
  * answered may put a task-level fact on the record.
  *
  * <p>Implements FR9, FR14 of add-base-ref-resolution.

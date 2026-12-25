@@ -16,13 +16,13 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
@@ -58,7 +58,7 @@ class ConsultFailureParkSpec extends ConsultRoundSpecBase {
                 DescribedExecutors.none(), RoundIdentity.inPlace(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(),
                 RuntimeDiskProbe.noRuntime(), arbiter)
         def stage = round(AttemptCommitWorkspaces.at('a' * 40)).stage()
-        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage]), CONTEXT, TaskState.atStageStart('plan'),
+        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage]), CONTEXT, StartStates.at('plan'),
         AttemptCommitWorkspaces.at('a' * 40), ports)
     }
 

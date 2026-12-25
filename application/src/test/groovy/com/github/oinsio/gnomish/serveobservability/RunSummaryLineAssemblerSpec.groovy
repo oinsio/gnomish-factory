@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.status.PickupBaseline
 import com.github.oinsio.gnomish.status.TaskSummary
@@ -30,7 +31,7 @@ class RunSummaryLineAssemblerSpec extends Specification {
     def "assembles a RunSummaryLine from the accumulator's current counts and token sums"() {
         given:
         def accumulator = new RunSummaryAccumulator()
-        def finalState = new TaskState(
+        def finalState = StartStates.inFirstVisit(
                 new Position.AtStage('build'), 0, [], Snapshots.executed(['claude-x': new TokenUsage(100L, 50L, 10L, 5L)]), ExecutorVersions.none())
         accumulator.record(TaskSummary.of(
                         TaskSummary.Outcome.DELIVERED, null, null, finalState, new PickupBaseline(UsageSnapshot.EMPTY), Duration.ZERO))

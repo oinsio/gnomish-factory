@@ -6,13 +6,16 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
+import com.github.oinsio.gnomish.domain.engine.StageVisit;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.VisitOpening;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
 import com.github.oinsio.gnomish.usage.wire.UsageSnapshotWire;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Maps between the domain's {@link TaskState} tree and the {@code state.json} v1 DTO tree ({@link
@@ -32,7 +35,21 @@ import java.util.List;
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract (the version pin,
  * through {@link StateExecutorVersionsMapper}); FR6, NFR-C1 of add-decision-arbiter (the stage's
- * consult count).
+ * consult count); FR1, FR2, FR4 of model-task-run-aggregate (the stage visit and the visit of each
+ * round).
+ *
+ * <p>The visit's {@code openedBy} words have one writer and one reader, both here ({@link
+ * #toVisit}, {@link #fromVisit}; design D11 of model-task-run-aggregate): a persisted format, so a
+ * word is never renamed with its constant. Version 2 of the format records the visit in every
+ * document and on every round (design D3): every state records a visit, since no {@link StageVisit}
+ * without one exists, and a document without the field is refused on read by the DTO itself. No rule here reads a document of an earlier format: the version gate refuses it
+ * (design D3, D15; G6 of model-task-run-aggregate).
+ *
+ * <p>Kept in sync with {@link com.github.oinsio.gnomish.status.json.StatusReportJsonMapper}: both
+ * write the one {@code type} word per {@link Position} variant by hand — {@code atStage} and
+ * {@code awaitingApproval} with the stage, {@code pipelineEnd} with none ({@link #toPosition}; design
+ * D11 of model-task-run-aggregate). Neither document's word moves with the other's, and a new
+ * variant gets its word in both.
  *
  * <p>An {@link UntrustedExit} (design D2 of type-untrusted-text): this writer carries untrusted
  * text to a machine medium, where the document's own encoding bounds it and a neutralized value
@@ -53,11 +70,11 @@ public final class StateJsonMapper {
      * @param json the {@code state.json} text as it was read off the branch; never null
      * @return the parsed and version-gated DTO
      * @throws UnsupportedStateFileVersionException if {@code "version"} is
-     *     missing or is not {@code 1}
+     *     missing or is not {@code 2}, the version of the task branch format
      */
     public static StateJsonDto readDto(UntrustedText json) {
         return StateFileVersionGate.readGated(
-                TaskStateJson.mapper(), EnvelopePaths.STATE_FILE, json.raw(), 1, StateJsonDto.class);
+                TaskStateJson.mapper(), EnvelopePaths.STATE_FILE, json.raw(), StateJsonDto.class);
     }
 
     /**
@@ -70,26 +87,29 @@ public final class StateJsonMapper {
      */
     public static StateJsonDto toDto(TaskState state) {
         return new StateJsonDto(
-                1,
+                StateFileVersionGate.VERSION,
                 toPosition(state.position()),
                 state.attemptsUsed(),
                 state.attempts().stream().map(StateJsonMapper::toAttempt).toList(),
                 UsageSnapshotWire.toDto(state.totals()),
                 StateExecutorVersionsMapper.toDto(state.executorVersions()),
                 StatePendingPollMapper.toDtos(state.pendingPolls()),
-                state.consultsUsed());
+                state.consultsUsed(),
+                toVisit(state.visit()));
     }
 
     /**
-     * Rebuilds the domain {@link TaskState} from a parsed {@code state.json}
-     * DTO tree.
+     * Rebuilds the domain {@link TaskState} from a parsed {@code state.json} DTO tree, its visit and
+     * every round's visit as recorded (design D3 of model-task-run-aggregate).
      *
      * @param dto the DTO tree to map; never null
      * @return the equivalent domain task state
+     * @throws MalformedStateFileException if the {@code visit} field is not a recorded visit
      */
     public static TaskState fromDto(StateJsonDto dto) {
         return new TaskState(
                         fromPosition(dto.position()),
+                        fromVisit(dto.visit()),
                         dto.attemptsUsed(),
                         dto.attempts().stream()
                                 .map(StateJsonMapper::fromAttempt)
@@ -139,7 +159,8 @@ public final class StateJsonMapper {
                 record.checkResults().stream().map(StateCheckMapper::toDto).toList(),
                 StateDenialMapper.toDtos(record.denials()),
                 ParticipantUsageWire.toDtos(record.usage()),
-                StateStopMapper.toDto(record.stop()));
+                StateStopMapper.toDto(record.stop()),
+                record.visit());
     }
 
     /**
@@ -156,7 +177,8 @@ public final class StateJsonMapper {
      *
      * @param dto the per-attempt DTO to map; never null
      * @return the equivalent domain attempt record
-     * @throws IllegalArgumentException if the attempt carries no usage entry
+     * @throws IllegalArgumentException if the attempt carries no usage entry, or names a negative
+     *     visit, which the record refuses
      */
     public static AttemptRecord fromAttempt(StateAttemptDto dto) {
         if (dto.usage().isEmpty()) {
@@ -173,7 +195,60 @@ public final class StateJsonMapper {
                 dto.checks().stream().map(StateCheckMapper::fromDto).toList(),
                 ParticipantUsageWire.fromDtos(dto.usage()),
                 StateDenialMapper.fromDtos(dto.denials()),
-                StateStopMapper.fromDto(dto.stop()));
+                StateStopMapper.fromDto(dto.stop()),
+                dto.visit());
+    }
+
+    /**
+     * The wire visit of {@code visit}. Version 2 records a visit in every document, and every state
+     * has one to record (FR4 of model-task-run-aggregate).
+     */
+    private static StateVisitDto toVisit(StageVisit visit) {
+        return new StateVisitDto(visit.number(), word(visit.opening()));
+    }
+
+    /**
+     * The domain visit {@code dto} names: its number and the opening its word names, refused when
+     * either is not a recorded visit's.
+     *
+     * @param dto the wire visit; never null, since {@link StateJsonDto} refuses a document without it
+     * @return the domain visit; never null
+     * @throws MalformedStateFileException if {@code dto} is not a recorded visit
+     */
+    private static StageVisit fromVisit(StateVisitDto dto) {
+        VisitOpening opening = opening(dto.openedBy());
+        try {
+            return new StageVisit(dto.number(), opening);
+        } catch (IllegalArgumentException e) {
+            throw new MalformedStateFileException(
+                    EnvelopePaths.STATE_FILE, "visit is not a recorded visit: " + e.getMessage());
+        }
+    }
+
+    /**
+     * The one writer of the opening words: one word for each opening.
+     */
+    private static String word(VisitOpening opening) {
+        return switch (opening) {
+            case STARTED -> "started";
+            case ADVANCED -> "advanced";
+            case APPROVED -> "approved";
+            case DECIDED -> "decided";
+            case RESUMED -> "resumed";
+        };
+    }
+
+    /**
+     * The one reader of the opening words: the opening {@link #word} spells as {@code token},
+     * compared exactly. The word is not carried into the refusal: it is branch content.
+     */
+    private static VisitOpening opening(@Nullable String token) {
+        for (VisitOpening opening : VisitOpening.values()) {
+            if (word(opening).equals(token)) {
+                return opening;
+            }
+        }
+        throw new MalformedStateFileException(EnvelopePaths.STATE_FILE, "visit.openedBy names no visit opening");
     }
 
     private static AttemptRecord.Result fromResult(String result) {

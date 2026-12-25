@@ -5,7 +5,8 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.project.RegisteredClone
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import java.nio.file.Path
 import org.springframework.boot.DefaultApplicationArguments
 import spock.lang.Specification
@@ -18,7 +19,8 @@ import spock.lang.TempDir
  * <p>The whole flow is the production one on a real bare origin ({@link HostContinuationMedium}): a
  * {@code gnomish run} exhausts its one attempt and parks on an {@code AttemptsExhausted} escalation;
  * {@code gnomish run --resume} without a decision lands the resumed write ({@code
- * TaskRepository.resumeFrom}, reached through {@code EscalationResume}) and the process dies right
+ * TaskRepository.apply} of the return with no reply, reached through {@code EscalationResume};
+ * design D17 of model-task-run-aggregate) and the process dies right
  * after it, before any round; {@code gnomish status --json} — {@link StatusCommand} over the branch,
  * rendered by {@code StatusReportJsonMapper} — then reads the tip the kill froze.
  */
@@ -139,9 +141,12 @@ class ResumedKilledStatusSpec extends Specification implements StdoutCaptureFixt
         }
 
         @Override
-        void resumeFrom(String taskId, TaskState reset) {
-            inner.resumeFrom(taskId, reset)
-            throw new RunKills.SimulatedKill('after the resumed commit, before any round')
+        RunChange apply(String taskId, RunCommand command) {
+            def answer = inner.apply(taskId, command)
+            if (command instanceof RunCommand.ReturnWithoutReply && answer instanceof RunChange.Applied) {
+                throw new RunKills.SimulatedKill('after the resumed commit, before any round')
+            }
+            answer
         }
     }
 }

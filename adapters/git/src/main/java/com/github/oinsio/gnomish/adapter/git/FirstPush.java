@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.adapter.git.RemoteBranchTip.Carriage;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.FirstPushFailedException;
 import com.github.oinsio.gnomish.logtext.RepeatOccurrence;
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,7 +42,8 @@ import org.slf4j.LoggerFactory;
  * attempt pushes the branch and the register in one atomic push ({@link ClosingPush}), so the
  * re-check that asks whether the branch landed answers for the register too.
  *
- * <p>Implements FR7 of harden-task-branch-contract; FR13 of tighten-spec-contract.
+ * <p>Implements FR7 of harden-task-branch-contract; FR13 of tighten-spec-contract; FR12 of
+ * fix-torn-pair-read.
  */
 final class FirstPush {
 
@@ -150,8 +153,15 @@ final class FirstPush {
      * that did not report success nevertheless landed.
      */
     private Attempt confirmLanded(String taskId, Path repo, String branch, String outcome) {
-        return localTip.read(repo, taskId)
-                .map(tip -> switch (remoteTip.confirm(repo, taskId, tip)) {
+        Optional<String> local;
+        try {
+            local = localTip.read(repo, taskId);
+        } catch (BranchTipUnavailableException unread) {
+            return new Attempt(
+                    false,
+                    outcome + " and the clone could not read its own " + branch + " (" + unread.getMessage() + ")");
+        }
+        return local.map(tip -> switch (remoteTip.confirm(repo, taskId, tip)) {
                     case Carriage.CARRIES -> new Attempt(true, "already landed");
                     case Carriage.ABSENT -> new Attempt(false, outcome + " and origin does not carry " + branch);
                     case Carriage.UNKNOWN ->

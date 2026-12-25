@@ -6,7 +6,7 @@ import org.springframework.boot.ApplicationArguments;
 /**
  * The entrypoint's top-level dispatch: {@code gnomish run} | {@code status} | {@code usage} |
  * {@code admit} | {@code take} | {@code serve} | {@code board} | {@code dashboard} | {@code project} | {@code doctor}
- * | {@code executor} (FR13, FR14 of add-git-workflow; FR9 of add-tracker-port; FR2 of add-factory-serve; FR1 of
+ * | {@code executor} | {@code boxes} (FR13, FR14 of add-git-workflow; FR9 of add-tracker-port; FR2 of add-factory-serve; FR1 of
  * add-board-command; FR1 of add-dashboard-page; FR7 of add-doctor-command). The subcommand is the
  * first raw source argument that is not a Spring Boot option (does not start with {@code --}) —
  * {@link ApplicationArguments} has no built-in concept of a leading positional subcommand, so this
@@ -20,7 +20,7 @@ import org.springframework.boot.ApplicationArguments;
  *
  * <p>Implements FR13, FR14 of add-git-workflow; FR9 of add-tracker-port; FR2, FR4 of
  * add-project-registry; FR7 of add-doctor-command; FR12 of define-executor-contract; FR22, UX6 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR18, FR19 of model-task-run-aggregate.
  */
 enum Subcommand {
     /** {@code gnomish run ...} or no subcommand at all — the pre-existing manual-run flow. */
@@ -54,7 +54,13 @@ enum Subcommand {
      * the conformance kit against a candidate program (FR12, UX2 of define-executor-contract; FR3 of
      * add-subscription-limit-gate).
      */
-    EXECUTOR;
+    EXECUTOR,
+    /**
+     * {@code gnomish boxes [rm] [--task] [--project] [--all] [--older-than] [--include-running]
+     * [--dry-run] [--json]} — the boxes the factory left on the Docker host, and their removal; it
+     * works in no project (FR18, FR19 of model-task-run-aggregate).
+     */
+    BOXES;
 
     private static final String RUN_TOKEN = "run";
     private static final String STATUS_TOKEN = "status";
@@ -67,13 +73,14 @@ enum Subcommand {
     private static final String PROJECT_TOKEN = "project";
     private static final String DOCTOR_TOKEN = "doctor";
     private static final String EXECUTOR_TOKEN = "executor";
+    private static final String BOXES_TOKEN = "boxes";
 
     /**
      * @param args the raw application arguments, as Spring Boot parsed them
      * @return the requested subcommand, or {@link #RUN} when no positional token is present
      * @throws UsageException if the first positional token is present but names none of {@code
      *     run}, {@code status}, {@code usage}, {@code admit}, {@code take}, {@code serve}, {@code board}, {@code
-     *     dashboard}, {@code project}, {@code doctor}, {@code executor}
+     *     dashboard}, {@code project}, {@code doctor}, {@code executor}, {@code boxes}
      */
     static Subcommand parse(ApplicationArguments args) {
         String token = firstPositionalToken(args);
@@ -92,12 +99,13 @@ enum Subcommand {
             case PROJECT_TOKEN -> PROJECT;
             case DOCTOR_TOKEN -> DOCTOR;
             case EXECUTOR_TOKEN -> EXECUTOR;
+            case BOXES_TOKEN -> BOXES;
             default ->
                 throw new UsageException("'" + token + "' is not a gnomish subcommand: accepted forms are"
                         + " 'gnomish run', 'gnomish status', 'gnomish usage', 'gnomish admit', 'gnomish take',"
                         + " 'gnomish serve',"
-                        + " 'gnomish board', 'gnomish dashboard', 'gnomish project', 'gnomish doctor', or"
-                        + " 'gnomish executor'");
+                        + " 'gnomish board', 'gnomish dashboard', 'gnomish project', 'gnomish doctor',"
+                        + " 'gnomish executor', or 'gnomish boxes'");
         };
     }
 

@@ -280,8 +280,8 @@ class UntrustedTextSinkGateSpec extends Specification {
         // Task 5.3 added the branch-document family's `cause` — a carrier on every outcome and
         // report that names a failure, a plain String on the `task.json` / `status.json` wire
         // records those are written into.
-        // Task 6.1 added `report` and `value`: `report` is a carrier on the two base-ref refusal
-        // arms and a plain String on the serve/branch reports that name no capture, and `value` is
+        // Task 6.1 added `report` and `value`: `report` is a carrier on `BranchLocation.Refused`
+        // (the two base-ref refusal arms carry a `BaseRefusal` since fix-torn-pair-read) and a plain String on the serve/branch reports that name no capture, and `value` is
         // a carrier on `BaseDesignator.Single` and a plain String on the port's own
         // `Designator.Single`, on `InstanceId` and on every other identity that answers to it —
         // which is exactly D11's "make it parsed, do not type it" boundary seen from the scan's

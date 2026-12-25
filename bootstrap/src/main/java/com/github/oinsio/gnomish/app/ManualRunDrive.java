@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.engine.InMemoryAttemptPersistence;
+import com.github.oinsio.gnomish.adapter.engine.InMemoryLifecycleEvents;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
+import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.io.IOException;
@@ -20,7 +22,7 @@ import org.springframework.boot.ApplicationArguments;
  *
  * <p>Implements FR1, FR2, FR4, FR9, FR12, NFR-O1, D9, D10 of add-manual-run; FR5-FR8, FR13, FR14,
  * UX1-UX4, design D8, D9 of add-git-workflow; FR14, D13 of add-sandbox-core; FR7 of
- * collapse-composition-roots; FR3, FR9 of add-project-registry.
+ * collapse-composition-roots; FR3, FR9 of add-project-registry; FR14 of model-task-run-aggregate.
  */
 final class ManualRunDrive {
 
@@ -132,8 +134,19 @@ final class ManualRunDrive {
                 order,
                 new DescribeMedium.Host(runArguments.dir()),
                 assembly.openLaw(LawBinding.workingTree(runArguments.dir())));
-        Run run = assembly.assemble(
-                order, synthesized.context(), synthesized.initialState(), inPlacePersistence, List.of(), described);
+        // D23 of model-task-run-aggregate: the run's medium in memory is its round persistence and its
+        // task run, so an arbiter's decision is applied there by the rule a branch write asks.
+        Run run = assembly.withDecisionLog(
+                        new InMemoryLifecycleEvents(
+                                synthesized.context(), synthesized.initialState(), inPlacePersistence),
+                        AdvisoryNote.NONE)
+                .assemble(
+                        order,
+                        synthesized.context(),
+                        synthesized.initialState(),
+                        inPlacePersistence,
+                        List.of(),
+                        described);
         // No branch, no return path: an in-place stop ends the task for good (design D5 of
         // make-run-headless), and the process still exits 10/11 by the outcome.
         TaskOutcome outcome = run.loop()

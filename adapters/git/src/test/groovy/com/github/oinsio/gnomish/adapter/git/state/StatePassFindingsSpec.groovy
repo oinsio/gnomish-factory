@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -38,7 +39,7 @@ class StatePassFindingsSpec extends Specification {
         ])
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:lint')), pass, Duration.ofMillis(4), Severity.BLOCKING, [])
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED_AT, [check], ExecutorUsage.none(), [], Stop.none())
-        def state = new TaskState(new Position.AtStage('build'), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage('build'), StageVisit.first(), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         def mapper = TaskStateJson.mapper()
 
         when:
@@ -60,7 +61,7 @@ class StatePassFindingsSpec extends Specification {
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:lint')),
                 new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING, [])
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED_AT, [check], ExecutorUsage.none(), [], Stop.none())
-        def state = new TaskState(new Position.AtStage('build'), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage('build'), StageVisit.first(), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
 
         expect:
         StateJsonMapper.fromDto(StateJsonMapper.toDto(state)).attempts()[0].checkResults()[0].verdict() ==

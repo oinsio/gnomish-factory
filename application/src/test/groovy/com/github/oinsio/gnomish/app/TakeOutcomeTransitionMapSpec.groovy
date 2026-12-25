@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.app.take.*
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -22,7 +23,7 @@ class TakeOutcomeTransitionMapSpec extends Specification {
     static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
     static final TaskContext CONTEXT = new TaskContext(
     'PROJ-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('body'), List.<Decision> of())
-    static final TaskState STATE = TaskState.atStageStart('build')
+    static final TaskState STATE = StartStates.at('build')
     static final int FUSE = 3
 
     Tracker tracker = Mock()
@@ -78,7 +79,7 @@ class TakeOutcomeTransitionMapSpec extends Specification {
     // Scenario: tracker/tracker-port / Outcome-to-transition mapping
     def "Completed is finished and Paused is parked at its checkpoint"() {
         when:
-        dispatch(new TaskOutcome.Completed(new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT))
+        dispatch(new TaskOutcome.Completed(StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT))
 
         then:
         1 * tracker.finish(REF, _ as String)

@@ -1,13 +1,16 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord;
 import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.FinishTransition;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
+import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 
@@ -39,7 +42,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
  * <p>The park half lives in {@link TakeReconcile}; this class was split from it for file size.
  *
  * <p>Implements FR9, FR10 of harden-task-branch-contract; FR10, D10, NFR-C1 of add-claim-heartbeat;
- * FR24 of harden-verification-integrity.
+ * FR24 of harden-verification-integrity; NFR-R2, UX2 of model-task-run-aggregate.
  */
 final class TakeReconcileFinish {
 
@@ -67,10 +70,19 @@ final class TakeReconcileFinish {
      * @param retry the bounded terminal-write retry the deferred finish runs under, the slot
      *     wiring's (FR18 of supervise-daemon-loops-and-embed-dashboard); never null
      * @return the {@link TakeResult.Delivered} the deferred finish produced; never null
+     * @throws BranchQuarantineException when a file of the completed commit cannot be read, in its
+     *     delivered form, which the take's quarantine park answers (UX2 of model-task-run-aggregate)
      */
     TakeResult deliverCompleted(TakeOrder order, TerminalWriteRetry retry) {
         DeliveredBranchState delivered =
-                git.branches().readDelivered(order.run().cloneDir(), order.taskId());
+                switch (git.branches().readDelivered(order.run().cloneDir(), order.taskId())) {
+                    case DeliveredRecord.Read(DeliveredBranchState read) -> read;
+                    // The finish is built from this record, and the next read of it is the same, so
+                    // the task parks once, with no abort counted (design D3 as amended 2026-12-20 of
+                    // model-task-run-aggregate).
+                    case DeliveredRecord.Unreadable(BranchShape shape) ->
+                        throw BranchQuarantineException.ofDeliveredRecord(order.taskId(), shape);
+                };
         var completed = new TaskOutcome.Completed(delivered.finalState(), delivered.context());
         // A recovered completion, so the tracker is probed before the write is re-driven (FR10): a
         // task already finished there needs no second finish, only the cleanup this tip already has.

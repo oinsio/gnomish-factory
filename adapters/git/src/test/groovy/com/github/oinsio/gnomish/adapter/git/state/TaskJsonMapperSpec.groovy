@@ -1,10 +1,11 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
+import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException
 import com.github.oinsio.gnomish.app.port.tracker.fake.TrackerFixtureText
+import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.Decision
@@ -14,14 +15,15 @@ import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -29,9 +31,11 @@ import spock.lang.Specification
 
 /**
  * Verifies {@link TaskJsonMapper} against the {@code task.json} v1 contract:
- * mapping FROM domain objects (TaskContext, Decision, TaskOutcome, EscalationReport)
+ * mapping FROM domain objects (TaskContext, Decision, RecordedOutcome, EscalationReport)
  * through the DTO tree and back, covering every sealed-type branch (all 4
- * TaskOutcome kinds, all 5 EscalationReport kinds), plus null outcome/lastEscalation.
+ * RecordedOutcome kinds, all 5 EscalationReport kinds), plus null outcome/lastEscalation.
+ * A task's birth goes through {@code birth}, which maps no outcome; every document that carries
+ * one goes through {@code toDto(TaskRecord, TaskRun)} (design D17 of model-task-run-aggregate).
  *
  * FR3, FR4: task.json v1 contract, DTOs and mappers.
  */
@@ -46,12 +50,13 @@ class TaskJsonMapperSpec extends Specification {
     def baseCommit = "abc123"
 
     // Scenario: git/git-task-persistence / task.json carries the task context and the outcome
-    def "toDto maps taskId, title, body, createdAt, baseCommit, version=1"() {
+    // FR4 of model-task-run-aggregate (D3): the version the mapper writes is the one it gates by, 2
+    def "toDto maps taskId, title, body, createdAt, baseCommit, version=2"() {
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []))
 
         then:
-        dto.version() == 1
+        dto.version() == 2
         dto.taskId() == "task-1"
         dto.title() == "Fix flaky test"
         dto.body() == "body text"
@@ -61,7 +66,7 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto maps decisions in order with author, stage, at"() {
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []))
 
         then:
         dto.decisions() == [
@@ -76,7 +81,7 @@ class TaskJsonMapperSpec extends Specification {
         ])
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(context, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(context, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []))
 
         then:
         dto.decisions() == [
@@ -84,9 +89,30 @@ class TaskJsonMapperSpec extends Specification {
         ]
     }
 
+    // M7 of model-task-run-aggregate (design D12, D17): a birth maps no outcome, so the record's own
+    //     outcome, last escalation and mark are not read, whatever the record carries
+    def "birth writes no outcome, no last escalation and no mark, even from a record that carries them"() {
+        given:
+        def denial = Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
+        def pin = new BasePin('release/1.18', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT)
+        def carried = new TaskRecord(someContext, baseCommit, createdAt, new RecordedOutcome.Completed(),
+                new EscalationReport.AttemptsExhausted(3), true, pin, [denial])
+
+        when:
+        def dto = TaskJsonMapper.birth(carried)
+
+        then:
+        dto.outcome() == null
+        dto.lastEscalation() == null
+        dto.trackerWritePending() == null
+
+        and: 'everything else is the record'
+        TaskJsonMapper.fromDto(dto) == new TaskRecord(someContext, baseCommit, createdAt, null, null, false, pin, [denial])
+    }
+
     def "toDto renders outcome and lastEscalation as null when both absent"() {
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []))
 
         then:
         dto.outcome() == null
@@ -95,10 +121,10 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto renders outcome completed"() {
         given:
-        def outcome = new TaskOutcome.Completed(someState(), FinalContextFixture.ANY)
+        def outcome = new RecordedOutcome.Completed()
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), outcome, null, false)
+        def dto = documentOf(outcome, null)
 
         then:
         dto.outcome() == new TaskOutcomeDto.Completed("completed")
@@ -106,10 +132,10 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto renders outcome paused with passedStage"() {
         given:
-        def outcome = new TaskOutcome.Paused(someState(), FinalContextFixture.ANY, "implement")
+        def outcome = new RecordedOutcome.Paused("implement")
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), outcome, null, false)
+        def dto = documentOf(outcome, null)
 
         then:
         dto.outcome() == new TaskOutcomeDto.Paused("paused", "implement")
@@ -117,10 +143,10 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto renders outcome escalated with nested report"() {
         given:
-        def outcome = new TaskOutcome.Escalated(someState(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))
+        def outcome = new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3))
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), outcome, null, false)
+        def dto = documentOf(outcome, null)
 
         then:
         dto.outcome() == new TaskOutcomeDto.Escalated(
@@ -130,10 +156,10 @@ class TaskJsonMapperSpec extends Specification {
     def "toDto renders outcome aborted with failedAt and cause"() {
         given:
         def failedAt = new AttemptKey("task-1", "implement", 2)
-        def outcome = new TaskOutcome.Aborted(someState(), FinalContextFixture.ANY, failedAt, UntrustedText.subprocess("disk full"))
+        def outcome = new RecordedOutcome.Aborted(failedAt.toString(), UntrustedText.subprocess("disk full"))
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), outcome, null, false)
+        def dto = documentOf(outcome, null)
 
         then:
         dto.outcome() == new TaskOutcomeDto.Aborted("aborted", failedAt.toString(), "disk full")
@@ -147,7 +173,7 @@ class TaskJsonMapperSpec extends Specification {
         ])
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, lastEscalation, false)
+        def dto = documentOf(null, lastEscalation)
 
         then:
         dto.outcome() == null
@@ -157,7 +183,7 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto maps every EscalationReport kind"() {
         expect:
-        TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, report, false).lastEscalation() == expected
+        documentOf(null, report).lastEscalation() == expected
 
         where:
         report | expected
@@ -202,7 +228,7 @@ class TaskJsonMapperSpec extends Specification {
     def "round-trip: null outcome and null lastEscalation survive serialize/deserialize"() {
         given:
         def mapper = TaskStateJson.mapper()
-        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, null, null, null, null, null, [])
+        def dto = new TaskJsonDto(2, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, null, null, null, null, null, [])
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -218,7 +244,7 @@ class TaskJsonMapperSpec extends Specification {
     def "round-trip: every TaskOutcomeDto kind survives serialize/deserialize"() {
         given:
         def mapper = TaskStateJson.mapper()
-        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], outcome, null, null, null, null, null, [])
+        def dto = new TaskJsonDto(2, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], outcome, null, null, null, null, null, [])
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -239,7 +265,7 @@ class TaskJsonMapperSpec extends Specification {
     def "round-trip: every EscalationReportDto kind survives serialize/deserialize as lastEscalation"() {
         given:
         def mapper = TaskStateJson.mapper()
-        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, escalation, null, null, null, null, [])
+        def dto = new TaskJsonDto(2, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, escalation, null, null, null, null, [])
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -268,7 +294,7 @@ class TaskJsonMapperSpec extends Specification {
         def mapper = TaskStateJson.mapper()
         def json = '''
         {
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": "Title",
           "body": "Body",
@@ -286,14 +312,14 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         dto.taskId() == "task-1"
-        dto.version() == 1
+        dto.version() == 2
     }
 
-    def "readDto parses a version-1 document, tolerating unknown fields"() {
+    def "readDto parses a version-2 document, tolerating unknown fields"() {
         given:
         def json = '''
         {
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": "Title",
           "body": "Body",
@@ -310,7 +336,7 @@ class TaskJsonMapperSpec extends Specification {
         def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(json))
 
         then:
-        dto.version() == 1
+        dto.version() == 2
         dto.taskId() == "task-1"
     }
 
@@ -326,7 +352,7 @@ class TaskJsonMapperSpec extends Specification {
         def quoted = TaskStateJson.mapper().writeValueAsString(hostile)
         def json = """
         {
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": ${quoted},
           "body": ${quoted},
@@ -361,12 +387,11 @@ class TaskJsonMapperSpec extends Specification {
     def "a cause written to task.json equals the cause read back, and the wire keeps its bytes"() {
         given: 'an abort cause captured from a subprocess, with hostile bytes in it'
         def written = UntrustedText.subprocess('fatal: \u001B[2K refused\nCaused by: boom')
-        def outcome = new TaskOutcome.Aborted(
-                TaskState.atStageStart('implement'), FinalContextFixture.ANY, new AttemptKey('task-1', 'implement', 0), written)
+        def outcome = new RecordedOutcome.Aborted(new AttemptKey('task-1', 'implement', 0).toString(), written)
 
         when: 'it is serialized and read back the way the branch does it'
         def json = TaskStateJson.mapper().writeValueAsString(
-                TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), outcome, null, false))
+                documentOf(outcome, null))
         def readBack = (TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(json)))
                 .outcome() as RecordedOutcome.Aborted).cause()
 
@@ -382,21 +407,25 @@ class TaskJsonMapperSpec extends Specification {
         readBack.forComment() == written.forComment()
     }
 
-    def "readDto refuses an unsupported version before attempting to bind the DTO shape"() {
+    // FR4 of model-task-run-aggregate (D3): version 2 is the one version; the version of release
+    //     0.1.0 and a later one are refused alike, before any binding is attempted
+    def "readDto refuses version #version before attempting to bind the DTO shape"() {
         given:
-        // shape is incompatible with TaskJsonDto (no taskId/title/body/etc.) to
-        // prove the version gate runs before any record binding is attempted
-        def json = '{"version": 2, "somethingElseEntirely": true}'
+        // shape is incompatible with TaskJsonDto to prove the version gate runs before any record binding
+        def json = '{"version": ' + version + ', "somethingElseEntirely": true}'
 
         when:
         TaskJsonMapper.readDto(UntrustedText.branchDocument(json))
 
         then:
         def e = thrown(UnsupportedStateFileVersionException)
-        e.message == "task.json: unsupported version 2 (supported: 1)"
+        e.message == "task.json: unsupported version ${version} (supported: 2)"
         e.fileName() == "task.json"
-        e.foundVersion() == 2
-        e.supportedVersion() == 1
+        e.foundVersion() == version
+        e.supportedVersion() == 2
+
+        where:
+        version << [1, 3]
     }
 
     def "readDto refuses a document with no version field"() {
@@ -408,13 +437,13 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         def e = thrown(UnsupportedStateFileVersionException)
-        e.message == "task.json: missing (supported: 1)"
+        e.message == "task.json: missing (supported: 2)"
         e.foundVersion() == -1
     }
 
     def "fromDto maps taskId, title, body, decisions, baseCommit, createdAt back to domain"() {
         given:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []))
 
         when:
         def content = TaskJsonMapper.fromDto(dto)
@@ -441,7 +470,7 @@ class TaskJsonMapperSpec extends Specification {
         ])
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, escalation, false)
+        def dto = documentOf(null, escalation)
 
         then: 'both denials are rendered in read order, in the state finding shape'
         (dto.lastEscalation() as EscalationReportDto.CannotExecute).denials() == [
@@ -459,7 +488,7 @@ class TaskJsonMapperSpec extends Specification {
             Denial.unidentified(new Finding(
                     "egress denied: paste.example.com:443", "paste.example.com:443/upload", "kind=http method=POST"))
         ])
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, escalation, false)
+        def dto = documentOf(null, escalation)
 
         when:
         def content = TaskJsonMapper.fromDto(dto)
@@ -473,10 +502,10 @@ class TaskJsonMapperSpec extends Specification {
     // Scenario: git/git-task-persistence / Pre-existing task files stay readable
     // Scenario: observability/status-report / An escalation without the denials field reads as empty
     def "readDto parses a cannotExecute escalation written before the denials field existed"() {
-        given: 'a version-1 document whose escalation carries no denials field'
+        given: 'a version-2 document whose escalation carries no denials field'
         def json = '''
         {
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": "Title",
           "body": "Body",
@@ -499,9 +528,9 @@ class TaskJsonMapperSpec extends Specification {
     //     deleted still parses on resume, and nothing depends on the field
     // Scenario: git/git-task-persistence / A task file carrying a read position stays readable
     def "FR10: a task.json carrying a read position reads as the same file without it"() {
-        given: 'a version-1 document carrying an escalation and the old read position, and the same without it'
+        given: 'a version-2 document carrying an escalation and the old read position, and the same without it'
         def body = '''
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": "Title",
           "body": "Body",
@@ -530,7 +559,7 @@ class TaskJsonMapperSpec extends Specification {
     // FR10 of add-claim-heartbeat, D8: the marker rewrite carries every other field
     def "withTrackerWritePending replaces only the marker"() {
         given:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), []), "abc123", Instant.parse("2026-07-18T09:00:00Z"), null, null, false, BasePin.UNPINNED, []), null, new EscalationReport.CannotExecute(UntrustedText.subprocess("round timed out"), []), true)
+        def dto = documentOf(null, new EscalationReport.CannotExecute(UntrustedText.subprocess("round timed out"), []), true)
 
         when:
         def cleared = dto.withTrackerWritePending(null)
@@ -556,7 +585,7 @@ class TaskJsonMapperSpec extends Specification {
     def "fromDto maps lastEscalation back to a domain EscalationReport"() {
         given:
         def lastEscalation = new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument("removed-stage")))
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, lastEscalation, false)
+        def dto = documentOf(null, lastEscalation)
 
         when:
         def content = TaskJsonMapper.fromDto(dto)
@@ -565,9 +594,9 @@ class TaskJsonMapperSpec extends Specification {
         content.lastEscalation() == lastEscalation
     }
 
-    def "fromDto maps outcome onto its port-level RecordedOutcome for every TaskOutcome kind"() {
+    def "fromDto maps outcome back onto its RecordedOutcome for every kind"() {
         given:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), outcome, null, false)
+        def dto = documentOf(outcome, null)
 
         when:
         def content = TaskJsonMapper.fromDto(dto)
@@ -577,14 +606,20 @@ class TaskJsonMapperSpec extends Specification {
 
         where:
         outcome | expectedOutcome
-        new TaskOutcome.Completed(someState(), FinalContextFixture.ANY) | new RecordedOutcome.Completed()
-        new TaskOutcome.Paused(someState(), FinalContextFixture.ANY, "implement") | new RecordedOutcome.Paused("implement")
-        new TaskOutcome.Escalated(someState(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)) | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3))
-        new TaskOutcome.Aborted(someState(), FinalContextFixture.ANY, new AttemptKey("task-1", "implement", 2), UntrustedText.subprocess("disk full")) | new RecordedOutcome.Aborted(new AttemptKey("task-1", "implement", 2).toString(), UntrustedText.branchDocument("disk full"))
+        new RecordedOutcome.Completed() | new RecordedOutcome.Completed()
+        new RecordedOutcome.Paused("implement") | new RecordedOutcome.Paused("implement")
+        new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3))
+        new RecordedOutcome.Aborted(new AttemptKey("task-1", "implement", 2).toString(), UntrustedText.subprocess("disk full")) | new RecordedOutcome.Aborted(new AttemptKey("task-1", "implement", 2).toString(), UntrustedText.branchDocument("disk full"))
+    }
+
+    /** A lifecycle write's document: the record read at birth, and the run the event left. */
+    private TaskJsonDto documentOf(RecordedOutcome outcome, EscalationReport lastEscalation, boolean owed = false) {
+        TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []),
+        new TaskRun(someContext, someState(), outcome, lastEscalation, owed))
     }
 
     private static TaskState someState() {
-        return new TaskState(new Position.AtStage("implement"), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        return StartStates.at('implement')
     }
 
     // FR7 of fix-denial-attribution-durability: the escalation path carries identities exactly
@@ -600,7 +635,7 @@ class TaskJsonMapperSpec extends Specification {
         ])
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, escalation, false)
+        def dto = documentOf(null, escalation)
         def json = TaskStateJson.mapper().writeValueAsString(dto)
 
         then: 'the identity rides the denial entry'
@@ -616,7 +651,7 @@ class TaskJsonMapperSpec extends Specification {
         given:
         def json = '''
         {
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": "Title",
           "body": "Body",
@@ -637,5 +672,31 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         (escalation as EscalationReport.CannotExecute).denials()*.identity() == [null]
+    }
+
+    // FR14 of model-task-run-aggregate (design D17): a lifecycle write's document is the run the
+    //     event left, over the birth facts and the interrupted-round denials of the document it read
+    def "toDto of a run takes the birth facts and the denials from the record read and every other field from the run, #label"() {
+        given:
+        def denial = new Denial(new Finding('egress denied: paste.example.com:443', null, null),
+                new DenialIdentity('0123456789abcdef0123456789abcdef', '7'))
+        def read = new TaskRecord(new TaskContext('task-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), baseCommit,
+        createdAt, new RecordedOutcome.Completed(), null, false, pin, [denial])
+        def run = new TaskRun(someContext, StartStates.at('plan'), outcome, last, owed)
+
+        when:
+        def back = TaskJsonMapper.fromDto(TaskJsonMapper.toDto(read, run))
+
+        then:
+        back == new TaskRecord(someContext, baseCommit, createdAt, outcome, last, owed, pin, [denial])
+        back.run(StartStates.at('plan')) == run
+
+        where:
+        label | pin | outcome | last | owed
+        'pinned, owed' | new BasePin('release/1.18', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT) | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | new EscalationReport.AttemptsExhausted(3) | true
+        'unpinned' | BasePin.UNPINNED | null | null | false
+        'paused' | BasePin.UNPINNED | new RecordedOutcome.Paused('plan') | new EscalationReport.AttemptsExhausted(2) | true
+        'completed' | BasePin.UNPINNED | new RecordedOutcome.Completed() | null | true
+        'aborted' | BasePin.UNPINNED | new RecordedOutcome.Aborted('task-1/plan/0', UntrustedText.subprocess('boom')) | null | false
     }
 }

@@ -437,6 +437,11 @@ Decisions:
 Reply in the tracker and move the task back to ready to continue.
 ```
 
+The last line says whether a reply is required. A question ends as above. A task parked on a
+spent attempt limit or a spent budget ends with "Move the task back to ready to continue. A reply
+in the tracker is optional and is recorded as a decision.": moving it back is enough, and a
+reply, when you write one, reaches the gnome as a decision.
+
 A tracker refuses a comment over its length limit on every retry, so no text the factory
 publishes is longer than the **comment budget** (28,000 characters, under Jira Cloud's 32,767).
 A report or a park comment that would be longer is shortened in a fixed order: the round list of
@@ -561,7 +566,7 @@ this order, before you return the task to work:
 3. **Admit** them: `gnomish admit --dir=<clone> <task>`, where `<clone>` is the registered
    clone the factory works in.
 
-Then reply with the decision, if one is asked for, and move the task back to ready.
+Then reply with the decision, if the park comment asks for one, and move the task back to ready.
 
 `gnomish admit` reconciles with origin as a resume of the task does — through the task's
 worktree when the clone has one, through the clone's refs otherwise — reads the branch, and
@@ -585,7 +590,7 @@ $ echo widget > widget.txt && git add widget.txt
 $ git commit -q -m "Add the widget file the check expects"
 $ git push -q origin HEAD:refs/heads/gnomish/manual-20261203-133838-4k
 $ gnomish admit --dir=/work/widgets manual-20261203-133838-4k
-admitted task manual-20261203-133838-4k: the range 952f269f33fcbb80ef46d97a6155212ca426fde6..193c4d483157f834ad0acaa0fe937fbe5d78d41c is closed by the factory's commit f1ca6e7e4f6201614dd8a09081b0d9f7e7355830, which the branch and the register name; origin holds the pair
+admitted task manual-20261203-133838-4k: the range 952f269f33fcbb80ef46d97a6155212ca426fde6..193c4d483157f834ad0acaa0fe937fbe5d78d41c is closed by the factory's commit f1ca6e7e4f6201614dd8a09081b0d9f7e7355830, written to the branch and the register together; origin holds the pair
 $ echo $?
 0
 $ git -C /work/widgets log -3 --format='%h %s%n%(trailers)' gnomish/manual-20261203-133838-4k
@@ -610,8 +615,9 @@ continued over the admission and completed (exit 0); for a tracker task, move it
 | The line says                                                     | What it means and the fix                                                                                                                                                                                                                                                                                         |
 |-------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `it awaits a human (Parked) with nothing above its factory register <commit>` | No foreign range: nothing was pushed, or the range is already admitted. The line ends with whether origin holds the branch and its register; running the command again after a lost push delivers it. Nothing to fix.                                                                                    |
+| `its run was aborted (Aborted) with nothing above its factory register <commit>` | The same for a task whose last pickup was aborted: nothing was pushed above the register, and the factory retries the task itself. Nothing to fix. |
 | `it awaits no human — its branch classifies as <shape>`           | The task is not waiting for a human at its registered commit: a round is open, it was answered, or it is delivered. An admission is not the way through; a push onto an open round is judged by content at the next closing commit. A task parked by the abort fuse or by a quarantine while its registered commit records an open round is in this case too. |
-| `commit <id> has a second parent (history was merged in)`         | A merge commit — a pull request's "update branch" makes one. Remove the range from origin's branch with the command the line prints (`git push --force-with-lease=gnomish/<task>:<tip> origin <register>:gnomish/<task>`), then push your edits again as ordinary commits on top of the register and admit again.                                     |
+| `commit <id> has a second parent (history was merged in)`         | A merge commit — a pull request's "update branch" makes one. Remove the range from origin's branch with the command the line prints (`git push --atomic --force-with-lease=gnomish/<task>:<tip> origin <register>:refs/heads/gnomish/<task> <register>:refs/gnomish-factory/<task>`, which puts the branch and the register on the registered commit together), then push your edits again as ordinary commits on top of the register and admit again.                                     |
 | `commit <id> carries a service subject the factory did not write` | A commit whose subject starts `gnomish: `. Remove the range the same way, and reword the commit.                                                                                                                                                                                                                    |
 | `.gnomish-task/ was modified by the gnome: <id> <path>`           | A commit changed a factory-owned file outside `.gnomish-task/decisions/`. Remove the range the same way and leave the task record to the factory; an answer goes in the reply, not in `task.json`.                                                                                                                  |
 
@@ -770,9 +776,9 @@ Two cases are left for you to look at:
   in one WARN line per pass, `[GF165] worktree janitor: still
   without a factory register after the touchpoint read, left to the
   quarantine owner: ...`, with the reason beside each branch: `local head,
-  not fetched`, or `tracking ref: origin delivered no register or could not
-  be reached`. The line does not say which of the last two causes holds; the
-  factory cannot tell them apart.
+  not fetched`, or `tracking ref: origin delivered no register`. A branch
+  whose fetch did not reach origin is passed over earlier and is not in
+  this line.
 - **Another clone delivered the cleanup first.** Two clones can clean the
   same finished task at about the same time. When the other clone's cleanup
   reaches origin first, this clone's own cleanup commit is refused by origin

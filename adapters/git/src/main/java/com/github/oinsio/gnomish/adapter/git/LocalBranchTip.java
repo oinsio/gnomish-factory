@@ -11,17 +11,19 @@ import java.util.Optional;
  * instead (design D3).
  *
  * <p>A branch that does not exist locally reads as empty rather than as a failure: there is
- * nothing to deliver, which is a normal answer for a task whose branch lives only on the remote.
+ * nothing to deliver, which is a normal answer for a task whose branch lives only on the remote. A
+ * clone that could not say whether it holds the branch is a refusal, never empty ({@link RefLookup};
+ * FR12 of fix-torn-pair-read).
  */
 // Not a record: this is a behavior-bearing reader over the git seam (a collaborator, not immutable
 // data), kept as a plain final class for parity with its siblings in this package.
 @SuppressWarnings("ClassCanBeRecord")
 final class LocalBranchTip {
 
-    private final GitRunner runner;
+    private final RefLookup refs;
 
     LocalBranchTip(GitRunner runner) {
-        this.runner = runner;
+        this.refs = new RefLookup(runner);
     }
 
     /**
@@ -30,15 +32,10 @@ final class LocalBranchTip {
      * @param repo the clone to read the branch ref from; never null
      * @param taskId the tracker's original taskId, whose task branch head is read; never blank
      * @return the branch's local tip, or empty when the clone has no such branch
-     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if git exited
-     *     zero without printing one full object id
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the
+     *     clone could not say whether it holds the branch, or at which commit
      */
     Optional<String> read(Path repo, String taskId) {
-        String ref = TaskBranchRefs.head(taskId);
-        GitCommandResult tip = runner.run(repo, "rev-parse", "--verify", "--quiet", ref);
-        // What leaves here passed the shape of a full object id (VerifiedTip): a zero exit that
-        // printed anything else is refused, never read as "no such branch" (FR17 of
-        // fix-terminal-receipt-convergence) — that answer would route the take to a recreate.
-        return tip.exitCode() == 0 ? Optional.of(VerifiedTip.shaped(ref, "rev-parse", tip)) : Optional.empty();
+        return refs.id(repo, TaskBranchRefs.head(taskId));
     }
 }

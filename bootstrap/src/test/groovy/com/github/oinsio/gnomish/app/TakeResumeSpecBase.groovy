@@ -133,6 +133,6 @@ abstract class TakeResumeSpecBase extends ResumeSpecFixtureBase {
      */
     protected TakeDecisionResume<ResumeBootstrap> newDecisionResume(
             TakeResumeRunner runner, PipelineDefinition definition) {
-        new TakeDecisionResume<>(new HostResumeMechanics(runner, taskGit, registeredClone, definition))
+        new TakeDecisionResume<>(new HostResumeMechanics(runner, taskGit, registeredClone))
     }
 }

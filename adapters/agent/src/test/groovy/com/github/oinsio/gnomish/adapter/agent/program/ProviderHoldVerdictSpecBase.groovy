@@ -13,10 +13,12 @@ import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.fake.InMemoryTaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
@@ -70,8 +72,8 @@ abstract class ProviderHoldVerdictSpecBase extends Specification {
 
     def stages = new MappedRounds(Role.TRANSFORM)
     def checks = new MappedRounds(Role.VERDICT)
-    def arbiter = new MappedArbiter()
     def persistence = new InMemoryAttemptPersistence()
+    def arbiter = new MappedArbiter(persistence)
     def listener = new RecordingEventListener()
 
     /** Each request answered by the next contract result, mapped through the one mapping in the given role. */
@@ -97,10 +99,19 @@ abstract class ProviderHoldVerdictSpecBase extends Specification {
         }
     }
 
-    /** A consult answered by the next contract result, mapped through the consult's one mapping. */
+    /**
+     * A consult answered by the next contract result, mapped through the consult's one mapping; a
+     * decision is applied through {@link InMemoryTaskRun} over the spec's persistence (design D23 of
+     * model-task-run-aggregate).
+     */
     static class MappedArbiter implements DecisionRound {
         final List<ExecutorResult> answers = []
         final List<Decision> recorded = []
+        final InMemoryTaskRun run
+
+        MappedArbiter(InMemoryAttemptPersistence persistence) {
+            this.run = new InMemoryTaskRun(CONTEXT, persistence)
+        }
 
         @Override
         ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
@@ -108,8 +119,9 @@ abstract class ProviderHoldVerdictSpecBase extends Specification {
         }
 
         @Override
-        void record(String taskId, Decision decision, TaskState reset) {
+        TaskRun record(String taskId, Decision decision) {
             recorded << decision
+            run.record(taskId, decision)
         }
     }
 

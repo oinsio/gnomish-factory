@@ -144,4 +144,48 @@ class GitObjectsCommitFailureSpec extends Specification implements GitObjectsFix
         def e = thrown(StaleTipException)
         e.message.contains('absent')
     }
+
+    // FR12 of fix-torn-pair-read (design D11): nobody moved the ref, so the failure is not a stale tip.
+    // Scenario: git/git-task-persistence / A ref store that cannot be opened hides no ref
+    def "FR12: a commit whose ref cannot be read fails as the read failed, not as a moved ref (#kind)"() {
+        given:
+        def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
+        def git = openGitObjects(bare, tempDir)
+        def base = git.resolveRef('refs/heads/base').get()
+        RefTables.cutInHalf(bare)
+
+        when:
+        git.commit(FixtureCommits.request(ref, expected ? Optional.of(base) : Optional.empty(), base,
+                [
+                    new TreeEdit.PutFile('f.txt', 'x'.bytes)
+                ], metadata()))
+
+        then:
+        def e = thrown(GitObjectsException)
+        !(e instanceof StaleTipException)
+        e.message.startsWith("could not read ${ref}: git show-ref exited 1: error: ")
+
+        where:
+        kind | ref | expected
+        'an update' | 'refs/heads/base' | true
+        'a creation' | 'refs/heads/gnomish/t1' | false
+    }
+
+    // Scenario: git/git-task-persistence / A tag of the same name does not stand in for a missing ref
+    def "FR12: a tag called by the full name of a missing ref does not refuse its creation"() {
+        given:
+        def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
+        def git = openGitObjects(bare, tempDir)
+        def base = git.resolveRef('refs/heads/base').get()
+        gitOutput(bare, 'tag', 'refs/heads/gnomish/t1', base.hex())
+
+        when:
+        def created = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
+                [
+                    new TreeEdit.PutFile('f.txt', 'x'.bytes)
+                ], metadata()))
+
+        then:
+        gitOutput(bare, 'show-ref', '--verify', '--hash', 'refs/heads/gnomish/t1') == created.hex()
+    }
 }

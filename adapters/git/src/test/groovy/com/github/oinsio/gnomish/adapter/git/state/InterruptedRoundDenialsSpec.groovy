@@ -6,6 +6,8 @@ import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
+import com.github.oinsio.gnomish.domain.engine.TaskRun
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -33,7 +35,7 @@ class InterruptedRoundDenialsSpec extends Specification {
     }
 
     private static TaskJsonDto document(List<Denial> denials) {
-        TaskJsonMapper.toDto(record(denials), null, null, false)
+        TaskJsonMapper.birth(record(denials))
     }
 
     private static List<Denial> listOf(TaskJsonDto dto) {
@@ -102,7 +104,7 @@ class InterruptedRoundDenialsSpec extends Specification {
     // Scenario: git/git-task-persistence / A task file without the list stays readable
     def "FR16: a task.json with no interrupted-round denials field reads with an empty list"() {
         given:
-        def json = '''{"version":1,"taskId":"T-1","title":"t","body":"b","createdAt":"2026-12-13T09:00:00Z",
+        def json = '''{"version":2,"taskId":"T-1","title":"t","body":"b","createdAt":"2026-12-13T09:00:00Z",
           "baseCommit":"abc123","decisions":[],"outcome":null,"lastEscalation":null}'''
 
         when:
@@ -128,8 +130,12 @@ class InterruptedRoundDenialsSpec extends Specification {
 
     // FR16, D16: a rewrite hands the record over whole, so the list is carried by type
     def "FR16: toDto carries the record's list, whatever the write decides"() {
+        given: 'the run a lifecycle write left, which decides the mark and holds no list'
+        def read = record([FIRST])
+        def run = new TaskRun(read.context(), StartStates.at('implement'), null, null, true)
+
         when:
-        def rewritten = TaskJsonMapper.toDto(record([FIRST]), null, null, true)
+        def rewritten = TaskJsonMapper.toDto(read, run)
 
         then:
         listOf(rewritten) == [FIRST]

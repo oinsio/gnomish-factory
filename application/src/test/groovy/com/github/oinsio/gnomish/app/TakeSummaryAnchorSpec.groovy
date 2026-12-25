@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -85,9 +86,13 @@ class TakeSummaryAnchorSpec extends Specification implements RunChainFakes {
 
     private TakeDispatcher dispatcher(RunAssembly assembly, TakeHeartbeat heartbeat) {
         def store = Stub(TaskStoreGit) {
-            taskRepository(_) >> Stub(TaskLifecycleStore)
+            // A Stub cannot make up an answer of the sealed RunChange; the run's End (task 9.5 of
+            // model-task-run-aggregate) is read by no caller, so the stand-in store answers none.
+            taskRepository(_) >> Stub(TaskLifecycleStore) {
+                apply(_, _) >> null
+            }
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
         def branches = Stub(TaskBranchGit) {
             locate(_, _) >> new BranchLocation.NotFound()

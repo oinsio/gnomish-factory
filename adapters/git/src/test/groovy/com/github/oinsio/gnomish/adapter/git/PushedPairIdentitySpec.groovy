@@ -23,8 +23,11 @@ import spock.lang.TempDir
  * scripts/linux-specs.sh}): the pair pushed again unchanged succeeds, the branch ahead with the
  * register unchanged moves the branch only, and a register behind origin's is refused with neither
  * ref moved.
+ *
+ * <p>FR4 of fix-torn-pair-read (design D3): the pair origin receives is the pair of one reading,
+ * whatever moves the clone's refs between the reading and the send.
  */
-class PushedPairIdentitySpec extends Specification implements PlumbingCommitFixture, RegisteredBranchFixture {
+class PushedPairIdentitySpec extends Specification implements PlumbingCommitFixture, RegisteredBranchFixture, PairMoveFixture {
 
     private static final String TASK = 'PROJ-1'
     private static final String BRANCH = 'gnomish/PROJ-1'
@@ -107,6 +110,40 @@ class PushedPairIdentitySpec extends Specification implements PlumbingCommitFixt
         atOrigin(REGISTER) == closing
         originContains(atOrigin(REGISTER))
         registeredId(clone, TASK) == closing
+    }
+
+    // The other writer lands at the last moment before git starts, so a push that names refs sends
+    //     the pair of that moment. In both pairs the tip and the register differ, so ids that
+    //     changed places are red too.
+    // Scenario: git/git-task-persistence / A closing commit landing during a push splits no pushed pair
+    def "FR4: a transaction that moves both refs before git sends the push changes no pushed pair"() {
+        given: 'a clone whose branch stands one gnome commit above its register'
+        def clone = initWorkingRepo(tempDir, 'clone')
+        commit(clone, 'a.txt', 'first')
+        addRemote(clone, 'origin', origin.toString())
+        def registered = currentHead(clone)
+        def gnome = plumbCommit(clone, registered, 'gnome work')
+        movePair(clone, TASK, gnome, registered)
+
+        and: 'another writer that lands a closing commit and more work above it'
+        def closing = plumbCommit(clone, gnome, 'closing commit')
+        def later = plumbCommit(clone, closing, 'later gnome work')
+        def racing = new ActsBeforePush(runner, {
+            movePair(clone, TASK, later, closing)
+        })
+
+        when:
+        def result = new ClosingPush(racing).push(clone, TASK)
+
+        then: 'the transaction did land before the send'
+        result.succeeded()
+        racing.hasActed()
+        gitOutput(clone, 'rev-parse', 'refs/heads/' + BRANCH) == later
+        registeredId(clone, TASK) == closing
+
+        and: 'origin holds the pair that was read'
+        atOrigin('refs/heads/' + BRANCH) == gnome
+        atOrigin(REGISTER) == registered
     }
 
     // D25's measured push facts, on the platform this spec runs on.

@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import groovy.transform.ImmutableOptions
 import java.time.Instant
 import spock.lang.Specification
@@ -73,7 +74,7 @@ abstract class AttemptPersistenceContract extends Specification implements PortC
             Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
         }
         // Each state ends with the round its persist records, as every round writer hands it over.
-        def s0 = TaskState.atStageStart('build').recordQualityFailure(record(0), ExecutorVersions.none())
+        def s0 = StartStates.at('build').recordQualityFailure(record(0), ExecutorVersions.none())
         def s1 = s0.recordQualityFailure(record(1), ExecutorVersions.none())
         def s2 = s1.recordQualityFailure(record(2), ExecutorVersions.none())
         [

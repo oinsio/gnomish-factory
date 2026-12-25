@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -80,7 +80,7 @@ class GitModeWorkspaceHygieneSpec extends Specification implements BareGitRepoFi
 
         when:
         runner.run(new RunOrder(cloneDir, null, pipeline(), false),
-                context, TaskState.atStageStart('build'))
+                context, StartStates.at('build'))
 
         then: 'the branch carries exactly one round commit on top of init'
         def tipSha = gitOutput(cloneDir, 'rev-parse', 'gnomish/HYG-1')
@@ -114,7 +114,7 @@ class GitModeWorkspaceHygieneSpec extends Specification implements BareGitRepoFi
 
         when:
         runner.run(new RunOrder(cloneDir, null, pipeline(), false),
-                context, TaskState.atStageStart('build'))
+                context, StartStates.at('build'))
 
         then: 'no leftover gnomish-scratch- directory anywhere under the worktree root'
         def worktree = expectedWorktree('HYG-2')

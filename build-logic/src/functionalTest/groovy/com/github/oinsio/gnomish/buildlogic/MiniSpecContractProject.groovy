@@ -158,7 +158,7 @@ The demo SHALL work, twice.
     GradleRunner commandLine(List<String> arguments) {
         GradleRunner.create()
                 .withProjectDir(dir.toFile())
-                .withArguments([*arguments, '--offline', '-g', GradleRunnerSupport.gradleUserHome()])
+                .withArguments([*arguments, '--offline', GradleRunnerSupport.NO_WATCH_FS, '-g', GradleRunnerSupport.gradleUserHome()])
                 .forwardOutput()
     }
 

@@ -176,8 +176,9 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
         channel = null;
         branch = null;
         sealed = null;
-        // Best-effort, idempotent: the sweep removes what a failed dispose left; unnamed, nothing exists.
-        name.named().ifPresent(created -> new ContainerEnvironmentDisposal(docker).dispose(created));
+        // Best-effort, idempotent: what a disposal left is named in one coded warning (D22 of
+        // model-task-run-aggregate) and the sweep removes it later; unnamed, nothing exists.
+        name.named().ifPresent(created -> new ContainerEnvironmentDisposal(docker).disposeReporting(created));
     }
 
     @Override

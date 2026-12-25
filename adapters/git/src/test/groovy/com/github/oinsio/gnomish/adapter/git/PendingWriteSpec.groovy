@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -30,7 +31,7 @@ class PendingWriteSpec extends Specification {
 
     def "FR20: the write's stage is the position's, its key and subject the last entry's"() {
         when:
-        def write = PendingWrite.of('T-1', TaskState.atStageStart('review').withPendingPolls([entry(0, 2), entry(3, 2)]))
+        def write = PendingWrite.of('T-1', StartStates.at('review').withPendingPolls([entry(0, 2), entry(3, 2)]))
 
         then:
         write.stage() == 'review'
@@ -49,14 +50,14 @@ class PendingWriteSpec extends Specification {
 
         where:
         breach | state || evidence
-        'with no pending entry' | TaskState.atStageStart('review') || 'the state carries no pending entry'
-        'not positioned at a stage' | new TaskState(new Position.AwaitingApproval('review'), 0, [], TaskState.atStageStart('review').totals(),
-        TaskState.atStageStart('review').executorVersions()).withPendingPolls([entry(0, 1)]) || 'the state is not positioned at a stage'
+        'with no pending entry' | StartStates.at('review') || 'the state carries no pending entry'
+        'not positioned at a stage' | StartStates.inFirstVisit(new Position.AwaitingApproval('review'), 0, [], StartStates.at('review').totals(),
+        StartStates.at('review').executorVersions()).withPendingPolls([entry(0, 1)]) || 'the state is not positioned at a stage'
     }
 
     def "FR20: a round with no snapshot is refused naming the stage and round"() {
         given:
-        def write = PendingWrite.of('T-1', TaskState.atStageStart('review').withPendingPolls([entry(0, 4)]))
+        def write = PendingWrite.of('T-1', StartStates.at('review').withPendingPolls([entry(0, 4)]))
 
         expect:
         write.noSnapshot().message.contains('no registered snapshot')
@@ -75,7 +76,7 @@ class PendingWriteSpec extends Specification {
     // entry lands above a verifiable snapshot, the round's own above its pending-round snapshot
     def "FR10: a #subject entry lands on a #close snapshot"() {
         given:
-        def write = PendingWrite.of('T-1', TaskState.atStageStart('review').withPendingPolls([last]))
+        def write = PendingWrite.of('T-1', StartStates.at('review').withPendingPolls([last]))
 
         expect:
         write.landsOn(Optional.of(closed(close))) == closed(close)
@@ -91,7 +92,7 @@ class PendingWriteSpec extends Specification {
     // pending round, or poll a finished one — refused before anything is written
     def "FR10: a #subject entry above a #close snapshot is refused, naming both"() {
         given:
-        def write = PendingWrite.of('T-1', TaskState.atStageStart('review').withPendingPolls([last]))
+        def write = PendingWrite.of('T-1', StartStates.at('review').withPendingPolls([last]))
 
         when:
         write.landsOn(Optional.of(closed(close)))
@@ -111,7 +112,7 @@ class PendingWriteSpec extends Specification {
 
     def "FR20: a round with no snapshot to land on is refused"() {
         given:
-        def write = PendingWrite.of('T-1', TaskState.atStageStart('review').withPendingPolls([roundEntry(4)]))
+        def write = PendingWrite.of('T-1', StartStates.at('review').withPendingPolls([roundEntry(4)]))
 
         when:
         write.landsOn(Optional.empty())

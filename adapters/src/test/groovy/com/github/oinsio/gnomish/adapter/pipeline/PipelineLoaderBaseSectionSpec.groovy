@@ -198,6 +198,27 @@ task-branch:
         ]
     }
 
+    // FR12 of fix-torn-pair-read (design D11): the operator learns of a default HEAD when the
+    //     configuration is loaded, and not from every task that is parked on it.
+    def "FR12: a default HEAD is a located error with #allowed"() {
+        given:
+        writePlanOnlyTree(tree("task-branch:\n  base:\n    default: HEAD\n${section}"))
+
+        when:
+        def outcome = loadConfigurationTree().outcome()
+
+        then:
+        renderedErrors(outcome) == [
+            "config.yaml: task-branch.base.default: invalid default 'HEAD': must not be 'HEAD', which names " +
+            'the checkout of a clone and never a branch or a tag; git itself refuses it as a branch name'
+        ]
+
+        where:
+        allowed | section
+        'nothing allowed' | ''
+        'a pattern that matches it' | '    allowed:\n      - pattern: "*"\n'
+    }
+
     // FR1: patterns compile at load, so a malformed one is a located error, not a claim-time surprise
     // Scenario: pipeline/pipeline-config / An invalid allowed pattern is a load error
     def "an invalid allowed pattern is a located error naming the violated rule"() {

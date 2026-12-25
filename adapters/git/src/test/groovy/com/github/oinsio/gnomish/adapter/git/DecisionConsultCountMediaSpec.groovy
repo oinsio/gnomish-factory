@@ -8,6 +8,8 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
@@ -38,7 +40,7 @@ class DecisionConsultCountMediaSpec extends Specification implements BareGitRepo
     private static TaskState consulted() {
         def asking = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [], ExecutorUsage.none(), [],
         Stop.none())
-        new TaskState(new Position.AtStage('implement'), 1, [asking], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 2)
+        new TaskState(new Position.AtStage('implement'), StageVisit.first(), 1, [asking], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 2)
     }
 
     private static TaskContext context() {
@@ -62,7 +64,7 @@ class DecisionConsultCountMediaSpec extends Specification implements BareGitRepo
         RegisteredClone registered = RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir)
         def repository = new GitTaskRepository(runner, registered, ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(context(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), consulted())
-        repository.appendDecision('PROJ-1', decision(), consulted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision()))
         gitOutput(registered.worktrees().resolve('PROJ-1'), 'show', 'HEAD:' + STATE)
     }
 
@@ -81,7 +83,7 @@ class DecisionConsultCountMediaSpec extends Specification implements BareGitRepo
                 ClaimEpochSource.NONE)
         repository.createTask(context(), TaskStart.commit(bareDir, 'refs/heads/base'),
                 new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), consulted())
-        repository.appendDecision('PROJ-1', decision(), consulted().resetAttempts())
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision()))
         gitOutput(bareDir, 'show', 'refs/heads/gnomish/PROJ-1:' + STATE)
     }
 
@@ -92,7 +94,7 @@ class DecisionConsultCountMediaSpec extends Specification implements BareGitRepo
         def objects = objectsAppend()
 
         then: 'each medium recorded the reset state with the count'
-        read(host) == consulted().resetAttempts()
+        read(host) == consulted().decided()
         read(host).consultsUsed() == 2
         read(host).attempts().isEmpty()
 

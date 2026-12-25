@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.adapter.git
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -9,10 +8,14 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gittransfer.GitTransfer
@@ -65,9 +68,9 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, TaskState.atStageStart('implement'))
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
-                new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, StartStates.at('implement'))
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
         gitOutput(clone, 'push', 'origin', "${HEAD}:${HEAD}", "${REGISTER}:${REGISTER}")
     }
 
@@ -113,7 +116,7 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
         assert gitOutput(clone, 'rev-parse', HEAD) == merge
 
         when: 'the resume writes its first closing commit'
-        repository.resumeFrom(TASK, TaskState.atStageStart('implement'))
+        repository.apply(TASK, new RunCommand.ReturnWithoutReply())
 
         then: 'the boundary violation names the commit and says the range was not admitted by this clone'
         def violation = thrown(RoundBoundaryViolationException)
@@ -133,8 +136,8 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
         def registered = gitOutput(clone, 'rev-parse', REGISTER)
 
         when:
-        repository.recordOutcome(TASK, new TaskOutcome.Aborted(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
-                new AttemptKey(TASK, 'implement', 0), UntrustedText.factory('range refused')), TrackerWrite.OWED)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
+                new AttemptKey(TASK, 'implement', 0), UntrustedText.factory('range refused'))), TrackerWrite.OWED))
 
         then: 'the outcome commit stands on the tip, and the branch and the register both name it'
         def tip = gitOutput(clone, 'rev-parse', HEAD)
@@ -150,7 +153,7 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
     // Scenario: git/git-task-persistence / A clean admitted range passes the resume
     def "FR18: a range the clone's own mid-round admission took passes the resume's lifecycle commit"() {
         given: "the task's round is open: the escalation consumed, the register at the resumed commit"
-        repository.resumeFrom(TASK, TaskState.atStageStart('implement'))
+        repository.apply(TASK, new RunCommand.ReturnWithoutReply())
         def resumed = gitOutput(clone, 'rev-parse', REGISTER)
 
         and: 'a gnome commit admitted mid-round: the branch above the register'
@@ -158,12 +161,11 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
 
         expect: 'a range above an open round (no round recorded yet) is its gnome range, not a foreign range (FR23)'
         new GitTaskBranches(new GitProcessRunner(), ClaimEpochSource.NONE, VirtualTimeGitRetries.gitInfrastructure())
-                .classifyShape(clone, TASK) == new BranchShape.Created()
+                .classifyShape(clone, TASK) == new BranchShape.Run(new RunState.Created())
         gitOutput(clone, 'rev-parse', REGISTER) == resumed
 
         when: "the resume's lifecycle commit closes the round"
-        repository.recordOutcome(TASK, new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'),
-                TrackerWrite.NONE)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.NONE))
 
         then: 'the commit lands on the tip, and the branch and the register both name it'
         def tip = gitOutput(clone, 'rev-parse', HEAD)
@@ -178,7 +180,7 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
         git.calls.clear()
 
         when:
-        repository.resumeFrom(TASK, TaskState.atStageStart('implement'))
+        repository.apply(TASK, new RunCommand.ReturnWithoutReply())
 
         then: 'the commit landed, and no git invocation walked a range'
         gitOutput(clone, 'rev-parse', REGISTER) == gitOutput(clone, 'rev-parse', HEAD)

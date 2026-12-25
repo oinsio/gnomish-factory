@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
+import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.io.Serial;
 
@@ -11,7 +13,7 @@ import java.io.Serial;
  * exception, carrying the taskId, the attempt's stage/round, and (when available) the failing
  * git command's captured stderr for diagnosis.
  *
- * <p>Implements FR2, NFR-R1 of add-git-workflow.
+ * <p>Implements FR2, NFR-R1 of add-git-workflow; FR8, UX2 of fix-torn-pair-read.
  */
 public final class GitPersistFailedException extends RuntimeException {
 
@@ -42,5 +44,26 @@ public final class GitPersistFailedException extends RuntimeException {
         super(
                 "failed to persist round " + stage + "#" + round + " for taskId \"" + taskId + "\" (" + reason + ")",
                 cause);
+    }
+
+    /**
+     * The round a reading of which git refused: the pair, or the tree of the registered commit ({@link
+     * WriteReading}). The message carries the refusal's own text, that is the
+     * git command, how it ended and its words, because the operator is shown messages and not causes.
+     *
+     * @param key the attempt that could not be persisted
+     * @param step the git command that failed
+     * @param unread the refusal of the read, kept as the cause
+     * @return the failure to throw
+     */
+    static GitPersistFailedException unread(AttemptKey key, String step, BranchTipUnavailableException unread) {
+        var failure = new GitPersistFailedException(
+                key.taskId(),
+                key.stage(),
+                key.attempt(),
+                step,
+                UntrustedText.factory("task branch read: " + unread.getMessage()));
+        failure.initCause(unread);
+        return failure;
     }
 }

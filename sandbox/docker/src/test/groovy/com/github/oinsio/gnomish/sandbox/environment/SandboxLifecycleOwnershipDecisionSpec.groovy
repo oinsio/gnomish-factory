@@ -27,7 +27,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
         ]
         verdicts[0].reason() == 'task awaits a human, running under no live tenure'
         docker.runs.any { it.contains('stop') }
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     def "D15 row 6: a stopped box of a waiting task is not aged, however old"() {
@@ -40,7 +40,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
         ]
         verdicts[0].reason() == OwnershipVerdict.AWAITING_HUMAN.reason()
         docker.runs.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     def "D15 row 6: a remnant of a waiting task is not aged, however old"() {
@@ -53,7 +53,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
         ]
         verdicts[0].reason() == OwnershipVerdict.AWAITING_HUMAN.reason()
         docker.runs.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     def "D15 row 3: a running unstamped container is never stopped by ownership"() {
@@ -82,7 +82,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
             'unstamped stopped',
             'unstamped remnant'
         ]
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     def "D15 row 5: a failed listing leaves a tracked remnant unjudged, naming the tracker"() {

@@ -1,16 +1,17 @@
 package com.github.oinsio.gnomish.app
 
 import ch.qos.logback.classic.Level
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -52,7 +53,7 @@ class ResumeDecisionCommitSpec extends Specification {
     //     past the pipeline's end to no stage
     def "a reply at #position is stamped with stage #stage and the tracker author"() {
         when:
-        def decision = ResumeDecisionCommit.decisionFor(new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), null, CONTEXT, 'go on', AT)
+        def decision = ResumeDecisionCommit.decisionFor(StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), null, CONTEXT, 'go on', AT)
 
         then:
         decision.body() == 'go on'
@@ -71,7 +72,7 @@ class ResumeDecisionCommitSpec extends Specification {
     //     a decision request only
     def "a reply consuming #consumed records question #question"() {
         when:
-        def decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), consumed, CONTEXT, 'refactor', AT)
+        def decision = ResumeDecisionCommit.decisionFor(StartStates.at('build'), consumed, CONTEXT, 'refactor', AT)
 
         then:
         decision.answers()?.question()?.forLog() == question
@@ -85,20 +86,6 @@ class ResumeDecisionCommitSpec extends Specification {
         null || null | null
     }
 
-    def "appendTo returns a copy of the context with the decision last"() {
-        given:
-        def context = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
-        def decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, CONTEXT, 'go on', AT)
-
-        when:
-        def appended = ResumeDecisionCommit.appendTo(context, decision)
-
-        then:
-        appended.decisions() == [decision]
-        appended.taskId() == 'PROJ-1'
-        context.decisions().isEmpty()
-    }
-
     // FR8, FR9 of add-decision-arbiter: the line is judged against the resumed context's decisions
     def "a reply naming record 3 of the three the context records supersedes it, and nothing is reported"() {
         given:
@@ -107,7 +94,7 @@ class ResumeDecisionCommitSpec extends Specification {
 
         when:
         def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
-            decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, recording(3), reply, AT)
+            decision = ResumeDecisionCommit.decisionFor(StartStates.at('build'), null, recording(3), reply, AT)
         }
 
         then:
@@ -125,7 +112,7 @@ class ResumeDecisionCommitSpec extends Specification {
 
         when:
         def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
-            decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, recording(3), reply, AT)
+            decision = ResumeDecisionCommit.decisionFor(StartStates.at('build'), null, recording(3), reply, AT)
         }
 
         then:
@@ -153,7 +140,7 @@ class ResumeDecisionCommitSpec extends Specification {
 
         when:
         def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
-            decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, recording(3), line, AT)
+            decision = ResumeDecisionCommit.decisionFor(StartStates.at('build'), null, recording(3), line, AT)
         }
 
         then:

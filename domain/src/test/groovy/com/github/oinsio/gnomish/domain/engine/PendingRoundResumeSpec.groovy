@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
@@ -47,7 +48,7 @@ class PendingRoundResumeSpec extends PendingTransformRoundSpecBase {
                 listener, persistence, VirtualTimeEquipment.on(clock, sleeper), AttemptDelivery.assumedDelivered(),
                 described, identity(restored), BOUNDS)
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(5), [STAGE]), CONTEXT,
-        TaskState.atStageStart('build').withPendingPolls([recorded]), new FakeWorkspace(), ports)
+        StartStates.at('build').withPendingPolls([recorded]), new FakeWorkspace(), ports)
     }
 
     def "FR11: a pending round the run's cell was restored with continues its recorded key with no start"() {
@@ -101,7 +102,7 @@ class PendingRoundResumeSpec extends PendingTransformRoundSpecBase {
         persistence.entries.isEmpty()
         persistence.pending.isEmpty()
         outcome instanceof TaskOutcome.Escalated
-        outcome.finalState().position() == TaskState.atStageStart('build').position()
+        outcome.finalState().position() == StartStates.at('build').position()
     }
 
     // FR11, NFR-R3 (item 13: identity, never presence): an entry is continued only when it names the

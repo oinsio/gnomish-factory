@@ -15,10 +15,10 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace
@@ -182,7 +182,7 @@ class ProgramCheckGuardProbeSpec extends Specification implements LocalGitRepoFi
         def ports = new EnginePorts(port, new RecordingEventListener(),
                 new InMemoryAttemptPersistence(), time, RoundIdentity.inPlace())
         def context = new TaskContext('TASK-7', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
-        new Engine().run(definition, context, TaskState.atStageStart('build'), {
+        new Engine().run(definition, context, StartStates.at('build'), {
             -> commit
         } as AttemptCommitWorkspace,
         ports)

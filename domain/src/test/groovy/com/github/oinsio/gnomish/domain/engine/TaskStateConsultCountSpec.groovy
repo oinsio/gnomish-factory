@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import java.time.Instant
 import spock.lang.Specification
@@ -22,7 +24,7 @@ class TaskStateConsultCountSpec extends Specification {
     }
 
     static TaskState consulted(Position position, int consults) {
-        new TaskState(position, 1, [
+        StartStates.inFirstVisit(position, 1, [
             round(AttemptRecord.Result.QUALITY_FAILURE)
         ], UsageSnapshot.EMPTY,
         ExecutorVersions.none(), [], consults)
@@ -31,8 +33,8 @@ class TaskStateConsultCountSpec extends Specification {
     // NFR-C1: a stage starts with no consult, and the short form is a stage no arbiter was consulted in
     def "NFR-C1: a starting state and the short constructor carry no consult"() {
         expect:
-        TaskState.atStageStart('build').consultsUsed() == 0
-        new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).consultsUsed() == 0
+        StartStates.at('build').consultsUsed() == 0
+        StartStates.at('build').consultsUsed() == 0
     }
 
     // NFR-C1, D12: the consult is counted in the value that records its asking round, unburned
@@ -47,7 +49,7 @@ class TaskStateConsultCountSpec extends Specification {
         then:
         next.consultsUsed() == 2
         next.attemptsUsed() == 1
-        next.attempts().last() == asking
+        next.attempts().last() == asking.inVisit(state.visit().number())
         next.position() == state.position()
         def unburned = state.recordUnburnedRound(asking, ExecutorVersions.none())
         next.totals() == unburned.totals()
@@ -71,8 +73,11 @@ class TaskStateConsultCountSpec extends Specification {
         'recordQualityFailure'| new Position.AtStage('build') | { TaskState s ->
             s.recordQualityFailure(round(AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
         }
-        'resetAttempts' | new Position.AtStage('build') | { TaskState s ->
-            s.resetAttempts()
+        'decided' | new Position.AtStage('build') | { TaskState s ->
+            s.decided()
+        }
+        'resumed' | new Position.AtStage('build') | { TaskState s ->
+            s.resumed()
         }
         'withPendingPolls' | new Position.AtStage('build') | { TaskState s ->
             s.withPendingPolls([])
@@ -80,20 +85,23 @@ class TaskStateConsultCountSpec extends Specification {
         'startOfStage' | new Position.AtStage('build') | { TaskState s ->
             s.startOfStage()
         }
-        'approveGate' | new Position.AwaitingApproval('build') | { TaskState s ->
-            s.approveGate(DEFINITION)
+        'approved' | new Position.AwaitingApproval('build') | { TaskState s ->
+            s.approved(DEFINITION)
         }
     }
 
     // D12: the reset that rides a decision commit keeps the count beside the emptied attempts
-    def "D12: resetAttempts empties the attempts and keeps the consult count in the same value"() {
+    def "D12: #transition empties the attempts and keeps the consult count in the same value"() {
         when:
-        def reset = consulted(new Position.AtStage('build'), 3).resetAttempts()
+        def reset = consulted(new Position.AtStage('build'), 3)."$transition"()
 
         then:
         reset.attemptsUsed() == 0
         reset.attempts().isEmpty()
         reset.consultsUsed() == 3
+
+        where:
+        transition << ['decided', 'resumed']
     }
 
     // NFR-C1: the budget is per stage — a move to another stage starts it over
@@ -103,15 +111,14 @@ class TaskStateConsultCountSpec extends Specification {
 
         where:
         writer | transition
-        'advanceTo' | { TaskState s ->
-            s.advanceTo(new Position.AtStage('test'))
-        }
         'recordPassAndAdvance' | { TaskState s ->
-            s.recordPassAndAdvance(round(AttemptRecord.Result.PASSED), new Position.AtStage('test'), ExecutorVersions.none())
+            def definition = PassPipelines.auto('build', 'test')
+            s.recordPassAndAdvance(round(AttemptRecord.Result.PASSED), definition.findStage('build'), definition,
+                    ExecutorVersions.none())
         }
         'startOfStage' | { TaskState s ->
-            new TaskState(new Position.AtStage('test'), 0, [
-                round(AttemptRecord.Result.PASSED)
+            new TaskState(new Position.AtStage('test'), new StageVisit(2, VisitOpening.ADVANCED), 0, [
+                round(AttemptRecord.Result.PASSED).inVisit(1)
             ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 2).startOfStage()
         }
     }

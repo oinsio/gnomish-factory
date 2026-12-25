@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import spock.lang.Specification
 
 /**
@@ -21,7 +22,7 @@ class EngineResumedStateSpec extends Specification {
 
     def "a pending commit of a second stage's first round keeps its entries through the normalization"() {
         given: 'the previous stage\'s pass rides the state, as the snapshot registered it'
-        def recorded = pendingAt(new Position.AtStage('test'), AttemptRecord.Result.PASSED)
+        def recorded = TaskStatePendingPollsSpec.pendingAfterPass(new Position.AtStage('test'))
 
         when:
         def resumed = Engine.resumedFrom(recorded)
@@ -48,7 +49,7 @@ class EngineResumedStateSpec extends Specification {
 
     def "a live state carries no entry and is unchanged"() {
         given:
-        def live = TaskState.atStageStart('build')
+        def live = StartStates.at('build')
 
         expect:
         Engine.resumedFrom(live).is(live)

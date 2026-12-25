@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -44,7 +45,7 @@ class DeliveredCleanupSpec extends Specification {
         cleanup.cleanUp(CLONE_DIR, BRANCH)
 
         then:
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * store.finishCleanup('PROJ 1')
@@ -78,11 +79,11 @@ class DeliveredCleanupSpec extends Specification {
         shape << [
             new BranchShape.Delivered(),
             new BranchShape.Bare(),
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.AwaitingApproval(),
-            new BranchShape.Parked(),
-            new BranchShape.Answered(),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.AwaitingApproval()),
+            new BranchShape.Run(new RunState.Parked()),
+            new BranchShape.Run(new RunState.Answered()),
             new BranchShape.Unknown('unreadable'),
             new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40),
             new BranchShape.Corrupt('refused'),
@@ -101,7 +102,7 @@ class DeliveredCleanupSpec extends Specification {
 
         then:
         2 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >>> [
-            new BranchShape.CompletedUncleaned(),
+            new BranchShape.Run(new RunState.CompletedUncleaned()),
             new BranchShape.Delivered()
         ]
         1 * store.finishCleanup('PROJ 1') >> { throw lost }
@@ -129,7 +130,7 @@ class DeliveredCleanupSpec extends Specification {
         cleanup.cleanUp(CLONE_DIR, BRANCH)
 
         then:
-        2 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        2 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ 1') >> { throw broken }
         0 * disposal._
         def thrown = thrown(GitTaskRepositoryException)
@@ -142,7 +143,7 @@ class DeliveredCleanupSpec extends Specification {
         cleanup.cleanUpIfFinished(CLONE_DIR, BRANCH, observed)
 
         then:
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ 1')
         1 * disposal.dispose('PROJ-1')
 

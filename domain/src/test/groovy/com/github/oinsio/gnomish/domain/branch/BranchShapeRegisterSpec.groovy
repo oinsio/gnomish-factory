@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.branch
 
+import com.github.oinsio.gnomish.domain.engine.RunState
 import spock.lang.Specification
 
 /**
@@ -19,9 +20,7 @@ class BranchShapeRegisterSpec extends Specification {
     def classifier = new BranchShapeClassifier()
 
     private static BranchTipFacts withRelation(BranchTipFacts facts, TipRelation relation) {
-        new BranchTipFacts(facts.taskEnvelope(), facts.stateEnvelope(), facts.recordedOutcome(),
-                facts.recordedPosition(), facts.roundsRecorded(), facts.decisionsRecorded(),
-                facts.registeredCleanup(), relation)
+        new BranchTipFacts(facts.taskEnvelope(), facts.stateEnvelope(), facts.run(), facts.taskRecordsOutcome(), facts.registeredCleanup(), relation)
     }
 
     private static List<BranchTipFacts> atRegister() {
@@ -30,8 +29,13 @@ class BranchShapeRegisterSpec extends Specification {
         }
     }
 
+    /** A run parked, aborted or at a gate: no factory writer moves its branch without the register (D19). */
     private static boolean awaitsHuman(BranchShape shape) {
-        shape instanceof BranchShape.Parked || shape instanceof BranchShape.AwaitingApproval
+        shape in [
+            new BranchShape.Run(new RunState.Parked()),
+            new BranchShape.Run(new RunState.Aborted()),
+            new BranchShape.Run(new RunState.AwaitingApproval())
+        ]
     }
 
     // FR13: the commits above the register are the open round's gnome range — never classified —
@@ -54,7 +58,7 @@ class BranchShapeRegisterSpec extends Specification {
     //     factory writer put the commits, so the range is foreign, named by both ids, and never the
     //     registered shape, never Unknown.
     // Scenario: lifecycle/task-branch-contract / Commits pushed onto a parked task's branch are a foreign range
-    def "FR23: a tip above a Parked or AwaitingApproval register is a ForeignRange naming the register and the tip"() {
+    def "FR23: a tip above a Parked, Aborted or AwaitingApproval register is a ForeignRange naming the register and the tip"() {
         given:
         def tips = atRegister().findAll { awaitsHuman(classifier.classify(it)) }
 
@@ -65,10 +69,11 @@ class BranchShapeRegisterSpec extends Specification {
 
         then:
         tips.collect {
-            classifier.classify(it).class
+            classifier.classify(it)
         }.toSet() == [
-            BranchShape.Parked,
-            BranchShape.AwaitingApproval
+            new BranchShape.Run(new RunState.Parked()),
+            new BranchShape.Run(new RunState.Aborted()),
+            new BranchShape.Run(new RunState.AwaitingApproval())
         ].toSet()
         shapes.every { it == new BranchShape.ForeignRange(REGISTER_ID, TIP_ID) }
     }
@@ -79,13 +84,14 @@ class BranchShapeRegisterSpec extends Specification {
     def "FR23: a tip above an Answered register stays Answered and is never a ForeignRange"() {
         given:
         def answered = atRegister().findAll {
-            classifier.classify(it) == new BranchShape.Answered()
+            classifier.classify(it) == new BranchShape.Run(new RunState.Answered())
         }
 
         expect:
         !answered.isEmpty()
         answered.every {
-            classifier.classify(withRelation(it, new TipRelation.AboveRegister(REGISTER_ID, TIP_ID))) == new BranchShape.Answered()
+            classifier.classify(withRelation(it, new TipRelation.AboveRegister(REGISTER_ID, TIP_ID))) ==
+            new BranchShape.Run(new RunState.Answered())
         }
     }
 

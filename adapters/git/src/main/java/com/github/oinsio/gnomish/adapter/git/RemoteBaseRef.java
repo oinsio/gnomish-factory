@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.app.port.git.BaseRefKind;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -13,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * ls-remote origin refs/heads/<n> refs/tags/<n>} (design D11a).
  *
  * <p>Classifying before fetching, rather than trying a branch refspec and reading absence out of a
- * failed fetch, is the rule {@link TaskBranchLocator} and {@link RemoteBranchTip} already carry:
+ * failed fetch, is the rule {@link UndeliveredFetchClassifier} and {@link RemoteBranchTip} already carry:
  * only a remote that actually answered may put a ref's absence on the record. It also makes the
  * collision arm expressible at all — and that arm is the security half. Git resolves an unqualified
  * ambiguous name <em>to the tag</em>, silently; a factory inheriting that preference would let
@@ -24,9 +25,6 @@ import org.jspecify.annotations.Nullable;
  */
 @UntrustedParser
 final class RemoteBaseRef {
-
-    private static final String HEADS = "refs/heads/";
-    private static final String TAGS = "refs/tags/";
 
     /** {@code <sha>\t<ref>} — {@code ls-remote}'s only output shape. */
     private static final Pattern REF_LINE = Pattern.compile("^(\\S+)\\s+(\\S+)$");
@@ -82,9 +80,11 @@ final class RemoteBaseRef {
      * @return the namespace answer, or why none could be established
      */
     Held read(Path cloneDir, String name, boolean branches, boolean tags) {
+        String branchRef = BaseRefKind.BRANCH.fullRefName(name).orElseThrow();
+        String tagRef = BaseRefKind.TAG.fullRefName(name).orElseThrow();
         GitCommandResult refs = branches && tags
-                ? LsRemote.refs(runner, cloneDir, HEADS + name, TAGS + name)
-                : LsRemote.refs(runner, cloneDir, (branches ? HEADS : TAGS) + name);
+                ? LsRemote.refs(runner, cloneDir, branchRef, tagRef)
+                : LsRemote.refs(runner, cloneDir, branches ? branchRef : tagRef);
         if (refs.termination() != Termination.EXITED || refs.exitCode() != 0) {
             // A clone with no origin was never going to answer, and re-asking it spends an
             // infrastructure budget on a settled fact — the same split the default-branch read makes.
@@ -95,16 +95,16 @@ final class RemoteBaseRef {
         }
         @Nullable
         String branch =
-                branches ? commitAt(refs.stdout().forParsing(), HEADS + name).orElse(null) : null;
+                branches ? commitAt(refs.stdout().forParsing(), branchRef).orElse(null) : null;
         @Nullable
-        String tag = tags ? commitAt(refs.stdout().forParsing(), TAGS + name).orElse(null) : null;
+        String tag = tags ? commitAt(refs.stdout().forParsing(), tagRef).orElse(null) : null;
         // A listed ref whose first field is no full object id is neither a base nor an absence
         // (FR17 of fix-terminal-receipt-convergence): the read answered nothing usable about it.
         if (branch != null && !VerifiedTip.isObjectId(branch)) {
-            return malformed(HEADS + name);
+            return malformed(branchRef);
         }
         if (tag != null && !VerifiedTip.isObjectId(tag)) {
-            return malformed(TAGS + name);
+            return malformed(tagRef);
         }
         return classify(branch, tag);
     }

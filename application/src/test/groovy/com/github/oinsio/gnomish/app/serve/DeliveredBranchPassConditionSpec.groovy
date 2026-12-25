@@ -1,8 +1,10 @@
 package com.github.oinsio.gnomish.app.serve
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -30,8 +32,8 @@ class DeliveredBranchPassConditionSpec extends DeliveredBranchPassWorld {
 
         then: 'the first branch meets the refusal, the second is still visited'
         1 * branches.list(CLONE_DIR) >> [
-            row('PROJ-1', new BranchShape.CompletedUncleaned()),
-            row('PROJ-2', new BranchShape.CompletedUncleaned())
+            row('PROJ-1', new BranchShape.Run(new RunState.CompletedUncleaned())),
+            row('PROJ-2', new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
         1 * branches.locate(CLONE_DIR, 'PROJ-1') >> { throw refusal() }
         1 * branches.locate(CLONE_DIR, 'PROJ-2') >> local('PROJ-2')
@@ -79,18 +81,25 @@ class DeliveredBranchPassConditionSpec extends DeliveredBranchPassWorld {
         conditionLogs.detach()
     }
 
-    def "NFR-R2: an unclassified failure of the listing still fails the tick and opens no condition"() {
+    // FR12, FR14 of fix-torn-pair-read: an empty listing git could not confirm is such a failure.
+    def "NFR-R2: an unclassified failure of the listing still fails the tick and opens no condition: #failure.class.simpleName"() {
         given:
-        def failure = new IllegalStateException('git for-each-ref crashed')
         branches.list(CLONE_DIR) >> { throw failure }
 
         when:
         pass.run(Set.of())
 
         then:
-        def thrownFailure = thrown(IllegalStateException)
+        def thrownFailure = thrown(RuntimeException)
         thrownFailure.is(failure)
         conditions.openPreconditions().isEmpty()
+        !conditions.remote().isOpen()
+
+        where:
+        failure << [
+            new IllegalStateException('git for-each-ref crashed'),
+            new BranchTipUnavailableException('refs/heads/gnomish/*', 'show-ref', 2, 'git listed no ref')
+        ]
     }
 
     def "FR17: an open remote gate is no precondition, so the pass still runs"() {

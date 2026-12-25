@@ -21,6 +21,14 @@ class HarvestAdmissionSpec extends Specification {
     static final String REGISTER = 'a' * 40
     static final String TIP = 'b' * 40
     static final String TOP = 'c' * 40
+    static final String HEAD = 'refs/heads/gnomish/PROJ-1'
+    static final String REGISTER_REF = 'refs/gnomish-factory/PROJ-1'
+    /** The one command that reads the branch and its register (design D1 of fix-torn-pair-read). */
+    static final List<String> PAIR_READ = [
+        'show-ref',
+        HEAD,
+        REGISTER_REF
+    ]
     static final String SEP = '\u001f'
     static final AttemptKey KEY = new AttemptKey(TASK, 'implement', 0)
     static final AdmissionRule MID_ROUND = AdmissionRule.midRound(KEY, RoundToken.of(TIP))
@@ -29,37 +37,26 @@ class HarvestAdmissionSpec extends Specification {
     private static ScriptedGit clone(@DelegatesTo(ScriptedGit) Closure rows = {}) {
         def git = new ScriptedGit()
         git.with(rows)
-        git.answer([
-            'rev-parse',
-            '--verify',
-            '--quiet',
-            'refs/gnomish-factory/PROJ-1^{commit}'
-        ], 0, REGISTER + '\n')
-        .answer([
-            'rev-parse',
-            '--verify',
-            '--quiet',
-            'refs/heads/gnomish/PROJ-1^{commit}'
-        ], 0, TIP + '\n')
-        .answer([
-            'merge-base',
-            '--is-ancestor',
-            TOP,
-            TIP
-        ], 1)
-        .answer(['merge-base', '--is-ancestor'], 0)
-        .answer([
-            'log',
-            '--no-color',
-            '--format=*'
-        ], 0, "${TOP}${SEP}${TIP}${SEP}gnome round\n")
-        .answer([
-            'log',
-            '--no-color',
-            '--no-renames'
-        ], 0, '')
-        .answer(['cat-file'], 1)
-        .answer(['update-ref', '--stdin'], 0)
+        git.answer(PAIR_READ, 0, "${REGISTER} ${REGISTER_REF}\n${TIP} ${HEAD}\n")
+                .answer([
+                    'merge-base',
+                    '--is-ancestor',
+                    TOP,
+                    TIP
+                ], 1)
+                .answer(['merge-base', '--is-ancestor'], 0)
+                .answer([
+                    'log',
+                    '--no-color',
+                    '--format=*'
+                ], 0, "${TOP}${SEP}${TIP}${SEP}gnome round\n")
+                .answer([
+                    'log',
+                    '--no-color',
+                    '--no-renames'
+                ], 0, '')
+                .answer(['cat-file'], 1)
+                .answer(['update-ref', '--stdin'], 0)
     }
 
     private static AdmittedRange admit(ScriptedGit git, AdmissionRule rule = MID_ROUND) {
@@ -159,20 +156,10 @@ class HarvestAdmissionSpec extends Specification {
         where:
         row | says | rows
         'no register' | 'no register' | {
-            answer([
-                'rev-parse',
-                '--verify',
-                '--quiet',
-                'refs/gnomish-factory/PROJ-1^{commit}'
-            ], 1, '', 'no register here')
+            showsNoRegister(TIP)
         }
         'no branch' | 'no branch here' | {
-            answer([
-                'rev-parse',
-                '--verify',
-                '--quiet',
-                'refs/heads/gnomish/PROJ-1^{commit}'
-            ], 1, '', 'no branch here')
+            answer(PAIR_READ, 1, '', 'no branch here')
         }
         'a failed descent check' | 'bad object' | {
             answer([
@@ -282,14 +269,8 @@ class HarvestAdmissionSpec extends Specification {
 
     def "FR13: the quarantine is read by its one name, and a quarantine that does not resolve refuses"() {
         given:
-        def git = new ScriptedGit()
-                .answer([
-                    'rev-parse',
-                    '--verify',
-                    '--quiet',
-                    'refs/gnomish-quarantine/PROJ-1'
-                ], 0, TOP + '\n')
-        def empty = new ScriptedGit().answer(['rev-parse'], 1)
+        def git = new ScriptedGit().holds('refs/gnomish-quarantine/PROJ-1', TOP)
+        def empty = new ScriptedGit().misses('refs/gnomish-quarantine/PROJ-1')
 
         expect:
         new HarvestAdmission(git, CLONE).quarantined(TASK) == TOP

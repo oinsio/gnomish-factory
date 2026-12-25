@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -16,8 +15,11 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -97,8 +99,8 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
         String base = currentBranch(projectDir)
         TaskLifecycleStore store = medium.store(clone, taskId)
         store.createTask(context(taskId), TaskStart.commit(projectDir, base),
-                TaskStart.pin(base, BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        store.recordOutcome(taskId, new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY), TrackerWrite.OWED)
+                TaskStart.pin(base, BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        store.apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         medium.seedWorkspace(taskId)
         assert shape(taskId) == 'CompletedUncleaned'
         assert !medium.workspaceGone(clone, taskId): 'the seeded workspace must exist for its removal to mean anything'
@@ -124,18 +126,19 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
     }
 
     String shape(String taskId = TASK_ID) {
-        git.branches().classifyShape(projectDir, taskId).class.simpleName
+        git.branches().classifyShape(projectDir, taskId).label()
     }
 
     /**
      * The shape of the branch at the remote-tracking ref the clone already holds, read without a
      * lookup: {@link #shape} locates first, and a locate of a branch with no local head runs the
-     * touchpoint fetch, which lands the register and would erase the posture it is asked about.
+     * touchpoint fetch, which lands the register and would erase the posture it is asked about. That
+     * posture is a tracking ref with no register beside it, so the location carries none.
      */
     String shapeAtHeldTracking(String taskId = TASK_ID) {
-        git.branches().classifyShape(projectDir, taskId, new BranchLocation.RemoteTracking(trackingRef(taskId),
-                new BranchLocation.OriginRead.Observed(gitOutput(projectDir, 'rev-parse', trackingRef(taskId)))))
-                .class.simpleName
+        git.branches().classifyShape(projectDir, taskId, new BranchLocation.RemoteTracking(
+                        new BranchLocation.OriginRead.Observed(gitOutput(projectDir, 'rev-parse', trackingRef(taskId)), Optional.empty())))
+                .label()
     }
 
     boolean workspaceGone() {

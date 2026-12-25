@@ -1,21 +1,22 @@
 package com.github.oinsio.gnomish.app.port.tracker;
 
 /**
- * Why a task was parked into {@link TrackerTaskState.AwaitingHuman}: {@link
- * #ESCALATION} — a human decision is needed ({@code AttemptsExhausted} or
- * {@code DecisionNeeded} engine escalation kinds); {@link #CHECKPOINT} — a
- * {@code manual} pipeline pause; {@link #INFRA} — an environment or pipeline
- * problem needs a fix before retrying ({@code CannotVerify}, {@code
- * CannotExecute}, {@code PipelineMismatch} escalation kinds, or the K-abort
- * fuse). The split matters for resume: an {@code ESCALATION} or {@code
- * CHECKPOINT} park resumes on the human's decision text (or the return itself
- * for a checkpoint); an {@code INFRA} park resumes as a bare retry with no
- * decision text required (design D3).
+ * Why the tracker shows a task as awaiting a human ({@link TrackerTaskState.AwaitingHuman}), the
+ * glossary's park reason: {@link #ESCALATION} when the task itself stopped (a spent attempt limit,
+ * a question, a spent budget); {@link #CHECKPOINT} at a {@code manual} gate; {@link #INFRA} when
+ * the environment or the pipeline needs a fix ({@code CannotVerify}, {@code CannotExecute}, {@code
+ * PipelineMismatch} escalation kinds, or the K-abort fuse). The reason decides whether {@code take}
+ * reads a reply on the return: it does for an {@code ESCALATION} park, and a returned {@code
+ * CHECKPOINT} or {@code INFRA} park continues on the return alone (design D3).
  *
- * <p>Implements FR2 of add-tracker-port.
+ * <p>The reason does not say whether a reply is required: only a question requires one, and a
+ * returned {@code ESCALATION} park of any other kind continues with no reply (design D8, D16 of
+ * model-task-run-aggregate).
+ *
+ * <p>Implements FR2 of add-tracker-port; FR10, FR12 of model-task-run-aggregate.
  */
 public enum ParkReason {
-    /** A human decision is required before the task can proceed. */
+    /** The task itself stopped: a spent attempt limit, a question or a spent budget. */
     ESCALATION,
     /** A {@code manual} pipeline checkpoint paused the run. */
     CHECKPOINT,

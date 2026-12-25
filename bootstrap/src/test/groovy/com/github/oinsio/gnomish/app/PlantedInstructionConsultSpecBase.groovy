@@ -3,9 +3,12 @@ package com.github.oinsio.gnomish.app
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.github.oinsio.gnomish.adapter.agent.DecisionPromptBuilder
 import com.github.oinsio.gnomish.adapter.agent.runner.FakeDialect
+import com.github.oinsio.gnomish.adapter.engine.InMemoryAttemptPersistence
+import com.github.oinsio.gnomish.adapter.engine.InMemoryLifecycleEvents
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource
+import com.github.oinsio.gnomish.app.take.AdvisoryNote
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.AttemptCommitWorkspaces
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
@@ -18,14 +21,13 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
-import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
@@ -96,6 +98,15 @@ abstract class PlantedInstructionConsultSpecBase extends ConsultRoundSpecBase {
     final ScriptedCheckRounds judges = new ScriptedCheckRounds([new Verdict.Pass(null, [])])
     final InMemoryAttemptPersistence persistence = new InMemoryAttemptPersistence()
 
+    /**
+     * The run has no task branch, so a decided consult is applied to the task run it keeps in
+     * memory, over its round persistence, as the in-place drive attaches it (D23 of
+     * model-task-run-aggregate).
+     */
+    def setup() {
+        decisionLog = new InMemoryLifecycleEvents(CONTEXT, StartStates.at('plan'), persistence)
+    }
+
     /** The working copy the arbiter reads: the gnome's rewrite of the rules and the planted file. */
     DirectoryWorkspace planted() {
         def workspace = copy()
@@ -118,7 +129,7 @@ abstract class PlantedInstructionConsultSpecBase extends ConsultRoundSpecBase {
                 VirtualTimeEquipment.create(), AttemptDelivery.assumedDelivered(), DescribedExecutors.none(),
                 RoundIdentity.inPlace(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(), RuntimeDiskProbe.noRuntime(),
                 arbiter)
-        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage]), CONTEXT, TaskState.atStageStart('plan'),
+        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage]), CONTEXT, StartStates.at('plan'),
         workspace, ports)
     }
 
@@ -137,7 +148,8 @@ abstract class PlantedInstructionConsultSpecBase extends ConsultRoundSpecBase {
         def registry = ExecutorRegistry.of(DescribedLaws.described([(ACME): ARBITER]), definition, LAW, equipment(),
         BuiltInEntriesFixture.of(new VirtualClock()), judgeBoxes(),
         RegistryEntry.agent(runners(dialect), LAW, onHost(dialect)))
-        new ConsultRound(registry, new DecisionPromptBuilder(LAW), DescribedExecutors.none(), null,
+        new ConsultRound(registry, new DecisionPromptBuilder(LAW), DescribedExecutors.none(),
+                new DecisionLog(decisionLog, AdvisoryNote.NONE),
                 new InfrastructureRetry(VirtualTimeEquipment.create()))
     }
 

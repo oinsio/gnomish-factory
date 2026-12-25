@@ -1,13 +1,16 @@
 package com.github.oinsio.gnomish.adapter.git
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.TipRelation
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.nio.file.Path
 import spock.lang.Specification
@@ -44,7 +47,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         boolean killed = false
         try {
             new GitTaskRepository(killing, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-                    .recordOutcome(TASK, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+                    .apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         } catch (KilledProcess ignored) {
             killed = true
         }
@@ -131,7 +134,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
 
         then:
         shape() == new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', gitOutput(cloneDir, 'rev-parse', TIP_REF))
-        store.readTaskRecord(worktree(), TASK).isEmpty()
+        store.readRecordedTask(worktree(), TASK).isEmpty()
         store.readRecordedState(worktree(), TASK).isEmpty()
     }
 
@@ -152,7 +155,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         seedClone(tempDir, bare.toString(), peer, '--branch', 'main', '--single-branch')
 
         expect:
-        branches.classifyShape(peer, TASK) == new BranchShape.InProgress()
+        branches.classifyShape(peer, TASK) == new BranchShape.Run(new RunState.InProgress())
         registeredId(peer, TASK) == registeredId(cloneDir, TASK)
     }
 
@@ -171,7 +174,8 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         commitAll(worktree(), 'wip: drop the envelope')
         def gnomeTip = gitOutput(cloneDir, 'rev-parse', TIP_REF)
         new BestEffortPush(runner).pushBestEffort(TASK, 'implement', 1, worktree(), 'gnomish/PROJ-1',
-                new HostBranchProbe(runner, worktree(), 'gnomish/PROJ-1'), registeredId(cloneDir, TASK))
+                new HostBranchProbe(runner, worktree(), 'PROJ-1'),
+                new TipAdvance(registeredId(cloneDir, TASK), gnomeTip))
         assert gitOutput(bare, 'rev-parse', TIP_REF) == gnomeTip
 
         and: 'a peer clone that never saw the task'
@@ -179,7 +183,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         seedClone(tempDir, bare.toString(), peer, '--branch', 'main', '--single-branch')
 
         expect:
-        branches.classifyShape(peer, TASK) == new BranchShape.InProgress()
+        branches.classifyShape(peer, TASK) == new BranchShape.Run(new RunState.InProgress())
         registeredId(peer, TASK) == registeredId(cloneDir, TASK)
     }
 }

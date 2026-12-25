@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -119,7 +119,7 @@ class AttemptBoxIsolationContainerE2ESpec extends Specification implements BareG
         new ContainerGitModeRunner(newAssembly(factoryProps), TaskGitFixture.real(), support, LiveConsoleIO.onStdout())
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskState.atStageStart('work'))
+                StartStates.at('work'))
 
         then: 'the second attempt passed and the task parked at the checkpoint'
         def stop = thrown(RunParkedException)

@@ -6,18 +6,25 @@ import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
+import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
+import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -45,6 +52,19 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
 
     private static final String REF = 'refs/heads/gnomish/PROJ-1'
 
+    /** The pinned pipeline the approval resolves the gate against: {@code implement}, then {@code verify}. */
+    private static PipelineDefinition definition() {
+        new PipelineDefinition('1', new AutonomyLimits(5), [
+            stage('implement', AdvancementMode.MANUAL),
+            stage('verify', AdvancementMode.AUTO)
+        ])
+    }
+
+    private static StageDefinition stage(String name, AdvancementMode mode) {
+        new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
+        'instructions.md', [], new AutonomyLimits(5), mode)
+    }
+
     private static final EscalationReport EARLIER = new EscalationReport.AttemptsExhausted(3)
 
     @TempDir
@@ -69,24 +89,27 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
 
     /** The state a passing {@code manual} round leaves: at the gate, its passing round recorded. */
     private static TaskState gated(Position position = GATE) {
-        new TaskState(position, 0, [
+        new TaskState(position, StageVisit.first(), 0, [
             AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [],
             ExecutorUsage.none(), [], Stop.none())
-        ], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
-    /** What {@code TaskState.approveGate} yields for {@link #gated}: past the gate, history kept. */
+    /** What {@code TaskState.approved} yields for {@link #gated}: past the gate, history kept. */
     private static TaskState approved(Position next = new Position.AtStage('verify')) {
         def gate = gated()
-        new TaskState(next, gate.attemptsUsed(), gate.attempts(), gate.totals(), ExecutorVersions.none())
+        // the approval opens the next visit (D1 of model-task-run-aggregate), so the state it writes
+        // records one and reads back as written
+        new TaskState(next, gate.visit().next(VisitOpening.APPROVED), gate.attemptsUsed(), gate.attempts(),
+                gate.totals(), ExecutorVersions.none(), [], 0)
     }
 
     /** A task branch whose tip records {@code state} and a {@code paused} park owing a tracker write. */
     private void parkedAt(TaskState state) {
         repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(bareDir, 'refs/heads/base'), PIN, state)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(state, FinalContextFixture.ANY, EARLIER), TrackerWrite.NONE)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(state, FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(state, FinalContextFixture.ANY, EARLIER)), TrackerWrite.NONE))
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(state, FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
     }
 
     private TaskState tipState() {
@@ -125,7 +148,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         def logs = LogCaptureSupport.attach(CheckpointApprovalCheck)
 
         when:
-        repository.approveCheckpoint('PROJ-1', GATE, approved())
+        repository.apply('PROJ-1', new RunCommand.Approve(GATE, definition()))
 
         then: 'exactly one commit, labelled as the approval'
         commitCount() == before + 1
@@ -159,7 +182,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         def logs = LogCaptureSupport.attach(CheckpointApprovalCheck)
 
         when:
-        repository.approveCheckpoint('PROJ-1', GATE, approved())
+        repository.apply('PROJ-1', new RunCommand.Approve(GATE, definition()))
 
         then:
         def refused = thrown(CheckpointApprovalRefusedException)
@@ -188,28 +211,14 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         ]
     }
 
-    def "FR3: an approval whose state is itself at a gate refuses and writes nothing"() {
-        given:
-        parkedAt(gated())
-        def before = commitCount()
-
-        when:
-        repository.approveCheckpoint('PROJ-1', GATE, approved(new Position.AwaitingApproval('verify')))
-
-        then:
-        def refused = thrown(CheckpointApprovalRefusedException)
-        refused.actualPosition() == GATE
-        commitCount() == before
-    }
-
     def "NFR-R2: a repeated approval finds the tip it already moved and refuses"() {
         given:
         parkedAt(gated())
-        repository.approveCheckpoint('PROJ-1', GATE, approved())
+        repository.apply('PROJ-1', new RunCommand.Approve(GATE, definition()))
         def before = commitCount()
 
         when:
-        repository.approveCheckpoint('PROJ-1', GATE, approved())
+        repository.apply('PROJ-1', new RunCommand.Approve(GATE, definition()))
 
         then:
         thrown(CheckpointApprovalRefusedException)
@@ -232,7 +241,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         assert gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')
 
         when:
-        repository.approveCheckpoint('PROJ-1', GATE, approved())
+        repository.apply('PROJ-1', new RunCommand.Approve(GATE, definition()))
 
         then:
         !gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')
@@ -248,7 +257,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         def before = commitCount()
 
         when:
-        repository.approveCheckpoint('PROJ-1', GATE, approved())
+        repository.apply('PROJ-1', new RunCommand.Approve(GATE, definition()))
 
         then:
         def e = thrown(GitTaskRepositoryException)

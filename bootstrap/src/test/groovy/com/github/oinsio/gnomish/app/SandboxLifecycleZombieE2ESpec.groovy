@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -151,7 +151,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         when:
         instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskState.atStageStart('work'))
+                StartStates.at('work'))
 
         then:
         thrown(RunKills.SimulatedKill)

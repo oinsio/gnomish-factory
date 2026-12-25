@@ -1,14 +1,17 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.TaskRepository;
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import java.nio.file.Path;
 
 /**
- * Records a terminal {@link TaskOutcome} through {@link TaskRepository#recordOutcome} and then
+ * Records a terminal {@link TaskOutcome} as the {@link RunCommand.End} of the task run, applied
+ * through {@link TaskRepository#apply} (design D17 of model-task-run-aggregate), and then
  * disposes of the task worktree through the git adapter's {@code TaskWorktreeCleanup#cleanUp}
  * (not linkable here: it lives in the {@code adapters/git} module, which {@code application}
  * does not depend on) — the "record +
@@ -17,7 +20,7 @@ import java.nio.file.Path;
  * callers share one place that pairs the two calls in the right order (a task must be durably
  * recorded before its worktree is judged safe to remove) rather than duplicating the pairing.
  *
- * <p>Implements FR6, FR8 of add-git-workflow.
+ * <p>Implements FR6, FR8 of add-git-workflow; FR14 of model-task-run-aggregate.
  */
 final class GitOutcomeRecorder {
 
@@ -104,7 +107,9 @@ final class GitOutcomeRecorder {
             String taskId,
             TaskOutcome outcome,
             TrackerWrite trackerWrite) {
-        taskRepository.recordOutcome(taskId, outcome, trackerWrite);
+        // The run decides what the End changes (the last escalation, the mark); the answer is
+        // Applied or Unchanged, and neither asks anything more of this boundary.
+        taskRepository.apply(taskId, new RunCommand.End(RecordedOutcome.of(outcome), trackerWrite));
         if (!TerminalPark.isPark(outcome)) {
             git.branches().reconcileRemote(cloneDir, taskId, "terminal-boundary");
         }

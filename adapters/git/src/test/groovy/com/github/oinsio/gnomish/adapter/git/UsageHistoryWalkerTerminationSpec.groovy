@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
@@ -25,12 +25,12 @@ import spock.lang.TempDir
 class UsageHistoryWalkerTerminationSpec extends Specification {
 
     /** The task.json the envelope revision answers with: the walk reaches its listing past it. */
-    private static final String TASK_JSON = '{"version":1,"taskId":"PROJ-1","title":"T","body":"B",' +
+    private static final String TASK_JSON = '{"version":2,"taskId":"PROJ-1","title":"T","body":"B",' +
     '"createdAt":"2026-07-18T09:00:00Z","baseCommit":"' + 'b' * 40 + '","decisions":[]}'
 
     /** The state.json the envelope revision answers with: the tip's recorded totals, empty. */
     private static final String STATE_JSON = TaskStateJson.mapper().writeValueAsString(
-    StateJsonMapper.toDto(TaskState.atStageStart('build')))
+    StateJsonMapper.toDto(StartStates.at('build')))
 
     /** The one commit the history listing names, apart from the registered commit. */
     private static final String LISTED = 'c' * 40
@@ -92,6 +92,7 @@ class UsageHistoryWalkerTerminationSpec extends Specification {
                     'a' * 40 + ':.gnomish-task/state.json'
                 ], 0, STATE_JSON)
                 .answer(['log'], 0, LISTED + '\n')
+                .showsPair('a' * 40)
                 .answer(['rev-parse'], 0, 'a' * 40 + '\n')
                 .answer([], 0)
         [git: git, command: stalled]

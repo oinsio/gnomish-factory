@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -14,10 +13,14 @@ import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -52,7 +55,7 @@ class InterruptedDenialsShapeSpec extends Specification implements BareGitRepoFi
     static final BasePin PIN = new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT)
     static final Denial DENIAL = new Denial(new Finding('egress denied: paste.example.com:443', null, null),
     new DenialIdentity('0123456789abcdef0123456789abcdef', '7'))
-    static final TaskState STAGE = TaskState.atStageStart('implement')
+    static final TaskState STAGE = StartStates.at('implement')
 
     @TempDir
     Path tempDir
@@ -76,7 +79,7 @@ class InterruptedDenialsShapeSpec extends Specification implements BareGitRepoFi
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC), ClaimEpochSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, STAGE)
-        repository.appendDecision(TASK, new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), STAGE)
+        repository.apply(TASK, new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
     }
 
     // FR16, FR17, D16: every reader answers alike, and the next pickup's commit lands over the denials commit
@@ -110,17 +113,17 @@ class InterruptedDenialsShapeSpec extends Specification implements BareGitRepoFi
         'a round killed mid-way' | { InterruptedDenialsShapeSpec s ->
             s.admitMidRound()
         } | { GitObjectsTaskRepository r ->
-            r.recordOutcome(TASK, new TaskOutcome.Paused(STAGE, FinalContextFixture.ANY, 'implement'), TrackerWrite.NONE)
+            r.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(STAGE, FinalContextFixture.ANY, 'implement')), TrackerWrite.NONE))
         }
         'a recorded park' | { InterruptedDenialsShapeSpec s ->
             s.parked()
         } | { GitObjectsTaskRepository r ->
-            r.resumeFrom(TASK, STAGE)
+            r.apply(TASK, new RunCommand.ReturnWithoutReply())
         }
         'a recorded abort' | { InterruptedDenialsShapeSpec s ->
             s.aborted()
         } | { GitObjectsTaskRepository r ->
-            r.resumeFrom(TASK, STAGE)
+            r.apply(TASK, new RunCommand.ReturnWithoutReply())
         }
     }
 
@@ -148,13 +151,13 @@ class InterruptedDenialsShapeSpec extends Specification implements BareGitRepoFi
     }
 
     void parked() {
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(STAGE, FinalContextFixture.ANY,
-                new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(STAGE, FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
     }
 
     void aborted() {
-        repository.recordOutcome(TASK, new TaskOutcome.Aborted(STAGE, FinalContextFixture.ANY,
-                new AttemptKey(TASK, 'implement', 0), UntrustedText.factory('killed')), TrackerWrite.NONE)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(STAGE, FinalContextFixture.ANY,
+                new AttemptKey(TASK, 'implement', 0), UntrustedText.factory('killed'))), TrackerWrite.NONE))
     }
 
     /** One gnome commit, harvested into the quarantine and admitted mid-round: the tip above its register. */

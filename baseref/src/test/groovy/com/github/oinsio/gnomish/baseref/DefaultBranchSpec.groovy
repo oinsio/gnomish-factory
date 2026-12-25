@@ -36,7 +36,7 @@ class DefaultBranchSpec extends Specification {
         e.message.contains('git itself refuses it as a branch name')
 
         and: 'the same answer as a violation, for a report rather than a throw'
-        DefaultBranch.violation(BaseRefResolver.LOCAL_HEAD_REF).present
+        DefaultBranch.violation(BaseRefResolver.LOCAL_HEAD_REF) == CheckoutName.violation(BaseRefResolver.LOCAL_HEAD_REF)
     }
 
     // NFR-S3: every other rule is the ref-name grammar's, so nothing reaches a refspec unchecked.

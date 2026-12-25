@@ -8,7 +8,8 @@ import java.nio.file.Path;
 /**
  * The one removal of consumed decision requests from a task branch, for both media (design D7, the
  * "three outcome-clearing writes" row, and the hygiene part of D10 of make-checkpoint-gate-durable):
- * {@code appendDecision}, {@code approveCheckpoint} and {@code resumeFrom} each consume whatever
+ * the returns, the arbiter's decision and the approval, each applied through {@code
+ * TaskRepository#apply}, consume whatever
  * the tip recorded, so each drops the gnome-writable {@code decisions/} subtree in the commit that
  * consumes it — a branch under escalation does not accumulate answered questions.
  *

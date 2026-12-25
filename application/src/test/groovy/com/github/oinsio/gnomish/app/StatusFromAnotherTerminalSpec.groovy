@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -51,7 +51,7 @@ class StatusFromAnotherTerminalSpec extends Specification implements SeededClone
     // Scenario: cli/task-inspection / Status of a running task from another terminal
     def "FR13: status of a task another process is mid-round on prints the last round commit and mutates nothing"() {
         given: 'a task with one committed round, its worker now mid-round with uncommitted work'
-        persistRound('LIVE-1', TaskState.atStageStart('implement').recordUnburnedRound(
+        persistRound('LIVE-1', StartStates.at('implement').recordUnburnedRound(
                         round(0, AttemptRecord.Result.PASSED, 500, 100), ExecutorVersions.none()))
         def worktree = worktreeFor('LIVE-1')
         Files.writeString(worktree.resolve('half-written.txt'), 'the next round, unfinished')
@@ -77,7 +77,7 @@ class StatusFromAnotherTerminalSpec extends Specification implements SeededClone
         given:
         TaskGitFixture.realClaimless().store().taskRepository(registeredClone).createTask(
                 new TaskContext('FRESH-1', UntrustedText.tracker('Fix the fresh thing'), UntrustedText.tracker('Body'), []),
-                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
         def text = status('FRESH-1')

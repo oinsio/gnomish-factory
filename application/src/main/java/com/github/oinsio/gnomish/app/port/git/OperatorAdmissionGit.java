@@ -25,8 +25,9 @@ public interface OperatorAdmissionGit {
      * @param cloneDir the clone the task branch and its register live in, already reconciled
      * @param taskId the tracker's original taskId
      * @return what was found and done; never null
-     * @throws GitTaskRepositoryException if the pair could not be read or judged, or kept moving
-     *     under every pass
+     * @throws GitTaskRepositoryException if git refused to read the pair, or the pair could not be
+     *     judged, or kept moving under every pass
+     * @throws BranchTipUnavailableException if a read of the pair was cut off, by a deadline or a stop
      */
     OperatorAdmission admit(Path cloneDir, String taskId);
 }

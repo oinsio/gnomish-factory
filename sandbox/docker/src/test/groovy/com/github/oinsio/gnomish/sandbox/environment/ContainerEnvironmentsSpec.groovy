@@ -1,9 +1,12 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -169,9 +172,12 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         when: 'the guards hold nothing, so the handle has nothing left to dispose'
         environments(KEY).disposeExisting().disposeBoxes()
 
-        then: 'nothing is salvaged or started: each box is stopped when it has a container, its guard read (design D16 of fix-egress-denial-channel), and it goes, the task container first, then its guard, the volume and the network'
+        then: 'nothing is salvaged or started: each box is stopped when it has a container, its guard read (design D16 of fix-egress-denial-channel), and it goes, the task container first, then its guard, the volume and the network; the listings by the key the answer is judged by (D22) aside'
+        def judged = ObjectKind.values().collect {
+            DockerLifecycleCommands.listStamped(it, new StampSelector(KEY, null))
+        }
         docker.runs.findAll {
-            !(it in listings.keySet())
+            !(it in listings.keySet()) && !(it in judged)
         } == ['k0', 'k1'].collectMany {
             def box = new BoxName(KEY, ObjectRole.MAIN_BOX, it)
             (it == 'k0' ? [
@@ -227,11 +233,18 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         }
         def seam = environments(KEY)
         def first = materialized(seam.roundEnvironment(RoundToken.of('c0ffee')))
+        def capture = LogCaptureSupport.attach(ContainerEnvironmentDisposal, Level.WARN)
         first.dispose()
+        capture.detach()
         def scripted = docker as ScriptedSandboxDocker
 
         expect: 'the first box\'s volume survived its disposal'
         scripted.objects.of(KEY) == ['gnomish-vol-' + KEY + '-s1']
+
+        and: 'the disposal named it in its one coded warning (D22 of model-task-run-aggregate)'
+        capture.list.size() == 1
+        capture.list[0].formattedMessage.startsWith(OperatorEvent.BOX_DISPOSAL_LEFT_OBJECTS.head())
+        capture.list[0].formattedMessage.contains('gnomish-vol-' + KEY + '-s1')
 
         when: 'the task needs a box again'
         docker.runs.clear()

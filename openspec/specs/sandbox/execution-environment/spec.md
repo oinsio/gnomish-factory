@@ -334,18 +334,6 @@ sequenceDiagram
 - **WHEN** an instance dies after the container park's outcome commit but before its receipt is recorded
 - **THEN** the next pickup verifies whether the tracker write landed, re-drives it only if absent, and records the receipt — with no duplicate tracker artifact
 
-### Requirement: Kept box excludes factory-side branch commits
-Between a park's outcome commit and the disposal of its kept box, the factory SHALL NOT create further factory-side commits on the task branch — the kept box's clone cannot learn of them, and a later harvest would diverge. Resuming an escalated container task SHALL dispose the kept box before the decision commit is created, so the next round's box is materialized from a tip that already contains the decision from its start.
-**Implements**: FR17 of harden-task-branch-contract
-
-#### Scenario: Escalated-container resume disposes before deciding
-- **WHEN** an escalated container task with a kept box is resumed with a human decision
-- **THEN** the kept box is disposed first, the decision commit is created on the harvested tip after disposal, and the freshly materialized box contains the decision from its first round
-
-#### Scenario: No factory commit lands behind a kept box's back
-- **WHEN** a container-mode task is parked with its box kept
-- **THEN** no factory-side commit advances the task branch until that box is disposed, so no future harvest can diverge from a tip the box never saw
-
 ### Requirement: Shared factory-owned-paths salvage policy
 Host and container salvage SHALL consume one shared factory-owned-paths policy — a single definition of which working-copy paths are factory-owned, not two adapter-local lists. Under it, gnome-owned work files in a dirty working copy are salvageable; factory-owned files under `.gnomish-task/` are restored from the branch tip during recovery and never salvaged from the dirty working copy.
 **Implements**: FR5 of harden-task-branch-contract
@@ -663,3 +651,40 @@ A round box SHALL be stopped by its owner once the attempt commit is harvested, 
 #### Scenario: Discard is the operator's
 - **WHEN** an operator resumes a task with `--discard-work` while a box of an earlier attempt survives
 - **THEN** that box is disposed without a salvage
+
+### Requirement: A kept box is settled after the lifecycle write that continues its task
+In the container medium no step SHALL remove a kept box before a lifecycle write. When a return or
+an approval changed the run, the boxes an earlier tenure left SHALL be settled after that commit
+and before the continuation runs, by the preparation every resume of a tip with no recorded
+outcome runs. A return or an approval that changed nothing, or that was refused, SHALL leave the
+kept box as it was.
+**Implements**: FR17, NFR-R3, G9 of model-task-run-aggregate
+**Notes**: A kept box is never started again and no commit of a box enters the branch, so a factory commit written while the box exists cannot diverge from it; the box of a round that closed owes the branch nothing.
+
+#### Scenario: A continued task settles its kept box before its first round
+- **WHEN** a container task parked with its box kept is returned with a reply, returned with none where the park asks no question, or approved at its gate
+- **THEN** the commit that records the event lands first, the kept box is then settled and removed, and the box of the first round is created from a tip that contains that commit
+
+#### Scenario: An approval of the last gate removes the kept box
+- **WHEN** a container task parked at the gate of its last stage is approved, by `run --resume` or by `take`
+- **THEN** the approval commit lands first, and the kept box is removed before the task completes, with no salvage
+
+#### Scenario: A return after a round that did not close salvages its box
+- **WHEN** a container task parked because its round could not execute is returned while its kept box holds work the branch does not contain
+- **THEN** the commit that records the return lands first, the salvage commit lands above it, and the box is removed
+
+#### Scenario: A return that changes nothing keeps the box
+- **WHEN** a container task parked by a question is returned with no reply
+- **THEN** the task is parked again with its question, no commit lands, and the kept box is still present, guard included
+
+#### Scenario: A refused event keeps the box
+- **WHEN** an approval or a return is refused because the tip no longer records what the event needs
+- **THEN** no commit lands and the kept box is still present, guard included
+
+#### Scenario: A kill between the write and the settlement converges
+- **WHEN** the process dies after the commit of a return or an approval and before the kept box is settled
+- **THEN** the next pickup settles the box once and continues, each denial of its guard is recorded exactly once, and a second pass changes nothing
+
+#### Scenario: No step removes a kept box before a lifecycle write
+- **WHEN** the production sources are scanned for the disposal of an existing environment
+- **THEN** it is called only by the resume preparation and by the delivered cleanup, each after the commit it follows

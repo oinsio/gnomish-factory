@@ -147,8 +147,10 @@ final class ExecutorAdapterSelector {
         }
         var retry = new InfrastructureRetry(assembly.time);
         var checks = new CheckDispatch(registry, pins, VerdictInput.of(law, attempt), retry);
-        var consults = new ConsultRound(
-                registry, new DecisionPromptBuilder(law), described.executors(), assembly.decisionLog, retry);
+        // D23 of model-task-run-aggregate: an assembly that attached no decision log refuses a decision.
+        var decisionLog = assembly.decisionLog != null ? assembly.decisionLog : DecisionLog.unattached();
+        var consults =
+                new ConsultRound(registry, new DecisionPromptBuilder(law), described.executors(), decisionLog, retry);
         return new StageRounds(executor, rounds.identity(), checks, changes, consults);
     }
 

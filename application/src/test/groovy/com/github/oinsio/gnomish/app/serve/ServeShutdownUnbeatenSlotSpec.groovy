@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import java.time.Duration
@@ -28,7 +29,7 @@ class ServeShutdownUnbeatenSlotSpec extends ServeShutdownSpecBase {
 
     private static final ClaimEpoch CLAIMED = new ClaimEpoch(7)
     private static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
-    private static final TaskState STATE = TaskState.atStageStart('implement')
+    private static final TaskState STATE = StartStates.at('implement')
     private static final ToolTrace TRACE = new ToolTrace(new AttemptKey(A.id(), 'implement', 0), [])
 
     def ledger = new SlotLedger(1, new VirtualClock())

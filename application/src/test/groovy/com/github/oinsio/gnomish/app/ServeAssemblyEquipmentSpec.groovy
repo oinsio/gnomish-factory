@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.InterruptOnlySleeper
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
@@ -109,7 +110,7 @@ class ServeAssemblyEquipmentSpec extends Specification implements RunChainFakes 
         when:
         def observability = builders.observability(INSTANCE, new ForwardingDirtyNotifier(), sources, new TaskSummaryAssembler(new PickupHolder()))
         observability.taskOutcomeLedgerWriter().write(ref, new TakeResult.Delivered(
-                        new TaskState(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'done'))
+                        StartStates.inFirstVisit(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'done'))
 
         then:
         def ledgerFile = ObservabilityPaths.ledgerFile(
@@ -125,7 +126,7 @@ class ServeAssemblyEquipmentSpec extends Specification implements RunChainFakes 
     def "FR10 of add-project-registry: two projects with the default instance name write to separate serve directories"() {
         given: 'daemons for projects widgets and gateway, both with the default instance name'
         def ref = new TaskRef('github:o/r#1')
-        def delivered = new TakeResult.Delivered(new TaskState(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'done')
+        def delivered = new TakeResult.Delivered(StartStates.inFirstVisit(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'done')
         def widgetsLedger = new SlotLedger(1, clock)
         def gatewayLedger = new SlotLedger(1, clock)
         [widgetsLedger, gatewayLedger].each { it.acquire(); it.assign(ref) }

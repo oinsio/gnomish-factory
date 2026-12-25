@@ -15,7 +15,6 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.adapter.scm.actions.GithubActionsExecutor
 import com.github.oinsio.gnomish.adapter.scm.status.ScmStatusExecutor
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
@@ -36,11 +35,13 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -116,7 +117,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
     }
 
     private void createTask(ContainerRunSupport support, String taskId = 'T-1') {
-        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
     }
 
     // D19: the aborted boundary commits the outcome on the branch tip and pushes it best-effort.
@@ -127,7 +128,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when:
         support.recordAborted(new TaskOutcome.Aborted(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
+                        StartStates.at('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
 
         then: 'the branch tip carries the aborted outcome'
         gitOutput(cloneDir, 'show', 'gnomish/T-1:.gnomish-task/task.json').contains('"aborted"')
@@ -156,7 +157,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when: 'the whole boundary runs, as both drives run it: record, then keep the box stopped'
         support.recordAborted(new TaskOutcome.Aborted(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
+                        StartStates.at('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
         support.keepStopped()
 
         then: 'origin still ends at the local tip — delivered by the reconciliation, not the push'
@@ -214,7 +215,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         rejectFirstPush()
 
         when:
-        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
+        support.completeAndDispose(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY))
 
         then: 'the cleanup tip reached origin through the reconciliation'
         gitOutput(origin, 'rev-parse', 'refs/heads/gnomish/T-1') == gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1')
@@ -231,10 +232,10 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         when: 'the park\'s durable intent lands'
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
 
         then: 'the branch records the outcome and says the tracker write is still owed'
-        def parked = support.readTaskJson()
+        def parked = support.readRecordedTask().record()
         parked.outcome() != null
         parked.trackerWritePending()
 
@@ -242,29 +243,12 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.confirmTerminalWrite()
 
         then: 'the same branch now reads as a settled park'
-        !support.readTaskJson().trackerWritePending()
+        !support.readRecordedTask().record().trackerWritePending()
     }
 
-    // FR3 of harden-task-branch-contract, the container half: a tip carrying no state.json at all —
-    // a branch created before the STARTED commit carried one — has no recorded state to read back,
-    // and resumes from the first stage instead of failing. The host twin is
-    // HostResumeMechanics#readFinalState's NoSuchFileException arm.
-    def "FR3: a tip carrying no state.json reads back the initial state of the first stage"() {
-        given: 'the task branch, and its register, point at a commit predating the .gnomish-task/ envelope'
-        def support = support()
-        createTask(support)
-        gitOutput(cloneDir, 'update-ref', 'refs/heads/gnomish/T-1', gitOutput(cloneDir, 'rev-parse', 'HEAD'))
-        registerTip(cloneDir, 'T-1')
-
-        expect:
-        (support.readStateOrInitial('build').position() as Position.AtStage).name() == 'build'
-    }
-
-    // The other half of the same distinction: "no state.json recorded yet" is a legal branch shape
-    // that degrades to the first stage, but "a state.json is recorded and will not read back" is a
-    // fault. Absorbing it would silently rewind a task with recorded rounds to its first stage and
-    // replay work the branch already holds. Mirrors the host twin
-    // HostResumeMechanics#readFinalState, which rethrows everything but NoSuchFileException.
+    // "No state.json recorded yet" is a legal branch shape that starts the first stage
+    // (ContainerRecordedTaskSpec), but "a state.json is recorded and will not read back" is a fault. Absorbing it would silently rewind a task with recorded rounds to its first stage and
+    // replay work the branch already holds.
     def "an unreadable recorded state.json propagates instead of rewinding to the first stage"() {
         given: 'a task branch whose committed state.json is truncated'
         def support = support()
@@ -272,7 +256,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitStateJson('{ "position": ')
 
         when:
-        support.readStateOrInitial('build')
+        support.readRecordedTask().stateOrStart(StartStates.declaring('build'))
 
         then:
         thrown(RuntimeException)
@@ -288,48 +272,95 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         gitOutput(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/T-1')
 
         when:
-        support.readStateOrInitial('build')
+        support.readRecordedTask().stateOrStart(StartStates.declaring('build'))
 
         then:
         def ex = thrown(IllegalStateException)
         ex.message.contains('gnomish/T-1')
     }
 
-    // FR17 of harden-task-branch-contract — the half its ordering sibling cannot see. A kept box
-    //     holds a clone taken before the park, and it is stopped, not disposed: it can never learn
-    //     of a commit the factory lands afterwards. TakeContainerResumeRoutingSpec asserts the
-    //     resume side of that ("dispose the kept box BEFORE the decision commit"); nothing asserted
-    //     the other side, that until the dispose happens nothing lands at all. Both halves are
-    //     needed — an ordering rule on resume is worthless if the park window itself moves the tip,
-    //     and a spec that only mocks the repository could not tell, since the property is about the
-    //     real branch. So this one drives the real bare-objects writer and reads the ref.
-    // Scenario: sandbox/execution-environment / No factory commit lands behind a kept box's back
-    def "FR17: the branch tip stands still while a kept box survives the park"() {
-        given: 'a created task and a materialized box, about to be parked and kept'
+    // FR17, NFR-R3 of model-task-run-aggregate (design D20): a kept box is never started again and
+    //     no commit of a box enters the branch, so a factory commit may land while it is kept. The
+    //     park lands its two commits and keeps the box; the return's lifecycle commit lands above
+    //     them with the box still kept, guard included; only the settlement after that commit
+    //     removes it. Driven over the real bare-objects writer and the ref, since the order is a
+    //     property of the real branch a mocked repository could not show.
+    def "FR17, D20: the return's commit lands while the kept box survives, and the settlement after it removes the box"() {
+        given: 'a created task whose round box an earlier process kept'
         def support = support()
         createTask(support)
-        support.roundBox().first(TestLaws.empty())
+        docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-guard-t-1-old1', 'gnomish-vol-t-1-old1', 'gnomish-net-t-1-old1')
         def beforePark = tipOfTaskBranch()
 
-        when: 'the park lands its durable intent, then its receipt, and the box is kept'
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
-        def afterIntent = tipOfTaskBranch()
+        when: 'the park lands its durable intent, then its receipt'
+        support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         support.confirmTerminalWrite()
-        def afterReceipt = tipOfTaskBranch()
-        support.keepStopped()
+        def afterPark = tipOfTaskBranch()
 
-        then: 'the park moved the tip exactly twice — the intent commit, then the receipt commit'
-        afterIntent != beforePark
-        afterReceipt != afterIntent
+        and: 'the return lands its commit while the box is kept'
+        support.taskRepository().apply('T-1', new RunCommand.ReturnWithoutReply())
+        def afterReturn = tipOfTaskBranch()
+        def keptAtTheWrite = docker.objects.of(KEY)
 
-        and: 'keeping the box moved it no further'
-        tipOfTaskBranch() == afterReceipt
-
-        and: 'and those two commits are the park record itself — no work rode the window'
+        then: 'the park record, then the return, each one commit'
         subjectsSince(beforePark) == [
+            'gnomish: task resumed',
             'gnomish: task write-confirmed',
             'gnomish: task paused'
         ]
+        afterReturn != afterPark
+
+        and: 'the box was still kept when the return landed'
+        keptAtTheWrite.containsAll([
+            'gnomish-box-t-1-old1',
+            'gnomish-guard-t-1-old1'
+        ])
+
+        when: 'the continuation settles the box after the commit'
+        support.salvageLeftovers('T-1')
+
+        then: 'no commit lands for a box that owes nothing, and the box is gone'
+        tipOfTaskBranch() == afterReturn
+        docker.objects.of(KEY).isEmpty()
+    }
+
+    // D20 of model-task-run-aggregate, the first premise: the box of a round that closed owes the
+    //     branch nothing, because the round's closing commit took the box's HEAD (SalvageImport owes
+    //     nothing when the branch contains it). So its salvage over a tip a return moved above that
+    //     round lands no commit, and the box is disposed.
+    def "D20 premise: a salvage over the kept box of a round that closed lands no commit and disposes the box"() {
+        given: 'a round closed on the branch, its box kept with the HEAD that round closed on'
+        def support = support()
+        createTask(support)
+        def parked = StartStates.at('build').recordQualityFailure(AttemptRecords.of(0,
+                AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-08-19T09:00:00Z'), [], ExecutorUsage.none(), [],
+                Stop.none()), ExecutorVersions.none())
+        commitState(StateJsonMapper.toDto(parked))
+        def roundClose = tipOfTaskBranch()
+        docker.harvestedHead = { String branch -> roundClose }
+        docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-guard-t-1-old1', 'gnomish-vol-t-1-old1', 'gnomish-net-t-1-old1')
+
+        and: 'the park of that round, and the return that consumed it, landed while the box was kept'
+        support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        support.taskRepository().apply('T-1', new RunCommand.ReturnWithoutReply())
+        def resumed = tipOfTaskBranch()
+
+        when:
+        support.salvageLeftovers('T-1')
+
+        then: 'the salvage ran over the box\'s volume'
+        docker.starts.any {
+            it.first() == 'exec' && it.contains(ServiceCommitMessages.salvage())
+        }
+
+        and: 'it landed no commit: the tip is still the resumed commit'
+        tipOfTaskBranch() == resumed
+        subjectsSince(roundClose).every {
+            it != ServiceCommitMessages.salvage()
+        }
+
+        and: 'the box is disposed'
+        docker.objects.of(KEY).isEmpty()
     }
 
     /** The task branch tip, as the fleet sees it. */
@@ -399,7 +430,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a task branch carrying a committed state.json alongside task.json'
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        commitState(StateJsonMapper.toDto(StartStates.at('build')))
 
         when:
         def state = support.readFinalState()
@@ -424,7 +455,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         and: 'a tip recording that denial under its (start, seq) identity'
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build').recordUnburnedRound(
+        commitState(StateJsonMapper.toDto(StartStates.at('build').recordUnburnedRound(
                         AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-08-19T09:00:00Z'), [],
                         ExecutorUsage.none(), [
                             new Denial(
@@ -475,7 +506,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when:
         support.recordPark(new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY,
+                        StartStates.at('build'), FinalContextFixture.ANY,
                         new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
                             Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
                         ])), TrackerWrite.OWED)
@@ -500,7 +531,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def support = support()
         createTask(support)
         def mapper = TaskStateJson.mapper()
-        def state = mapper.readTree(mapper.writeValueAsString(StateJsonMapper.toDto(TaskState.atStageStart('build'))))
+        def state = mapper.readTree(mapper.writeValueAsString(StateJsonMapper.toDto(StartStates.at('build'))))
         state.putObject('egressCursor')
                 .put('source', 'sha256:guard-container')
                 .put('position', '2026-08-19T10:00:00.000000001Z')
@@ -562,7 +593,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a recorded state behind a git binary that does not exist'
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        commitState(StateJsonMapper.toDto(StartStates.at('build')))
         Set restoration = null
 
         when:
@@ -589,7 +620,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         and: 'a tip recording that denial under an attempt, by its (start, seq) identity'
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build').recordUnburnedRound(
+        commitState(StateJsonMapper.toDto(StartStates.at('build').recordUnburnedRound(
                         AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-08-19T09:00:00Z'), [],
                         ExecutorUsage.none(), [
                             new Denial(
@@ -623,7 +654,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         docker.guardRecords = ScriptedSandboxDocker.PROBE_RECORD + DENY_RECORD
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        commitState(StateJsonMapper.toDto(StartStates.at('build')))
 
         when:
         def denials = support.roundBox().first(TestLaws.empty()).readDenials()
@@ -699,7 +730,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def support = support('T-GHOST', 't-ghost')
 
         when:
-        support.readTaskJson()
+        support.readRecordedTask().record()
 
         then:
         def e = thrown(IllegalStateException)
@@ -718,7 +749,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.roundBox().first(TestLaws.empty())
 
         when:
-        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
+        support.completeAndDispose(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY))
 
         then: 'the round box was force-removed too — disposed, not merely stopped (RoundBox::dispose)'
         docker.runs.contains([

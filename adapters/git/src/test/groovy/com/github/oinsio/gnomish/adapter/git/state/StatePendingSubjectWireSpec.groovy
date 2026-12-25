@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.PendingPollRecord
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -34,7 +35,7 @@ class StatePendingSubjectWireSpec extends Specification {
     ]
 
     private static TaskState state(PendingSubject subject) {
-        TaskState.atStageStart('verify').withPendingPolls([
+        StartStates.at('verify').withPendingPolls([
             new PendingPollRecord(subject, 1, TOKEN, new PendingKey('run-1'), SINCE, [])
         ])
     }

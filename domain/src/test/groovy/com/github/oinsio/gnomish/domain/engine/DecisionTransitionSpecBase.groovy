@@ -3,9 +3,11 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.fake.InMemoryTaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -30,7 +32,10 @@ import spock.lang.Specification
  * The fixture of the NeedsDecision transition specs (FR4, FR5, FR6, NFR-O1 of add-decision-arbiter;
  * design D1, D10): a real {@link Engine} over scripted ports, on virtual time, with a scripted {@link
  * DecisionRound} that answers each consult with the next scripted outcome and records every consult
- * and every decision it is asked to record, with the number of rounds persisted at that moment.
+ * and every decision it is asked to record, with the number of rounds persisted at that moment. A
+ * decision is answered through {@link InMemoryTaskRun} over the spec's persistence (design D23 of
+ * model-task-run-aggregate): the double applies the event to the last state the persistence holds,
+ * and its {@code reset} entry is the state of the run it answered with.
  */
 abstract class DecisionTransitionSpecBase extends Specification {
 
@@ -58,14 +63,14 @@ abstract class DecisionTransitionSpecBase extends Specification {
     TaskState killedAtDecisionCommit(StageDefinition stage, ConsultOutcome.Decided outcome) {
         def killing = new ScriptedArbiter(persistence) {
                     @Override
-                    void record(String taskId, Decision decision, TaskState reset) {
+                    TaskRun record(String taskId, Decision decision) {
                         throw new Kill()
                     }
                 }
         killing.outcomes << outcome
         executor.scripted << asks()
         try {
-            new Engine().run(pipeline(stage), CONTEXT, TaskState.atStageStart(stage.name()), WORKSPACE, portsWith(killing))
+            new Engine().run(pipeline(stage), CONTEXT, StartStates.at(stage.name()), WORKSPACE, portsWith(killing))
             assert false: 'the live run was not killed at the decision append'
         } catch (Kill ignored) {
             // the kill: the asking round is committed, the decision is not
@@ -100,7 +105,7 @@ abstract class DecisionTransitionSpecBase extends Specification {
         new PipelineDefinition('1', new AutonomyLimits(5), stages.toList())
     }
 
-    TaskOutcome run(PipelineDefinition definition, TaskState state = TaskState.atStageStart(definition.stages()[0].name())) {
+    TaskOutcome run(PipelineDefinition definition, TaskState state = TaskState.atStart(definition)) {
         new Engine().run(definition, CONTEXT, state, WORKSPACE, ports())
     }
 
@@ -135,8 +140,11 @@ abstract class DecisionTransitionSpecBase extends Specification {
         final List<Map> recorded = []
         RuntimeException recordFailure
 
+        final InMemoryTaskRun run
+
         ScriptedArbiter(InMemoryAttemptPersistence persistence) {
             this.persistence = persistence
+            this.run = new InMemoryTaskRun(CONTEXT, persistence)
         }
 
         @Override
@@ -154,11 +162,14 @@ abstract class DecisionTransitionSpecBase extends Specification {
         }
 
         @Override
-        void record(String taskId, Decision decision, TaskState reset) {
+        TaskRun record(String taskId, Decision decision) {
             if (recordFailure != null) {
                 throw recordFailure
             }
-            recorded << [taskId: taskId, decision: decision, reset: reset, persisted: persistence.entries.size()]
+            def persisted = persistence.entries.size()
+            def applied = run.record(taskId, decision)
+            recorded << [taskId: taskId, decision: decision, reset: applied.state(), persisted: persisted]
+            applied
         }
     }
 }

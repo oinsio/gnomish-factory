@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -30,7 +31,7 @@ class OriginContactDecidesNothingSpec extends Specification {
 
     private static final TaskRef REF = new TaskRef('PROJ-1')
     private static final Path ROOT = Paths.get('/repo')
-    private static final TaskState STATE = TaskState.atStageStart('build')
+    private static final TaskState STATE = StartStates.at('build')
 
     private BaseRefGit baseRefGit = Mock()
     private Tracker tracker = Mock()

@@ -7,9 +7,9 @@ import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -86,8 +86,9 @@ class ContainerStateCommitKillPointSpec extends ContainerPendingPollSpecBase {
         def snapshot = commitOf(world.repoDir, registerRef(TASK))
         def record = AttemptRecords.identified(TASK, 'build', cell.opened(), 0, AttemptRecord.Result.PASSED,
                 Instant.parse('2026-11-30T09:00:00Z'), [], ExecutorUsage.none(), [], Stop.none())
+        def pipeline = PassPipelines.auto('build')
         kill.close(cell, at(world.repoDir, snapshot)
-                .recordPassAndAdvance(record, new Position.PipelineEnd(), ExecutorVersions.none()), 0, 'build')
+                .recordPassAndAdvance(record, pipeline.findStage('build'), pipeline, ExecutorVersions.none()), 0, 'build')
         def close = commitOf(world.repoDir, registerRef(TASK))
         assert closeAbove(world.repoDir, TASK, snapshot) == close
 

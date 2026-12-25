@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -131,10 +132,10 @@ class ReentrancySpec extends Specification {
         when: 'both runs execute concurrently on virtual threads, meeting inside the verify chain'
         try (def pool = Executors.newVirtualThreadPerTaskExecutor()) {
             def futureA = pool.submit({
-                engine.run(pipeline(), new TaskContext('TASK-A', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskState.atStageStart('build'), WORKSPACE, portsOf(runA))
+                engine.run(pipeline(), new TaskContext('TASK-A', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), StartStates.at('build'), WORKSPACE, portsOf(runA))
             } as Callable<TaskOutcome>)
             def futureB = pool.submit({
-                engine.run(pipeline(), new TaskContext('TASK-B', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskState.atStageStart('build'), WORKSPACE, portsOf(runB))
+                engine.run(pipeline(), new TaskContext('TASK-B', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), StartStates.at('build'), WORKSPACE, portsOf(runB))
             } as Callable<TaskOutcome>)
             runA.outcome = futureA.get(10, TimeUnit.SECONDS)
             runB.outcome = futureB.get(10, TimeUnit.SECONDS)
@@ -159,12 +160,12 @@ class ReentrancySpec extends Specification {
         when: 'the first run completes'
         def first = newRun('TASK-A', null)
         first.outcome = engine.run(pipeline(), new TaskContext('TASK-A', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskState.atStageStart('build'), WORKSPACE, portsOf(first))
+        StartStates.at('build'), WORKSPACE, portsOf(first))
 
         and: 'a second run on the SAME engine follows'
         def second = newRun('TASK-B', null)
         second.outcome = engine.run(pipeline(), new TaskContext('TASK-B', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskState.atStageStart('build'), WORKSPACE, portsOf(second))
+        StartStates.at('build'), WORKSPACE, portsOf(second))
 
         then: 'both are isolated, identical successes with each port called exactly once'
         assertIsolatedSuccess(first)

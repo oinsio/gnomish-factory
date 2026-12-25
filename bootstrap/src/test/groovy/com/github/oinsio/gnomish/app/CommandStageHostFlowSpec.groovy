@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.app.project.RegisteredClone
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -55,7 +55,7 @@ class CommandStageHostFlowSpec extends Specification implements BareGitRepoFixtu
 
         when:
         runner.run(new RunOrder(cloneDir, null, CommandStagePipeline.law(), false),
-                context('CMD-1'), TaskState.atStageStart('build'))
+                context('CMD-1'), StartStates.at('build'))
 
         then: "the first round's commit carries the marker the failing command wrote, and no build result"
         records.treeOf('build', 0).contains(CommandStagePipeline.MARKER)

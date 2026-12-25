@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import java.nio.file.Path
 import spock.lang.Specification
@@ -58,10 +59,10 @@ class ForeignRangeGateSpec extends Specification implements RunChainFakes {
 
         where:
         shape << [
-            new BranchShape.Parked(),
-            new BranchShape.AwaitingApproval(),
-            new BranchShape.Answered(),
-            new BranchShape.InProgress(),
+            new BranchShape.Run(new RunState.Parked()),
+            new BranchShape.Run(new RunState.AwaitingApproval()),
+            new BranchShape.Run(new RunState.Answered()),
+            new BranchShape.Run(new RunState.InProgress()),
             new BranchShape.Delivered(),
             new BranchShape.Unknown('diverged')
         ]

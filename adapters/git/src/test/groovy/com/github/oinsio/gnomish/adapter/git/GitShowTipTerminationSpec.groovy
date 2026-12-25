@@ -39,7 +39,7 @@ class GitShowTipTerminationSpec extends Specification implements StalledReadGit 
     }
 
     private RefTipSource source() {
-        RefTipSource.at(stallingGit(tempDir), tempDir, 'PROJ-1', 'gnomish/PROJ-1')
+        RefTipSource.at(stallingGit(tempDir), tempDir, 'PROJ-1', TaskBranchRefs.head('PROJ-1'))
     }
 
     /** The seam itself, at a registered commit, for the reads past the register lookup. */
@@ -77,12 +77,12 @@ class GitShowTipTerminationSpec extends Specification implements StalledReadGit 
     }
 
     // NFR-R2, FR4 of fix-envelope-medium: the writer base's tree-entry predicate answers a cut-off
-    //     `cat-file` with unavailability, never with false — a false here tells the cleanup guard
+    //     `ls-tree` with unavailability, never with false — a false here tells the cleanup guard
     //     the envelope is already gone and the salvage restore that there is nothing to restore.
     def "NFR-R2: an interrupted tree-entry test is unavailability, never an absent path"() {
         when:
         def thrown = interruptDuring {
-            RegisterBase.carries(stallingGit(tempDir), tempDir, 'PROJ-1', '.gnomish-task')
+            RegisterBase.carries(stallingGit(tempDir), tempDir, new RegisteredCommit('a' * 40), '.gnomish-task')
         }
 
         then:
@@ -93,7 +93,7 @@ class GitShowTipTerminationSpec extends Specification implements StalledReadGit 
     def "NFR-R2: an interrupted base read is unavailability, never a refusal git gave"() {
         when:
         def thrown = interruptDuring {
-            RegisterBase.show(stallingGit(tempDir), tempDir, 'PROJ-1', '.gnomish-task/task.json')
+            RegisterBase.show(stallingGit(tempDir), tempDir, new RegisteredCommit('a' * 40), '.gnomish-task/task.json')
         }
 
         then:

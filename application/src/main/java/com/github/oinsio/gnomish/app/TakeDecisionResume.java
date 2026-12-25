@@ -1,66 +1,72 @@
 package com.github.oinsio.gnomish.app;
 
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
+import com.github.oinsio.gnomish.app.port.AppliedRun;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.DecisionAck;
+import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Resumes an {@code ESCALATION}-kind park ({@code branch.outcome()} is {@code Escalated} with
- * {@code lastEscalation} an {@link EscalationReport.AttemptsExhausted} or {@link
- * EscalationReport.DecisionNeeded} — the two escalation kinds design D3 maps to {@link
- * ParkReason#ESCALATION}): collects human replies posted since the last ack (FR12) and either
- * re-parks a {@code DecisionNeeded} restating the question when no reply is pending yet (FR13,
- * design D12), or commits the freshest pending reply to the branch and acknowledges it — in that
- * order (FR12 of harden-task-branch-contract) — before running the engine.
+ * Resumes an {@code ESCALATION}-kind park: {@code branch.outcome()} is {@code Escalated}, and the
+ * park reason of {@code lastEscalation}, which {@link TakeOutcomeMapper#parkReason} alone gives, is
+ * {@link ParkReason#ESCALATION}. It collects the human replies posted since the last ack (FR12) and
+ * returns the task through the task repository: with the freshest pending reply when there is one,
+ * committed to the branch and then acknowledged, in that order (FR12 of
+ * harden-task-branch-contract), and with no reply otherwise. The task run decides inside the write
+ * what the return changes (design D8, D17 as amended, of model-task-run-aggregate), and this class
+ * reads its answer: an applied return runs the engine from the applied run, and a question the run
+ * still asks is put again with the park comment and no write (FR13, design D12).
  *
- * <p>{@code BudgetExhausted} (FR7 of define-executor-contract) resumes exactly as {@code
- * AttemptsExhausted}: a reached bound, like a spent attempt limit, asks no question.
+ * <p>A return with no reply of a spent attempt limit or a spent budget (FR7 of
+ * define-executor-contract) is applied: the human returning the task to work is itself the
+ * confirmation (design D12), as for a decision-less {@code run --resume} through {@link
+ * EscalationResume#resume}. A pending reply is still passed through when present, since it is
+ * meaningful context even though not required.
  *
- * <p>{@code AttemptsExhausted} never re-parks here: the human returning the task to work is itself
- * the confirmation (design D12), matching {@link EscalationResume#decide}'s
- * decision-less retry — a pending reply is still passed through when present, since it is meaningful
- * context even though not required. Without a reply the reset the return implies is made durable
- * first, through the resumed write (FR7 of make-checkpoint-gate-durable).
+ * <p>Not for an {@code INFRA}-kind park: those are resumed through {@link #resumeReturned}
+ * instead; a caller error if routed to {@link #resume} (checked eagerly). {@link
+ * TakeLoadedBranchRoutes} is the caller that decides.
  *
- * <p>Not for {@code CannotVerify}/{@code CannotExecute}/{@code PipelineMismatch}: those are {@code
- * INFRA}-kind parks resumed through {@link #resumeReturned} instead; a caller error if routed to
- * {@link #resume} (checked eagerly). {@link TakeLoadedBranchRoutes} is the caller that decides.
- *
- * <p>This class is where a {@code take} return turns into the attempt reset it implies, so every
- * reset it computes reaches {@link ResumeMechanics#appendDecision} or {@link
- * ResumeMechanics#resumeFrom} before the engine runs — never memory alone (FR8, design D4, D7 of
- * make-checkpoint-gate-durable).
+ * <p>No write of this class carries a state it computed: every return reaches {@link
+ * ResumeMechanics#appendDecision} or {@link ResumeMechanics#resumeFrom}, and the engine runs from
+ * the state the write applied — never memory alone (FR8, design D4, D7 of
+ * make-checkpoint-gate-durable). A return that lands nothing touches no box in either medium,
+ * because no step removes a kept box before a lifecycle write (design D20 of
+ * model-task-run-aggregate).
  *
  * <p>One class serves both execution modes: the dialog is a tracker conversation and identical in
  * either, and the engine run it ends in is reached through {@link ResumeMechanics} (design D8 of
  * add-serve-sandbox-lifecycle).
  *
  * <p>Implements FR12, FR13 of add-tracker-port; FR1 of add-serve-sandbox-lifecycle; FR7, FR8 of
- * make-checkpoint-gate-durable.
+ * make-checkpoint-gate-durable; FR9, FR14 of model-task-run-aggregate.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
- * @param mechanics supplies the branch-side decision append and the resumed run; never null
+ * @param mechanics supplies the branch-side returns and the resumed run; never null
  */
 public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mechanics) {
 
     /**
-     * Dispatches on {@code branch.lastEscalation()}'s runtime kind (see class javadoc for the
-     * precondition: this method must only be called for an {@code ESCALATION}-kind park).
+     * Returns an {@code ESCALATION}-kind park, with the pending reply or with none, and continues
+     * from the answer of the write (see class javadoc for the precondition: this method must only be
+     * called for an {@code ESCALATION}-kind park).
      *
      * <p>Implements FR12, FR13 of add-tracker-port.
      *
      * @param order the take order being resumed: the clone (never mutated) and the tracker used
      *     for decision collection, ack and park
-     * @param branch the loaded branch; {@code lastEscalation()} must be {@link
-     *     EscalationReport.AttemptsExhausted} or {@link EscalationReport.DecisionNeeded}
+     * @param branch the loaded branch; the park reason of {@code lastEscalation()} must be {@link
+     *     ParkReason#ESCALATION}
      * @param finalState the escalated state the park was produced from
      * @return {@link TakeResult.AwaitingHuman} for a restated re-park, or the mapped result of the
      *     resumed engine run
@@ -68,38 +74,37 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
      *     ESCALATION}-kind report
      */
     public TakeResult resume(TakeOrder order, B branch, TaskState finalState) {
+        EscalationReport last = branch.lastEscalation();
+        if (last == null || TakeOutcomeMapper.parkReason(last) != ParkReason.ESCALATION) {
+            throw new IllegalStateException(
+                    "TakeDecisionResume.resume called for a non-ESCALATION-kind escalation: " + last);
+        }
         List<HumanReply> replies = order.tracker().collectDecisions(order.ref());
-        HumanReply latest = replies.isEmpty() ? null : replies.getLast();
-
-        return switch (branch.lastEscalation()) {
-            case EscalationReport.DecisionNeeded decisionNeeded
-            when latest == null ->
-                reparkRestatingQuestion(decisionNeeded, branch, finalState, order.tracker(), order.ref());
-            case EscalationReport.DecisionNeeded _ -> ackAndResume(order, branch, finalState, latest);
-            case EscalationReport.AttemptsExhausted _
-            when latest == null -> resumeOnReturnAlone(order, branch, finalState.resetAttempts());
-            case EscalationReport.AttemptsExhausted _ -> ackAndResume(order, branch, finalState, latest);
-            case EscalationReport.BudgetExhausted _
-            when latest == null -> resumeOnReturnAlone(order, branch, finalState.resetAttempts());
-            case EscalationReport.BudgetExhausted _ -> ackAndResume(order, branch, finalState, latest);
-            case null, default ->
-                throw new IllegalStateException(
-                        "TakeDecisionResume.resume called for a non-ESCALATION-kind escalation: "
-                                + branch.lastEscalation());
+        if (!replies.isEmpty()) {
+            return ackAndResume(order, branch, finalState, replies.getLast());
+        }
+        RunChange answer = mechanics.resumeFrom(order, branch);
+        return switch (answer) {
+            case RunChange.StillAsked(var question) ->
+                reparkRestatingQuestion(question, branch, finalState, order.tracker(), order.ref());
+            case RunChange.Applied _, RunChange.Unchanged _, RunChange.Refused _ -> {
+                TaskRun run = AppliedRun.of(answer, returnOf(branch));
+                yield mechanics.resumeDecided(order, branch, run.context(), run.state());
+            }
         };
     }
 
     /**
      * Continues a recorded non-decision outcome on a return without a reply — an {@code INFRA}-kind
      * escalation returned after the fix, an {@code Aborted} visit retried, or a legacy {@code
-     * Paused} recorded past its stage: the resumed write lands first, consuming the outcome in one
-     * commit with the state the continuation runs from, then the engine runs once from that state
-     * (FR7, design D4 of make-checkpoint-gate-durable). An escalation resets the attempts, the same
-     * reset {@link EscalationResume#decide} applies to a decision-less {@code run --resume} — and
-     * the one that keeps a {@code CannotVerify} stop on the record from being re-raised; any other
-     * outcome burned no budget a return should restore, so its state is kept as recorded.
+     * Paused} recorded past its stage: the return lands first through the resumed write, consuming
+     * the outcome in one commit with the state the task run gives the continuation, then the engine
+     * runs once from that state (FR7, design D4 of make-checkpoint-gate-durable). The run opens a
+     * visit for an escalation, which keeps a {@code CannotVerify} stop on the record from being
+     * re-raised, and keeps the state as recorded for any other outcome, which burned no budget a
+     * return should restore (row 14 of model-task-run-aggregate's state table).
      *
-     * <p>Implements FR7, FR8 of make-checkpoint-gate-durable.
+     * <p>Implements FR7, FR8 of make-checkpoint-gate-durable; FR14 of model-task-run-aggregate.
      *
      * @param branch the loaded branch; its {@code outcome()} is recorded and is not {@code
      *     Completed}
@@ -109,20 +114,8 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
      *     no outcome; nothing was written and nothing ran
      */
     public TakeResult resumeReturned(TakeOrder order, B branch, TaskState finalState) {
-        TaskState reset =
-                branch.outcome() instanceof RecordedOutcome.Escalated ? finalState.resetAttempts() : finalState;
-        mechanics.resumeFrom(order, branch, reset);
-        return mechanics.resumeWithoutDecision(order, branch, reset);
-    }
-
-    /**
-     * The bare return of an exhausted stage: the reset lands through the resumed write before the
-     * engine runs, so a kill after it cannot grant the budget twice (FR7 of
-     * make-checkpoint-gate-durable).
-     */
-    private TakeResult resumeOnReturnAlone(TakeOrder order, B branch, TaskState reset) {
-        mechanics.resumeFrom(order, branch, reset);
-        return mechanics.resumeDecided(order, branch, branch.context(), reset);
+        TaskRun run = AppliedRun.of(mechanics.resumeFrom(order, branch), returnOf(branch));
+        return mechanics.resumeWithoutDecision(order, branch, run.state());
     }
 
     /**
@@ -148,12 +141,20 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         // FR12 of harden-task-branch-contract: the decision is durable on the branch BEFORE its
         // acknowledge posts. Acknowledging first would, on a kill between the two, consume the reply
         // — the next collection starts after the ack — while the branch still carries no answer.
-        var resetState = finalState.resetAttempts();
-        TaskContext decided = DecisionAck.appendThenAcknowledge(
-                order.tracker(),
-                order.ref(),
-                latest.body(),
-                () -> mechanics.appendDecision(order.run().cloneDir(), branch, finalState, resetState, latest.body()));
-        return mechanics.resumeDecided(order, branch, decided, resetState);
+        // The intent hands the acknowledge the context of the applied run; its state is kept here.
+        List<TaskRun> landed = new ArrayList<>(1);
+        TaskContext decided = DecisionAck.appendThenAcknowledge(order.tracker(), order.ref(), latest.body(), () -> {
+            TaskRun run = AppliedRun.of(
+                    mechanics.appendDecision(order.run().cloneDir(), branch, finalState, latest.body()),
+                    returnOf(branch));
+            landed.add(run);
+            return run.context();
+        });
+        return mechanics.resumeDecided(order, branch, decided, landed.getFirst().state());
+    }
+
+    /** The subject a broken return is named by: an applied run is the only answer a return may have. */
+    private static String returnOf(ResumedBranch branch) {
+        return "the return of task " + branch.taskId();
     }
 }

@@ -73,6 +73,7 @@ final class ReplicaPairReconciler {
     private static final int MAX_PASSES = 3;
 
     private final GitRunner runner;
+    private final RefLookup refs;
     private final Path repo;
     private final boolean syncWorkingTree;
     private final ClaimEpochSource epochs;
@@ -83,6 +84,7 @@ final class ReplicaPairReconciler {
 
     private ReplicaPairReconciler(GitRunner runner, Path repo, boolean syncWorkingTree, ClaimEpochSource epochs) {
         this.runner = runner;
+        this.refs = new RefLookup(runner);
         this.repo = repo;
         this.syncWorkingTree = syncWorkingTree;
         this.epochs = epochs;
@@ -144,8 +146,9 @@ final class ReplicaPairReconciler {
 
         String lastLostSwap = null;
         for (int pass = 0; pass < MAX_PASSES; pass++) {
-            // Half a pair is nothing to reconcile.
-            if (!present(localRef)) {
+            // Half a pair is nothing to reconcile. Presence only: the tips are read by the one
+            // reading right after.
+            if (!refs.present(repo, localRef)) {
                 return DivergenceOutcome.NO_REMOTE_TRACKING_REF;
             }
             RegisterReading local = registerRead.at(repo, taskId, localRef);
@@ -291,21 +294,12 @@ final class ReplicaPairReconciler {
 
     // GitReadGate.answered: an interrupted `merge-base` would otherwise answer "not an ancestor"
     // for a pair it never compared — classifying a merely BEHIND or AHEAD pair as DIVERGED and,
-    // under a live tenure, discarding the local line; an interrupted `rev-parse` can hand back a
-    // truncated tip with the same verdict.
+    // under a live tenure, discarding the local line.
     private boolean isAncestor(String ancestor, String descendant) {
         return GitReadGate.answered(
                                 ancestor,
                                 "merge-base",
                                 runner.run(repo, "merge-base", "--is-ancestor", ancestor, descendant))
-                        .exitCode()
-                == 0;
-    }
-
-    // Presence only: the pair's tips are read, shape-checked, by the one reading
-    //     (FactoryRegisterRead.at) right after, so no tip is taken from here.
-    private boolean present(String ref) {
-        return GitReadGate.answered(ref, "rev-parse", runner.run(repo, "rev-parse", "--verify", "--quiet", ref))
                         .exitCode()
                 == 0;
     }

@@ -13,7 +13,9 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -108,7 +110,7 @@ abstract class TakeLifecycleCrashReapReclaimSpecBase extends Specification imple
         }
 
         and: 'the shape the reclaim will route on is the salvaged tip\'s own content — InProgress, not a quarantine over A\'s stamp (FR1, FR6)'
-        shapeAt(TASK_BRANCH) instanceof BranchShape.InProgress
+        shapeAt(TASK_BRANCH) == new BranchShape.Run(new RunState.InProgress())
 
         when: 'instance B — a freshly assembled TakeCommand sharing nothing in-process with A — takes the same ref'
         def tipBeforeReclaim = gitOutput(projectDir, 'rev-parse', TASK_BRANCH)
@@ -172,14 +174,14 @@ abstract class TakeLifecycleCrashReapReclaimSpecBase extends Specification imple
                 new TaskContext(TASK_ID, UntrustedText.tracker('Add widgets'), UntrustedText.tracker('please add widgets'), List.<Decision> of()),
                 TaskStart.commit(projectDir, base),
                 TaskStart.pin(base, BaseRule.REPOSITORY_DEFAULT_BRANCH),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
         def worktree = registeredClone.worktrees().resolve(TASK_ID)
         // The round is recorded in state.json's own attempt history, not only as a tool trace: the
         // history is what makes the tip InProgress rather than Created, so a state written without
         // it would leave this scenario resuming a branch that records no round at all.
         HostRoundPersistence.over(gitRunner, worktree, TASK_ID, book).persist(
                 TASK_ID,
-                TaskState.atStageStart('build').recordUnburnedRound(AttemptRecords.of(
+                StartStates.at('build').recordUnburnedRound(AttemptRecords.of(
                         0, AttemptRecord.Result.CANNOT_VERIFY, Instant.parse('2026-07-18T09:00:00Z'), [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none()),
                 new ToolTrace(

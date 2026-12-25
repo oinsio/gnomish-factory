@@ -19,7 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -148,7 +148,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
                 newAssembly(new ByteArrayInputStream(new byte[0]), System.out, factoryProps), gitOne,
                 RunKills.killedBeforeParkRecord(ContainerSupportFixture.real(gitOne.epochs(), sandboxProps, factoryProps)),
                 LiveConsoleIO.onStdout())
-        instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false), context, TaskState.atStageStart('work'))
+        instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false), context, StartStates.at('work'))
 
         then: 'the kill ended the run'
         thrown(RunKills.SimulatedKill)
@@ -244,7 +244,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         // the composition root resolves (FR17, D11 of add-plugin-architecture) is empty.
         def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), OwnershipMode.MANUAL, ClaimEpochSource.NONE)
-        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
+        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
 
         and: 'the interrupted round: work written and snapshot-committed in-box, then the factory died'
         def environment = support.roundBox().first(TestLaws.empty())
@@ -320,7 +320,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
                 newAssembly(new ByteArrayInputStream(new byte[0]), System.out, factoryProps), gitOne,
                 RunKills.killedAfterFirstRoundRecord(ContainerSupportFixture.real(gitOne.epochs(), sandboxProps, factoryProps)),
                 LiveConsoleIO.onStdout())
-                .run(new RunOrder(cloneDir, null, pipeline(), false), context, TaskState.atStageStart('work'))
+                .run(new RunOrder(cloneDir, null, pipeline(), false), context, StartStates.at('work'))
 
         then: 'the kill ended the run, and round 0\'s box and guard are kept'
         thrown(RunKills.SimulatedKill)

@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.app.RunKills
 import com.github.oinsio.gnomish.app.TakeOrder
 import com.github.oinsio.gnomish.app.TaskGitFixture
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -15,7 +14,10 @@ import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.FinishTransition
 import com.github.oinsio.gnomish.app.take.ParkTransition
 import com.github.oinsio.gnomish.app.take.TerminalTransitions
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -144,7 +146,7 @@ class TrackerReportRecordIdentitySpec extends Specification implements TakeKillP
         def objects = GitObjects.open(world.repoDir.resolve('.git'), Files.createDirectories(root.resolve('index-run')))
         def writer = new ContainerRoundWriter(world, root, objects)
         def completed = writer.run() as TaskOutcome.Completed
-        world.store.recordOutcome(world.taskId, completed, TrackerWrite.OWED)
+        world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(completed), TrackerWrite.OWED))
         if (killed) {
             return
         }

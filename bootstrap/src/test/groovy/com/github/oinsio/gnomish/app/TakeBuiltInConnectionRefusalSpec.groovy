@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -32,8 +32,8 @@ class TakeBuiltInConnectionRefusalSpec extends TakeResumeSpecBase {
         given: 'a task with one persisted round, its law naming the built-in, and no factory.check.<built-in>'
         def taskId = 'PROJ-8'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def status = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, executor, 'ci-status', [:],
         Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [],

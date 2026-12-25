@@ -12,12 +12,12 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -275,7 +275,7 @@ class ClaudeHoldReadingSpec extends Specification {
         when:
         def outcome = new Engine().run(new PipelineDefinition('1', new AutonomyLimits(5), [stage()]),
         new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-        TaskState.atStageStart('build'), new FakeWorkspace(), ports)
+        StartStates.at('build'), new FakeWorkspace(), ports)
 
         then:
         outcome instanceof TaskOutcome.Escalated

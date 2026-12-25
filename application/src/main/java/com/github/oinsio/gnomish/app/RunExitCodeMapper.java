@@ -11,23 +11,29 @@ import org.springframework.boot.ExitCodeExceptionMapper;
 import org.springframework.stereotype.Component;
 
 /**
- * Maps every terminal {@code gnomish run} exception to its exit code (FR12, design D10)
- * via Spring Boot's {@link ExitCodeExceptionMapper}: {@link
- * ExitCodeExceptionMapper#getExitCode(Throwable)} returns a plain {@code int}, with no
- * sentinel "no opinion" value in its contract — Boot simply keeps the highest exit code
- * offered by any registered mapper for a given exception, and falls back to 1 for an
- * uncaught exception if no mapper claims it. This mapper claims every {@link Throwable}
- * explicitly, including a final fallback to 1 for anything unrecognized, so there is
- * never a case Boot's own default has to handle.
+ * Maps every exception a command ends with to its exit code (FR12, design D10) through Spring
+ * Boot's {@link ExitCodeExceptionMapper}. It answers for every command: {@code run}, {@code take},
+ * {@code serve}, {@code admit}, {@code boxes rm}, {@code status}, {@code usage}, {@code doctor}
+ * and {@code dashboard}. {@link ExitCodeExceptionMapper#getExitCode(Throwable)} returns a plain
+ * {@code int}, and 0 is how a mapper says it has no answer.
+ *
+ * <p>Boot asks the mappers in the order the context registered them, and keeps the first code
+ * that is not 0. It reads no {@code @Order}: it sorts its own wrappers of the mappers, and they
+ * carry no order (Spring Boot 4.1.2, {@code ExitCodeGenerators}). The beans come from a component
+ * scan, so with several mappers the alphabet of their class names would decide which one is
+ * heard. That is why one mapper exists. It claims every {@link Throwable}, with a final fallback
+ * to 1 for anything unrecognized, so Boot's own default is never needed. {@code
+ * ExitCodeMapperOwnerSpec} keeps it the only implementor (design D21 of model-task-run-aggregate).
  *
  * <table>
  *   <caption>Exception to exit code</caption>
  *   <tr><th>Exception</th><th>Exit code</th><th>Meaning</th></tr>
  *   <tr><td>{@link UsageException}</td><td>2</td><td>usage error</td></tr>
  *   <tr><td>{@link PipelineLoadFailedException}</td><td>3</td><td>pipeline load failure</td></tr>
- *   <tr><td>none</td><td>4</td><td>retired: stdin ending inside an interactive adapter, removed
- *       with the adapters (FR5 of remove-interactive-console); kept as a gap so no other code
- *       shifts</td></tr>
+ *   <tr><td>{@link BoxesLeftException}</td><td>4</td><td>{@code boxes rm}: the removal left an
+ *       object of some box (FR19, UX5 of model-task-run-aggregate). No run returns it: it was the
+ *       MVP's code for stdin ending inside an interactive adapter, retired with the adapters (FR5
+ *       of remove-interactive-console)</td></tr>
  *   <tr><td>{@link com.github.oinsio.gnomish.app.port.git.DivergedBranchException}</td><td>5</td>
  *       <td>local/origin branch divergence on a claimless run, which FR8's automatic discard
  *       deliberately does not cover</td></tr>
@@ -60,6 +66,10 @@ import org.springframework.stereotype.Component;
  *       executor's account is out of quota or credit; no stage attempt was burned and no condition is
  *       recorded, since {@code run} has no tracker; the code of a held {@code take} (FR14 of
  *       add-subscription-limit-gate)</td></tr>
+ *   <tr><td>{@link TakeExitCodeException}</td><td>the code it carries</td><td>{@code take}: the code
+ *       its result maps to (FR9, FR10, FR15, D16 of add-tracker-port)</td></tr>
+ *   <tr><td>{@link ServeExitCodeException}</td><td>the code it carries</td><td>{@code serve}: a
+ *       startup gate that ended the daemon (FR12, D7 of add-factory-serve)</td></tr>
  *   <tr><td>{@link InternalErrorException}</td><td>1</td><td>unreachable-in-process internal error</td></tr>
  *   <tr><td>{@link DashboardDisabledException}</td><td>1</td><td>{@code dashboard --watch}: the render
  *       loop kept dying and was disabled (FR9 of supervise-daemon-loops-and-embed-dashboard)</td></tr>
@@ -72,13 +82,14 @@ import org.springframework.stereotype.Component;
  * harden-task-branch-contract; FR5, FR8 of remove-interactive-console; FR4, FR7 of
  * make-run-headless; FR9 of supervise-daemon-loops-and-embed-dashboard; FR14 of add-sandbox-base-image;
  * FR6 of add-doctor-command; FR22, FR23 of harden-verification-integrity; FR14 of
- * add-subscription-limit-gate.
+ * add-subscription-limit-gate; FR9, FR10, FR15, D16 of add-tracker-port; FR12, D7 of
+ * add-factory-serve; FR19, UX5, D21 of model-task-run-aggregate.
  */
 @Component
 public final class RunExitCodeMapper implements ExitCodeExceptionMapper {
 
     /**
-     * @param exception the uncaught exception the runner terminated with; never null
+     * @param exception the uncaught exception the command terminated with; never null
      * @return the exit code for {@code exception}'s type, or 1 as the generic
      *     internal-error fallback for anything unrecognized
      */
@@ -98,6 +109,9 @@ public final class RunExitCodeMapper implements ExitCodeExceptionMapper {
             case DecisionRequiredException ignored -> 10;
             case AbortedException ignored -> 12;
             case AdmissionStoppedException stopped -> stopped.exitCode();
+            case TakeExitCodeException take -> take.exitCode();
+            case ServeExitCodeException serve -> serve.exitCode();
+            case BoxesLeftException ignored -> BoxesLeftException.EXIT_CODE;
             case ProviderHoldRefusal ignored -> 17;
             case InternalErrorException ignored -> 1;
             case DashboardDisabledException ignored -> 1;

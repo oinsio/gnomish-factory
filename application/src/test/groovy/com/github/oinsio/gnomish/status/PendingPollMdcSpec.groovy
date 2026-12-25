@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
@@ -17,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
@@ -73,7 +73,7 @@ class PendingPollMdcSpec extends Specification {
         when:
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(5), [stage]),
         new TaskContext('TASK-7', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskState.atStageStart('build'), new FakeWorkspace(), ports)
+        StartStates.at('build'), new FakeWorkspace(), ports)
 
         then:
         def polls = logs.list.findAll {

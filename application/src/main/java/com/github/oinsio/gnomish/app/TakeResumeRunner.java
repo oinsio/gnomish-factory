@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import java.nio.file.Path;
@@ -22,8 +24,9 @@ import org.jspecify.annotations.Nullable;
  * #resumeWithoutDecision} for a tip whose outcome is {@code null} — never recorded, or consumed by
  * the approval or the resumed write that preceded the call — no decision involved; {@link
  * #resumeDecided} for an {@code ESCALATION} return, from a context the caller's
- * {@link #appendDecision} has already committed when there was a reply to commit — mirroring {@link
- * EscalationResume#decide}'s exact reset formula.
+ * {@link #appendDecision} has already committed when there was a reply to commit, from the run
+ * that write applied, as {@link EscalationResume#resume} continues from its own (design D17 of
+ * model-task-run-aggregate).
  *
  * <p>Kept in sync with {@link TakeContainerResumeRunner}: both resolve the resumed law binding
  * through {@link ResumeLawBinding} (pinned-ref tip resolution) before building their execution
@@ -121,11 +124,11 @@ final class TakeResumeRunner {
     }
 
     /**
-     * Resumes an {@code ESCALATION} park ({@code AttemptsExhausted} or {@code DecisionNeeded}):
-     * resets {@code attemptsUsed} to 0 with an empty attempt history — {@link
-     * EscalationResume#decide}'s formula — then runs the engine once. The already
-     * -collected human reply, when non-blank, is appended by the caller before this is invoked
-     * (design D12); an {@code AttemptsExhausted} park may resume on the return alone.
+     * Resumes an {@code ESCALATION} park from the run its return applied: the attempt counter reset
+     * and the attempt history emptied by the task run inside the write, as for {@link
+     * EscalationResume#resume} (design D17 of model-task-run-aggregate), then runs the engine once.
+     * The already-collected human reply, when non-blank, is committed by the caller before this is
+     * invoked (design D12); a park whose question is not open may resume on the return alone.
      *
      * <p>Implements FR9, FR12, D3, D12 of add-tracker-port. Parameters shared with {@link
      * #resumeWithoutDecision} carry the same meaning there; only the ones specific to a decided
@@ -133,7 +136,7 @@ final class TakeResumeRunner {
      *
      * @param context the task context the run continues from — the human's decision included when
      *     one was committed, the branch's own otherwise (design D12)
-     * @param resetState the escalated state with its attempt counter reset
+     * @param resetState the state of the applied return, its attempt counter reset
      * @return the mapped {@link TakeResult} for the engine run
      */
     public TakeResult resumeDecided(
@@ -149,10 +152,13 @@ final class TakeResumeRunner {
 
     /**
      * Commits the human's decision to the branch — the durable intent the tracker acknowledge
-     * follows (FR12 of harden-task-branch-contract), landing in one commit with the attempt-counter
-     * reset it implies (FR4).
+     * follows (FR12 of harden-task-branch-contract) — as the return with a reply, which the task run
+     * applies inside the write with the attempt-counter reset it implies (FR4; design D17 of
+     * model-task-run-aggregate).
+     *
+     * @return the answer of the write; never null
      */
-    TaskContext appendDecision(ResumeBootstrap bootstrap, TaskState finalState, TaskState resetState, String text) {
+    RunChange appendDecision(ResumeBootstrap bootstrap, TaskState finalState, String text) {
         var taskRepository = git.store().taskRepository(clone);
         // FR18 of supervise-daemon-loops-and-embed-dashboard: the decision stamp reads the run
         // assembly's one time source, the root's.
@@ -162,7 +168,6 @@ final class TakeResumeRunner {
                 bootstrap.context(),
                 text,
                 assembly.timeEquipment().clock().instant());
-        taskRepository.appendDecision(bootstrap.taskId(), decision, resetState);
-        return ResumeDecisionCommit.appendTo(bootstrap.context(), decision);
+        return taskRepository.apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(decision));
     }
 }

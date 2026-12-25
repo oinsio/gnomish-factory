@@ -6,14 +6,16 @@ import com.github.oinsio.gnomish.adapter.git.RegisteredBranchFixture
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -143,8 +145,8 @@ abstract class TakeParkReconcileLifecycleSpecBase extends Specification implemen
      */
     private void markParkPending(String taskId) {
         def repository = new GitTaskRepository(new GitProcessRunner(), registeredClone, orphanedHolderEpochs, new VirtualClock())
-        repository.recordOutcome(
-                taskId, new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
+        repository.apply(
+                taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         // The holder's closing commit, registered as its closing push registers it (design D13).
         registerTip(registeredClone.clonePath(), taskId)
     }
@@ -158,7 +160,7 @@ abstract class TakeParkReconcileLifecycleSpecBase extends Specification implemen
      */
     private void markPausePending(String taskId) {
         def repository = new GitTaskRepository(new GitProcessRunner(), registeredClone, orphanedHolderEpochs, new VirtualClock())
-        repository.recordOutcome(taskId, new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        repository.apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build')), TrackerWrite.OWED))
         registerTip(registeredClone.clonePath(), taskId)
     }
 

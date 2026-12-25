@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.ParticipantUsage
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -102,10 +103,10 @@ final class StatusReportReferenceFixture {
                 1, AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-07-16T14:35:10Z'),
                 [passCheck, failCheck], [executed()], [], Stop.none())
 
-        new TaskState(new Position.AtStage('implement'), 1, [
+        new TaskState(new Position.AtStage('implement'), StageVisit.first(), 1, [
             attempt,
             referenceDecisionRound()
-        ], referenceTotals(), ExecutorVersions.none())
+        ], referenceTotals(), ExecutorVersions.none(), [], 0)
     }
 
     /**

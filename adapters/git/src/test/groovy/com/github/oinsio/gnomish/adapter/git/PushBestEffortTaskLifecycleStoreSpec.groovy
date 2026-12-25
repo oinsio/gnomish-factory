@@ -1,16 +1,20 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.Level
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -98,31 +102,52 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
         when:
         write.call(store)
 
-        then: 'the write reached THAT delegate method — named per row, not one of four'
+        then: 'the write reached THAT delegate method — named per row'
         // `*_` rather than a fixed arity: createTask takes four arguments (context, the start
-        // commit, the base pin and the initial state the STARTED commit carries, FR3), the other
-        // others take three.
+        // commit, the base pin and the initial state the STARTED commit carries, FR3), apply two.
         1 * delegate."$delegated"(*_) >> {
             recorded = commitOnTaskBranch(label)
+            null
         }
         remoteTip() == Optional.of(recorded)
 
         where:
         label | delegated | write
         'started' | 'createTask' | { TaskLifecycleStore s ->
-            s.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskStart.ANY, TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
+            s.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskStart.ANY, TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
         }
-        'resumed' | 'appendDecision' | { TaskLifecycleStore s ->
-            s.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), TaskState.atStageStart('work'))
+        'resumed' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK)))
         }
-        'approved' | 'approveCheckpoint' | { TaskLifecycleStore s ->
-            s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), TaskState.atStageStart('next'))
+        'approved' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.Approve(new Position.AwaitingApproval('work'), PassPipelines.gated('work')))
         }
-        'resumed write' | 'resumeFrom' | { TaskLifecycleStore s ->
-            s.resumeFrom(TASK_ID, TaskState.atStageStart('work'))
+        'resumed write' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.ReturnWithoutReply())
         }
-        'paused' | 'recordOutcome' | { TaskLifecycleStore s ->
-            s.recordOutcome(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
+        'paused' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work')), TrackerWrite.OWED))
         }
+    }
+
+    // FR14 of model-task-run-aggregate (design D17): the event port pushes as the narrower port's decorator does
+    def "apply reaches the delegate's apply, its commit reaches origin and its answer is returned"() {
+        given:
+        def delegate = Mock(TaskLifecycleStore)
+        def store = decorated(delegate)
+        def command = new RunCommand.ReturnWithoutReply()
+        def change = new RunChange.Unchanged(PushBestEffortTaskRepositorySpec.RUN)
+        String recorded = null
+
+        when:
+        def answer = store.apply(TASK_ID, command)
+
+        then:
+        1 * delegate.apply(TASK_ID, command) >> {
+            recorded = commitOnTaskBranch('resumed')
+            change
+        }
+        answer.is(change)
+        remoteTip() == Optional.of(recorded)
     }
 }

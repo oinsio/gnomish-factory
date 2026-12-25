@@ -1,8 +1,12 @@
 package com.github.oinsio.gnomish.domain.branch;
 
+import com.github.oinsio.gnomish.domain.engine.RunState;
+
 /**
  * The classification of a task branch tip: its file set and envelope versions mapped to exactly one
- * name from a closed set of thirteen. Sealed, so every reader switches without a default branch and
+ * name from a closed set: six reasons a copy of a branch cannot be read as a task run, {@link
+ * Delivered}, and {@link Run}, a readable run in one of the seven run states (design D19 of
+ * model-task-run-aggregate). Sealed, so every reader switches without a default branch and
  * adding a shape fails the build until each reader names it (FR2).
  *
  * <p>The shapes and their meanings are owned by the {@code task-branch-contract} capability, in its
@@ -12,41 +16,23 @@ package com.github.oinsio.gnomish.domain.branch;
  *
  * <p>Implements FR1, FR2, FR15 of harden-task-branch-contract; FR1, FR2 of fix-claim-epoch-fence;
  * FR11 of make-checkpoint-gate-durable; FR10 of fix-terminal-receipt-convergence; FR23 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR15, FR16, G8 of model-task-run-aggregate.
  */
 public sealed interface BranchShape {
 
     /** The branch ref exists but carries no STARTED commit. */
     record Bare() implements BranchShape {}
 
-    /** The STARTED commit is present and no round has completed, a pre-contract tip included (FR3). */
-    record Created() implements BranchShape {}
-
-    /** A run is underway: rounds recorded, no outcome. */
-    record InProgress() implements BranchShape {}
-
     /**
-     * A {@code manual} stage passed and its gate is not opened: the recorded position is {@code
-     * AwaitingApproval(stage)}. Whether the park outcome is also recorded is a sub-state of this
-     * shape, not a shape of its own — the owner re-delivers a lost park and never runs a stage
-     * (design D8 of make-checkpoint-gate-durable). Named like the position because the shape
-     * <em>is</em> the position.
+     * A readable task run, standing in one {@link RunState} (design D19 of model-task-run-aggregate).
+     * The run state is the run's own, answered by {@code TaskRun.runState()}: this type declares no
+     * name of its own for one, and every query below is answered for a run by its state.
      *
-     * <p>Implements FR11 of make-checkpoint-gate-durable.
+     * <p>Implements FR15, FR16, G8 of model-task-run-aggregate.
+     *
+     * @param state where the run stands; never null
      */
-    record AwaitingApproval() implements BranchShape {}
-
-    /**
-     * An outcome is recorded at a non-gate position and a human is awaited. The pending-write
-     * marker is a sub-state of this shape, not a shape of its own.
-     */
-    record Parked() implements BranchShape {}
-
-    /** The human's decision is appended and the outcome cleared, so the branch is resumable. */
-    record Answered() implements BranchShape {}
-
-    /** An outcome is recorded and cleanup is still pending. */
-    record CompletedUncleaned() implements BranchShape {}
+    record Run(RunState state) implements BranchShape {}
 
     /** Cleanup completed — found in history, so commits made after cleanup do not hide it. */
     record Delivered() implements BranchShape {}
@@ -77,9 +63,9 @@ public sealed interface BranchShape {
     record Unregistered(String register, String tip) implements BranchShape {}
 
     /**
-     * The tip stands above a registered commit that awaits a human ({@link Parked}, {@link
-     * AwaitingApproval}): no factory writer moves the branch without its register while a task
-     * waits, so the range is someone else's by the factory's own record. Its one recovery owner is
+     * The tip stands above a registered commit whose run is {@link RunState.Parked}, {@link
+     * RunState.Aborted} or {@link RunState.AwaitingApproval}: no factory writer moves the branch
+     * without its register while such a run stands, so the range is someone else's by the factory's own record. Its one recovery owner is
      * the operator's admission (design D27, D28 of harden-verification-integrity).
      *
      * <p>Implements FR23 of harden-verification-integrity.
@@ -110,9 +96,7 @@ public sealed interface BranchShape {
     default RecoveryOwner recoveryOwner() {
         return switch (this) {
             case Bare() -> RecoveryOwner.TAKE_ROUTING;
-            case Created(), InProgress(), AwaitingApproval(), Answered() -> RecoveryOwner.STAGE_ENGINE;
-            case Parked() -> RecoveryOwner.TERMINAL_TRANSITION;
-            case CompletedUncleaned() -> RecoveryOwner.COMPLETION_FINISH;
+            case Run(RunState state) -> ownerOf(state);
             case Delivered() -> RecoveryOwner.NONE;
             case Unregistered _ -> RecoveryOwner.TOUCHPOINT_FETCH;
             case ForeignRange _ -> RecoveryOwner.OPERATOR_ADMISSION;
@@ -127,8 +111,8 @@ public sealed interface BranchShape {
      */
     default RecoveryDisposition disposition() {
         return switch (this) {
-            case Bare(), Created(), InProgress(), AwaitingApproval(), Parked(), Answered(), CompletedUncleaned() ->
-                RecoveryDisposition.ROLL_FORWARD;
+            // Every run state rolls forward, Aborted as Parked does (design D19).
+            case Bare(), Run _ -> RecoveryDisposition.ROLL_FORWARD;
             case Delivered() -> RecoveryDisposition.TERMINAL;
             // What a reader does after its own read: a branch still Unregistered then has no
             // register to roll forward from (design D13 of fix-terminal-receipt-convergence).
@@ -150,8 +134,7 @@ public sealed interface BranchShape {
      */
     default boolean tipCarriesState() {
         return switch (this) {
-            case Created(), InProgress(), AwaitingApproval(), Parked(), Answered(), CompletedUncleaned() -> true;
-            case ForeignRange _ -> true;
+            case Run _, ForeignRange _ -> true;
             case Bare(), Delivered() -> false;
             case Unregistered _, UnsupportedVersion _, Corrupt _, Unknown _ -> false;
         };
@@ -159,7 +142,8 @@ public sealed interface BranchShape {
 
     /**
      * Whether the {@code serve} janitor's branch pass hands a branch of this shape to the claimless
-     * owner (design D5, D13 of fix-terminal-receipt-convergence): {@link CompletedUncleaned}, whose
+     * owner (design D5, D13 of fix-terminal-receipt-convergence): a run {@link
+     * RunState.CompletedUncleaned}, whose
      * cleanup is owed, and {@link Unregistered}, which only the owner's touchpoint fetch can
      * classify. Every other shape's owner is a claimed run or the operator, or nothing is left.
      *
@@ -167,19 +151,40 @@ public sealed interface BranchShape {
      */
     default boolean forwardedByBranchPass() {
         return switch (this) {
-            case CompletedUncleaned(), Unregistered _ -> true;
-            case Bare(), Created(), InProgress(), AwaitingApproval(), Parked(), Answered(), Delivered() -> false;
+            case Run(RunState state) -> state instanceof RunState.CompletedUncleaned;
+            case Unregistered _ -> true;
+            case Bare(), Delivered() -> false;
             case ForeignRange _, UnsupportedVersion _, Corrupt _, Unknown _ -> false;
         };
     }
 
     /**
      * This shape's name as a diagnosis, a log line or a table cell shows it: the record's own
-     * simple name, so the closed set names itself exactly once (FR16, NFR-O1).
+     * simple name, and for a readable run its run state's name, so the closed sets name themselves
+     * exactly once and a reader of the list of {@code gnomish status} meets the words it knows
+     * (FR16, NFR-O1, UX4; design D19 of model-task-run-aggregate).
      * @return the shape's name, e.g. {@code "Delivered"}; never blank
      */
     default String label() {
-        return getClass().getSimpleName();
+        return this instanceof Run(RunState state) ? state.label() : getClass().getSimpleName();
+    }
+
+    /** The recovery owner of a readable run, by its state: {@code Aborted} has {@code Parked}'s (D19). */
+    private static RecoveryOwner ownerOf(RunState state) {
+        return switch (state) {
+            case RunState.Created(), RunState.InProgress(), RunState.AwaitingApproval(), RunState.Answered() ->
+                RecoveryOwner.STAGE_ENGINE;
+            case RunState.Parked(), RunState.Aborted() -> RecoveryOwner.TERMINAL_TRANSITION;
+            case RunState.CompletedUncleaned() -> RecoveryOwner.COMPLETION_FINISH;
+        };
+    }
+
+    /** Whether a readable run in {@code state} is on the healthy progression: a gate is clean. */
+    private static boolean cleanRun(RunState state) {
+        return switch (state) {
+            case RunState.Created(), RunState.InProgress(), RunState.AwaitingApproval(), RunState.Answered() -> true;
+            case RunState.Parked(), RunState.Aborted(), RunState.CompletedUncleaned() -> false;
+        };
     }
 
     /**
@@ -190,8 +195,9 @@ public sealed interface BranchShape {
      */
     default boolean isClean() {
         return switch (this) {
-            case Created(), InProgress(), AwaitingApproval(), Answered(), Delivered() -> true;
-            case Bare(), Parked(), CompletedUncleaned() -> false;
+            case Run(RunState state) -> cleanRun(state);
+            case Delivered() -> true;
+            case Bare() -> false;
             case Unregistered _, ForeignRange _, UnsupportedVersion _, Corrupt _, Unknown _ -> false;
         };
     }

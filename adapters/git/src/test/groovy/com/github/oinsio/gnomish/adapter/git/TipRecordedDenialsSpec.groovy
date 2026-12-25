@@ -1,8 +1,18 @@
 package com.github.oinsio.gnomish.adapter.git
 
+import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.domain.branch.TipRelation
+import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.Stop
+import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.time.Instant
 import spock.lang.Specification
 
 /**
@@ -15,6 +25,28 @@ import spock.lang.Specification
 class TipRecordedDenialsSpec extends Specification {
 
     def denials = new TipRecordedDenials()
+
+    /** A history with no commit of its own: the tip alone answers. */
+    static final TaskStateHistory NO_HISTORY = {
+        -> Optional.of([])
+    } as TaskStateHistory
+
+    /** How often a history built by {@link #historyRecording} was read. */
+    int historyReads
+
+    /** A history whose one commit records a round whose record carries the denial numbered {@code at}. */
+    private TaskStateHistory historyRecording(String at) { {
+
+            ->
+            historyReads++
+            Optional.of([
+                StateJsonMapper.toDto(StartStates.at('build').recordQualityFailure(AttemptRecords.of(0,
+                AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-09-05T09:00:00Z'), [], ExecutorUsage.none(), [
+                    new Denial(new Finding('egress denied: paste.example.com:443', null, null), new DenialIdentity(START, at))
+                ], Stop.none()), ExecutorVersions.none()))
+            ])
+        } as TaskStateHistory
+    }
 
     /** A tip of exactly the two envelope texts a scenario hands it. */
     private static BranchTipSource tip(String taskJson, String stateJson) {
@@ -46,7 +78,7 @@ class TipRecordedDenialsSpec extends Specification {
         """
         """
         {
-          "version": 1, "taskId": "T-1", "title": "t", "body": "b",
+          "version": 2, "taskId": "T-1", "title": "t", "body": "b",
           "createdAt": "2026-09-05T09:00:00Z", "baseCommit": "abc123",
           "decisions": [], "outcome": null, "lastEscalation": ${escalation}
           ${cursor == null ? '' : ', "egressCursor": ' + cursor}
@@ -54,13 +86,14 @@ class TipRecordedDenialsSpec extends Specification {
         """
     }
 
-    private static String stateJson(String cursor = null, int version = 1) {
+    private static String stateJson(String cursor = null, int version = 2) {
         """
         {
           "version": ${version},
           "position": { "type": "atStage", "stage": "build" },
           "attemptsUsed": 0, "attempts": [],
-          "totals": { "byRole": {}, "cost": { "priced": 0, "unpricedTokens": {}, "complete": true }, "rounds": 0 }
+          "totals": { "byRole": {}, "cost": { "priced": 0, "unpricedTokens": {}, "complete": true }, "rounds": 0 },
+          "visit": { "number": 1, "openedBy": "started" }
           ${cursor == null ? '' : ', "egressCursor": ' + cursor}
         }
         """
@@ -76,7 +109,7 @@ class TipRecordedDenialsSpec extends Specification {
     //     read position an earlier contract wrote, in either envelope, changes nothing
     def "a tip answers the identities it records, whatever read position its envelopes carry"() {
         expect:
-        denials.recorded(tip(task, state)) == [
+        denials.recorded(tip(task, state), NO_HISTORY) == [
             new DenialIdentity(START, '5')
         ] as Set
 
@@ -90,17 +123,67 @@ class TipRecordedDenialsSpec extends Specification {
 
     def "a tip with no recorded denials answers no identities"() {
         expect:
-        denials.recorded(tip(taskJson(), stateJson())).isEmpty()
+        denials.recorded(tip(taskJson(), stateJson()), NO_HISTORY).isEmpty()
     }
 
     // FR4: a shape the contract quarantines carries nothing this factory trusts
     def "a quarantining shape answers nothing at all"() {
         expect:
-        denials.recorded(tip(taskJson('5'), stateJson(null, 2))).isEmpty()
+        denials.recorded(tip(taskJson('5'), stateJson(null, 1)), historyRecording('7')).isEmpty()
     }
 
     def "a tip with no envelopes at all answers nothing"() {
         expect:
-        denials.recorded(tip(null, null)).isEmpty()
+        denials.recorded(tip(null, null), historyRecording('7')).isEmpty()
+    }
+
+    // FR17 of model-task-run-aggregate (design D20): a return empties the round list, so a denial
+    //     the parked round recorded is no longer at the tip; a round record of the task's own
+    //     history still carries it, and it counts as recorded beside the tip's own
+    def "a round record of the task's history counts as recorded beside the tip's identities"() {
+        expect:
+        denials.recorded(tip(taskJson('5'), stateJson()), historyRecording('7')) == [
+            new DenialIdentity(START, '5'),
+            new DenialIdentity(START, '7')
+        ] as Set
+    }
+
+    def "a history whose rounds record nothing adds nothing to the tip's identities"() {
+        given:
+        def history = {
+            -> Optional.of([
+                StateJsonMapper.readDto(UntrustedText.branchDocument(stateJson()))
+            ])
+        } as TaskStateHistory
+
+        expect:
+        denials.recorded(tip(taskJson('5'), stateJson()), history) == [
+            new DenialIdentity(START, '5')
+        ] as Set
+    }
+
+    // D20: best-effort — a history that cannot be listed, or whose read fails, leaves the tip's
+    def "a history that #failure leaves the identities of the tip"() {
+        expect:
+        denials.recorded(tip(taskJson('5'), stateJson()), history) == [
+            new DenialIdentity(START, '5')
+        ] as Set
+
+        where:
+        failure | history
+        'cannot be listed' | ({ -> Optional.empty() } as TaskStateHistory)
+        'fails to read' | ({
+            -> throw new IllegalStateException('git could not answer')
+        } as TaskStateHistory)
+    }
+
+    // D20: the history is read only for a tip that carries state, never for a quarantining shape
+    def "the history of a tip that carries no state is not read"() {
+        when:
+        def recorded = denials.recorded(tip(taskJson('5'), stateJson(null, 1)), historyRecording('7'))
+
+        then:
+        recorded.isEmpty()
+        historyReads == 0
     }
 }

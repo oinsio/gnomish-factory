@@ -8,13 +8,16 @@ import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.branch.BranchShapeClassifier;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
+import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.StaleTipException;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The operator's admission over the clone (design D27 of harden-verification-integrity): one
@@ -28,14 +31,17 @@ import java.util.Objects;
  * <p>Claimless by construction: the writer stamps no epoch ({@link ClaimEpochSource#NONE}) and the
  * command has no tenure to discard anything under. A pass whose transaction lost the
  * compare-and-swap reads the pair again; a bounded number of losses is a second writer, and the
- * command stops rather than guess.
+ * command stops rather than guess. The answer names the commit the write returned, and the pair is
+ * not read again to learn it, because another writer may have moved the branch since (design D5 of
+ * fix-torn-pair-read).
  *
  * <p>Crash consistency: objects first, one ref transaction, then the push. A kill before the
  * transaction leaves the foreign range, and the command run again repeats; after it the branch is
  * the parked shape it had, so a second run lands nothing and only pushes the pair ({@link
  * OperatorAdmission.NothingAbove}).
  *
- * <p>Implements FR22 of harden-verification-integrity.
+ * <p>Implements FR22 of harden-verification-integrity; FR16 of model-task-run-aggregate; FR6,
+ * FR10 of fix-torn-pair-read.
  */
 public final class GitOperatorAdmission implements OperatorAdmissionGit {
 
@@ -71,12 +77,15 @@ public final class GitOperatorAdmission implements OperatorAdmissionGit {
                         closing = range.judged(taskId, EVENT, reading);
                     } catch (RoundBoundaryViolationException violation) {
                         return new OperatorAdmission.RangeRefused(
-                                foreign.register(), foreign.tip(), violation.reason());
+                                foreign.register(), foreign.tip(), refsOf(taskId), violation.reason());
                     }
-                    if (landed(cloneDir, taskId, closing)) {
-                        String admission = reading(cloneDir, taskId).tip();
+                    Optional<ObjectId> admission = landed(cloneDir, taskId, closing);
+                    if (admission.isPresent()) {
                         return new OperatorAdmission.Admitted(
-                                foreign.register(), foreign.tip(), admission, push.deliver(taskId));
+                                foreign.register(),
+                                foreign.tip(),
+                                admission.get().hex(),
+                                push.deliver(taskId));
                     }
                 }
                 case NOTHING_ABOVE -> {
@@ -98,7 +107,10 @@ public final class GitOperatorAdmission implements OperatorAdmissionGit {
     enum Step {
         /** A foreign range: judge it and land the admission commit. */
         ADMIT,
-        /** A task awaiting a human with nothing above its register: deliver the pair, admit nothing. */
+        /**
+         * A task awaiting a human, or whose run was aborted, with nothing above its register: deliver
+         * the pair, admit nothing.
+         */
         NOTHING_ABOVE,
         /** Anything else: no admission is the way through, and nothing is pushed. */
         NOT_AWAITING
@@ -108,13 +120,17 @@ public final class GitOperatorAdmission implements OperatorAdmissionGit {
     static Step stepFor(BranchShape shape) {
         return switch (shape) {
             case BranchShape.ForeignRange _ -> Step.ADMIT;
-            case BranchShape.Parked(), BranchShape.AwaitingApproval() -> Step.NOTHING_ABOVE;
+            // The three run states a foreign range stands on: an aborted run takes the step of a
+            // parked one (design D19 of model-task-run-aggregate).
+            case BranchShape.Run(RunState.Parked()),
+                    BranchShape.Run(RunState.Aborted()),
+                    BranchShape.Run(RunState.AwaitingApproval()) -> Step.NOTHING_ABOVE;
             // Every other shape awaits no human, or is quarantined for another reason.
-            case BranchShape.Bare(),
-                    BranchShape.Created(),
-                    BranchShape.InProgress(),
-                    BranchShape.Answered(),
-                    BranchShape.CompletedUncleaned(),
+            case BranchShape.Run(RunState.Created()),
+                    BranchShape.Run(RunState.InProgress()),
+                    BranchShape.Run(RunState.Answered()),
+                    BranchShape.Run(RunState.CompletedUncleaned()),
+                    BranchShape.Bare(),
                     BranchShape.Delivered(),
                     BranchShape.Unregistered _,
                     BranchShape.UnsupportedVersion _,
@@ -123,8 +139,8 @@ public final class GitOperatorAdmission implements OperatorAdmissionGit {
         };
     }
 
-    /** Lands the admission commit; {@code false} when another writer moved the pair since the reading. */
-    private boolean landed(Path cloneDir, String taskId, LifecycleRange.Closing closing) {
+    /** Lands the admission commit and returns it; empty when another writer moved the pair since the reading. */
+    private Optional<ObjectId> landed(Path cloneDir, String taskId, LifecycleRange.Closing closing) {
         var writer = new TaskLifecycleCommitWriter(
                 GitObjects.open(
                         cloneDir.resolve(".git"),
@@ -133,17 +149,18 @@ public final class GitOperatorAdmission implements OperatorAdmissionGit {
                 clock.instant(),
                 ClaimEpochSource.NONE);
         try {
-            writer.commit(taskId, List.of(), EVENT, closing);
-            return true;
+            return Optional.of(writer.commit(taskId, List.of(), EVENT, closing));
         } catch (GitTaskRepositoryException e) {
             if (e.getCause() instanceof StaleTipException) {
-                return false;
+                return Optional.empty();
             }
             throw e;
         }
     }
 
-    private RegisterReading reading(Path cloneDir, String taskId) {
-        return LifecycleRange.read(runner, cloneDir, taskId, EVENT);
+    /** The pair's names from their owners, for the command the refusal's line prints. */
+    private static OperatorAdmission.PairRefs refsOf(String taskId) {
+        return new OperatorAdmission.PairRefs(
+                TaskBranchRefs.head(taskId), FactoryRegisterRefs.of(taskId).name());
     }
 }

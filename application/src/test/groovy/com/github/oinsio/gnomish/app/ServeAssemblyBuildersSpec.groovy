@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickLog
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
 import com.github.oinsio.gnomish.app.serve.*
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
@@ -136,15 +137,15 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
 
         then:
         1 * branches.list(CLONE.clonePath()) >> [
-            new TaskListRow('PROJ-1', null, 0, null, new BranchShape.CompletedUncleaned())
+            new TaskListRow.Read('PROJ-1', null, 0, null, new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
         1 * servedTracker.fetchTask(new TaskRef('PROJ-1')) >>
                 TrackerTaskFixtures.taskWith(new TaskRef('PROJ-1'),
                 new TrackerTaskState.Finished(), true)
         1 * branches.locate(CLONE.clonePath(), 'PROJ-1') >> new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
-        1 * branches.classifyShape(CLONE.clonePath(), 'PROJ-1', _) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE.clonePath(), 'PROJ-1', _) >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * branches.adopt(CLONE.clonePath(), 'PROJ-1', _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
-        1 * branches.classifyShape(CLONE.clonePath(), 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE.clonePath(), 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ-1')
         1 * disposal.dispose('PROJ-1')
     }

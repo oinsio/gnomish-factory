@@ -4,6 +4,9 @@ import com.github.oinsio.gnomish.app.branch.BranchShapeDiagnosis;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.OperatorAdmission;
 import com.github.oinsio.gnomish.app.port.git.OperatorAdmission.Delivery;
+import com.github.oinsio.gnomish.app.port.git.OperatorAdmission.PairRefs;
+import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 
 /**
  * The one line {@code gnomish admit <task>} prints (UX5 of harden-verification-integrity): what
@@ -11,7 +14,17 @@ import com.github.oinsio.gnomish.app.port.git.OperatorAdmission.Delivery;
  * variant, so the operator guide can quote each. Captured text leaves its carrier through the log
  * exit before it enters the sentence; the console renders the whole line on its human path.
  *
- * <p>Implements FR22, UX5 of harden-verification-integrity.
+ * <p>The command a refused range prints is one atomic push that puts the branch and the register back
+ * on the registered commit together (design D9 of fix-torn-pair-read). A push of the branch alone
+ * would leave an origin whose register lags with a closing commit its register does not name. The
+ * lease is named for the branch only, so git forces no register.
+ *
+ * <p>The line of a landed admission says what the command wrote, and nothing about where the two refs
+ * stand when it is printed: another writer may have moved them since (design D5 of
+ * fix-torn-pair-read).
+ *
+ * <p>Implements FR22, UX5 of harden-verification-integrity; FR16 of model-task-run-aggregate; FR6,
+ * FR10, UX1 of fix-torn-pair-read.
  */
 final class AdmissionLine {
 
@@ -28,20 +41,21 @@ final class AdmissionLine {
         return switch (admission) {
             case OperatorAdmission.Admitted(String register, String tip, String commit, Delivery delivery) ->
                 "admitted task " + taskId + ": the range " + register + ".." + tip + " is closed by the factory's"
-                        + " commit " + commit + ", which the branch and the register name; "
+                        + " commit " + commit + ", written to the branch and the register together; "
                         + delivered(taskId, delivery);
             case OperatorAdmission.NothingAbove(var shape, String register, Delivery delivery) ->
-                "no admission for task " + taskId + ": it awaits a human (" + shape.label() + ") with nothing above"
-                        + " its factory register " + register + "; " + delivered(taskId, delivery);
+                "no admission for task " + taskId + ": " + standing(shape) + " with nothing above its factory register "
+                        + register + "; " + delivered(taskId, delivery);
             case OperatorAdmission.NotAwaiting(var shape) ->
                 "no admission for task " + taskId + ": it awaits no human — its branch classifies as "
                         + BranchShapeDiagnosis.phrase(shape) + "; an admission closes only commits pushed onto"
                         + " the branch of a task that awaits a human";
-            case OperatorAdmission.RangeRefused(String register, String tip, var violation) ->
+            case OperatorAdmission.RangeRefused(String register, String tip, PairRefs refs, var violation) ->
                 "no admission for task " + taskId + ": " + violation.forLog() + "; nothing moved — remove the"
-                        + " range from origin's branch (git push --force-with-lease=" + branch(taskId) + ":" + tip
-                        + " origin " + register + ":" + branch(taskId) + ") and push the edits again"
-                        + " as ordinary commits";
+                        + " range from origin's branch (git push --atomic --force-with-lease="
+                        + TaskIdSanitizer.branchName(taskId) + ":" + tip
+                        + " origin " + register + ":" + refs.branch() + " " + register + ":" + refs.register()
+                        + ") and push the edits again as ordinary commits";
         };
     }
 
@@ -60,6 +74,16 @@ final class AdmissionLine {
         };
     }
 
+    /**
+     * What a task with nothing above its register stands at: an aborted run awaits no human, so its
+     * words say it was aborted (design D19 of model-task-run-aggregate).
+     */
+    private static String standing(BranchShape shape) {
+        return shape instanceof BranchShape.Run(RunState.Aborted())
+                ? "its run was aborted (" + shape.label() + ")"
+                : "it awaits a human (" + shape.label() + ")";
+    }
+
     private static String delivered(String taskId, Delivery delivery) {
         return switch (delivery) {
             case Delivery.Delivered() -> "origin holds the pair";
@@ -68,9 +92,5 @@ final class AdmissionLine {
                 "the push to origin did not land (" + reason.forLog() + ") — nothing was forced; run `gnomish admit "
                         + taskId + "` again to deliver it";
         };
-    }
-
-    private static String branch(String taskId) {
-        return TaskIdSanitizer.branchName(taskId);
     }
 }

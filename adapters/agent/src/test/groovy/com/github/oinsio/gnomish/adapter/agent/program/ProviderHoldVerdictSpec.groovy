@@ -7,8 +7,8 @@ import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -28,7 +28,7 @@ class ProviderHoldVerdictSpec extends ProviderHoldVerdictSpecBase {
         stages.answers << hold()
 
         when:
-        pickup(pipeline(3), TaskState.atStageStart('build'))
+        pickup(pipeline(3), StartStates.at('build'))
 
         then: 'the run ends on the provider-hold refusal'
         def refused = thrown(ProviderHoldRefusal)
@@ -47,7 +47,7 @@ class ProviderHoldVerdictSpec extends ProviderHoldVerdictSpecBase {
         checks.answers.addAll([hold(), passed()])
 
         when: 'the round completes and its judge is held'
-        pickup(pipeline(3), TaskState.atStageStart('build'))
+        pickup(pipeline(3), StartStates.at('build'))
 
         then: 'the run ends on the refusal, and the round carries no cannot-verify: nothing is recorded'
         thrown(ProviderHoldRefusal)
@@ -55,7 +55,7 @@ class ProviderHoldVerdictSpec extends ProviderHoldVerdictSpecBase {
         nothingEnded()
 
         when: 'the next pickup, from the state the hold left'
-        def outcome = pickup(pipeline(3), TaskState.atStageStart('build'))
+        def outcome = pickup(pipeline(3), StartStates.at('build'))
 
         then: 'the judge verifies attempt 0 again, and its pass is the round recorded'
         checks.attempts == [0, 0]
@@ -83,7 +83,7 @@ class ProviderHoldVerdictSpec extends ProviderHoldVerdictSpecBase {
         arbiter.answers << hold()
 
         when:
-        pickup(pipeline(3, DECISIONS), TaskState.atStageStart('build'), asking)
+        pickup(pipeline(3, DECISIONS), StartStates.at('build'), asking)
 
         then: 'the run ends on the refusal, the consult recorded nowhere: the decision count stays 0'
         def refused = thrown(ProviderHoldRefusal)
@@ -104,7 +104,7 @@ class ProviderHoldVerdictSpec extends ProviderHoldVerdictSpecBase {
         stages.answers << hold(InfrastructureReason.CREDIT)
 
         when:
-        pickup(pipeline(3), TaskState.atStageStart('build'))
+        pickup(pipeline(3), StartStates.at('build'))
 
         then:
         def refused = thrown(ProviderHoldRefusal)
@@ -122,7 +122,7 @@ class ProviderHoldVerdictSpec extends ProviderHoldVerdictSpecBase {
         when:
         4.times {
             try {
-                pickup(pipeline(3), TaskState.atStageStart('build'))
+                pickup(pipeline(3), StartStates.at('build'))
             } catch (ProviderHoldRefusal ignored) {
                 refusals++
             }
@@ -147,7 +147,7 @@ class ProviderHoldVerdictSpec extends ProviderHoldVerdictSpecBase {
         checks.answers << passed()
 
         when:
-        pickup(pipeline(5), TaskState.atStageStart('build'))
+        pickup(pipeline(5), StartStates.at('build'))
 
         then: 'the hold left the state of the two recorded attempts'
         thrown(ProviderHoldRefusal)

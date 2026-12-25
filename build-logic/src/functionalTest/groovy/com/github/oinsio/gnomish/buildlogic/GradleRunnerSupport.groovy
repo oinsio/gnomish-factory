@@ -14,6 +14,17 @@ import java.nio.file.Path
  */
 final class GradleRunnerSupport {
 
+    /**
+     * Every TestKit build runs without file-system watching. A fixture writes a file and starts
+     * the next build a few milliseconds later; with watching on, the TestKit daemon trusts its
+     * retained file state until the operating system reports the change. Under load macOS
+     * reports it late, so the build saw the previous content and reported its tasks
+     * UP-TO-DATE (seen in ApiCompatibilityGateFunctionalSpec and
+     * TestDockerConventionsFunctionalSpec during a root check). Without watching, every build
+     * reads the files it fingerprints.
+     */
+    static final String NO_WATCH_FS = '--no-watch-fs'
+
     private GradleRunnerSupport() {
     }
 
@@ -22,7 +33,7 @@ final class GradleRunnerSupport {
         GradleRunner.create()
                 .withProjectDir(projectDir.toFile())
                 .withPluginClasspath()
-                .withArguments([*tasks, '--offline', '--stacktrace', '-g', gradleUserHome()])
+                .withArguments([*tasks, '--offline', NO_WATCH_FS, '--stacktrace', '-g', gradleUserHome()])
                 .forwardOutput()
     }
 

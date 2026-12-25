@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import java.time.Duration
 
@@ -23,7 +24,7 @@ class VerifyEventsAndTimingSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'both checks ran, so four events fire in started/finished order'
         listener.events.size() == 4
@@ -51,7 +52,7 @@ class VerifyEventsAndTimingSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'only the single executed check produced its two events'
         listener.events.size() == 2
@@ -67,7 +68,7 @@ class VerifyEventsAndTimingSpec extends VerifyOrchestratorSpecBase {
         def checks = [builtin('files_exist')]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the duration is the zero the non-advancing clock implies, never null'
         result.results[0].duration() != null

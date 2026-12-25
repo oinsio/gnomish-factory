@@ -2,9 +2,10 @@ package com.github.oinsio.gnomish.domain.engine.port
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.Position
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import spock.lang.Specification
 
 /**
@@ -14,20 +15,23 @@ import spock.lang.Specification
  */
 class AttemptPersistenceRoundOfSpec extends Specification {
 
+    /** A pipeline whose stage {@code build} is followed by {@code review}. */
+    private static final PipelineDefinition BUILD_REVIEW = PassPipelines.auto('build', 'review')
+
     def "FR14: the recorded round is the state's last attempt, also after a same-commit advance"() {
         given:
         def first = RoundStates.roundOf(new AttemptKey('T-1', 'build', 0))
         def second = RoundStates.roundOf(new AttemptKey('T-1', 'build', 1))
-        def state = TaskState.atStageStart('build').recordUnburnedRound(first, ExecutorVersions.none())
-                .recordPassAndAdvance(second, new Position.AtStage('review'), ExecutorVersions.none())
+        def state = StartStates.at('build').recordUnburnedRound(first, ExecutorVersions.none())
+                .recordPassAndAdvance(second, BUILD_REVIEW.findStage('build'), BUILD_REVIEW, ExecutorVersions.none())
 
         expect:
-        AttemptPersistence.roundOf(state).is(second)
+        AttemptPersistence.roundOf(state) == second.inVisit(1)
     }
 
     def "FR14: a state that records no round is no round write"() {
         when:
-        AttemptPersistence.roundOf(TaskState.atStageStart('build'))
+        AttemptPersistence.roundOf(StartStates.at('build'))
 
         then:
         thrown(NoSuchElementException)

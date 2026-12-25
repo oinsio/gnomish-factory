@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
@@ -123,7 +123,7 @@ class TaskTierLawSpec extends Specification {
         result instanceof TakeResult.AwaitingHuman
         def awaiting = result as TakeResult.AwaitingHuman
         awaiting.reason() == ParkReason.INFRA
-        awaiting.finalState() == TaskState.atStageStart('build')
+        awaiting.finalState() == StartStates.at('build')
         awaiting.report().contains(LAW_COMMIT.hex())
 
         and: 'FR13 of harden-logging-observability: the invalid base law is a coded ERROR naming the task'
@@ -184,7 +184,7 @@ class TaskTierLawSpec extends Specification {
             new ConfigError('config.yaml', 'executors.acme.program',
             "executor 'acme' cannot be described (configuration error): describe exited 3")
         ]
-        def state = TaskState.atStageStart('review')
+        def state = StartStates.at('review')
         def logs = LogCaptureSupport.attach(TaskTierLaw)
 
         when:
@@ -222,21 +222,26 @@ class TaskTierLawSpec extends Specification {
     // classifies — never a validation problem this class parks on its own.
     def "an I/O fault reading the law propagates as UncheckedIOException and is never parked"() {
         given:
-        def binding = BINDING
         assembly.bindTaskTier(binding) >> {
             throw new IOException('git objects unreadable')
         }
+        def base = new FreshClaimBaseBinding.Bound(binding, BASE.pin())
 
         when:
-        TaskTierLaw.bind(assembly, BASE, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE, pipeline()))
+        TaskTierLaw.bind(assembly, base, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE, pipeline()))
 
-        then: 'the fault names the revision the law was read at'
+        then: 'the fault names what the law was read at'
         def fault = thrown(UncheckedIOException)
-        fault.message == 'cannot read the pipeline law at ' + LAW_COMMIT.hex()
+        fault.message == 'cannot read the pipeline law at ' + named
 
         and: 'an unreadable law is never classified as a config problem to park'
         0 * tracker.park(*_)
         0 * tracker.recordAbort(*_)
         0 * tracker.release(*_)
+
+        where:
+        binding | named
+        BINDING | LAW_COMMIT.hex()
+        LawBinding.atRef(ROOT, 'refs/heads/main') | 'refs/heads/main'
     }
 }

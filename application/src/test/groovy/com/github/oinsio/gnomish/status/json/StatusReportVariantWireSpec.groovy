@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -136,7 +137,7 @@ class StatusReportVariantWireSpec extends Specification {
         given:
         def tokenless = AttemptRecords.identified('task-1', 'implement', null, 0, AttemptRecord.Result.PASSED,
                 Instant.parse('2026-07-16T14:35:10Z'), [], ExecutorUsage.none(), [], Stop.none())
-        def report = build(new TaskState(new Position.AtStage('implement'), 0, [tokenless], UsageSnapshot.EMPTY,
+        def report = build(StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [tokenless], UsageSnapshot.EMPTY,
         ExecutorVersions.none()))
 
         when:
@@ -153,7 +154,7 @@ class StatusReportVariantWireSpec extends Specification {
     }
 
     private static StatusReport reportAt(Position position) {
-        build(new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()))
+        build(StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()))
     }
 
     private static StatusReport reportWith(Stop stop) {
@@ -165,7 +166,7 @@ class StatusReportVariantWireSpec extends Specification {
                 }
         def attempt = AttemptRecords.of(
                 0, result, Instant.parse('2026-07-16T14:35:10Z'), [], ExecutorUsage.none(), [], stop)
-        build(new TaskState(new Position.AtStage('implement'), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none()))
+        build(StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none()))
     }
 
     private static StatusReport build(TaskState state) {

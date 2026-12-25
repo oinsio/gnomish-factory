@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -44,7 +45,7 @@ class UnregisteredReclassifySpec extends Specification implements RegisteredRoun
         def refsAfterFirst = gitOutput(peer, 'for-each-ref')
 
         then: 'the register landed and the branch is what its registered commit says'
-        first == new BranchShape.InProgress()
+        first == new BranchShape.Run(new RunState.InProgress())
         registeredId(peer, TASK) == registeredId(cloneDir, TASK)
 
         when: 'a second touchpoint fetches again'

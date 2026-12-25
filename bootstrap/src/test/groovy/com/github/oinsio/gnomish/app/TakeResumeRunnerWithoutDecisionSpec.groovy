@@ -3,17 +3,25 @@ package com.github.oinsio.gnomish.app
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -35,8 +43,8 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision runs the engine once and maps a Completed outcome to Delivered, worktree removed"() {
         given: 'a task with one persisted round — resuming drives it straight to the pipeline end'
         def taskId = 'PROJ-1'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
 
         def runner = newTakeResumeRunner()
@@ -59,8 +67,8 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision without discardWork salvages interrupted leftovers as a service commit"() {
         given: 'a task with one persisted round, then leftovers from a process that died mid-round'
         def taskId = 'PROJ-2'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -80,8 +88,8 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision with discardWork discards interrupted leftovers, no salvage commit"() {
         given: 'a task with one persisted round, then leftovers from a process that died mid-round'
         def taskId = 'PROJ-3'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -103,8 +111,8 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision with discardWork leaves the worktree wiped of leftovers, observable after a kept worktree"() {
         given: 'a task with one persisted round, then leftovers from a process that died mid-round'
         def taskId = 'PROJ-3b'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -124,8 +132,8 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision maps a Paused outcome to AwaitingHuman(CHECKPOINT), worktree kept"() {
         given: 'a manual-checkpoint pipeline, positioned so the single stage passes and pauses'
         def taskId = 'PROJ-4'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -148,12 +156,12 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
         given: 'a CannotVerify park recorded on a real branch, its marker cleared by the landed park'
         def taskId = 'PROJ-5'
         createTask(taskId)
-        def afterRound = TaskState.atStageStart('build')
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        def escalatedState = new TaskState(afterRound.position(), afterRound.visit(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none(), [], 0)
         def report = new EscalationReport.CannotVerify(
                 new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('down'), UntrustedText.subprocess(''))
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         repository().confirmTerminalWrite(taskId)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -179,13 +187,46 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
         envelope(resumed, 'state.json').path('attemptsUsed').asInt() == 0
     }
 
+    // FR1, FR6 of model-task-run-aggregate (design D6, row 14 of the state table): a retried abort
+    // goes through no visit-opening transition — TakeDecisionResume.resumeReturned keeps the state
+    // as recorded — so the resumed commit records the visit of the commit before it
+    // Scenario: git/git-task-persistence / A retried abort opens no visit
+    def "a retried abort lands the resumed commit with the visit of the commit before it"() {
+        given: 'a round recorded on a real branch during visit 2, then its run recorded aborted'
+        def taskId = 'PROJ-8'
+        createTask(taskId)
+        def inVisit2 = new TaskState(StartStates.at('build').position(), new StageVisit(2, VisitOpening.ADVANCED), 0,
+                [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
+        persistOneRound(taskId, inVisit2)
+        def abortedState = RoundStates.withRound(inVisit2, new AttemptKey(taskId, 'build', 0))
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(abortedState, FinalContextFixture.ANY,
+                new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full'))), TrackerWrite.OWED))
+        def runner = newTakeResumeRunner()
+        def bootstrap = runner.bootstrap(cloneDir, taskId)
+
+        when:
+        def result = newDecisionResume(runner, pipeline()).resumeReturned(
+                resumeOrder(pipeline(), taskId), bootstrap, abortedState)
+
+        then:
+        result instanceof TakeResult.Delivered
+
+        and: 'the resumed commit records the same visit number and opening as the commit before it'
+        def resumed = commitWithSubject(taskId, 'gnomish: task resumed')
+        def before = envelope("${resumed}^", 'state.json').path('visit')
+        before.path('number').asInt() == 2
+        before.path('openedBy').asText() == 'advanced'
+        envelope(resumed, 'state.json').path('visit') == before
+        envelope(resumed, 'task.json').path('outcome').isNull()
+    }
+
     // FR4 of make-checkpoint-gate-durable (M3): a returned checkpoint is opened by ONE approval
     // commit before the run continues; the manual last stage's approval writes the pipeline end.
     def "a returned gate lands the approval commit before the run continues"() {
         given: 'a manual pass at the gate, its park recorded and delivered'
         def taskId = 'PROJ-6'
         def gated = gateRound(taskId)
-        repository().recordOutcome(taskId, new TaskOutcome.Paused(gated, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gated, FinalContextFixture.ANY, 'build')), TrackerWrite.OWED))
         repository().confirmTerminalWrite(taskId)
 
         when:
@@ -230,21 +271,21 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
 
     private void createTask(String taskId) {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
     }
 
     /** A real round commit leaving the task at the gate of {@code build}, as a manual pass records it. */
     private TaskState gateRound(String taskId) {
         createTask(taskId)
-        def passed = TaskState.atStageStart('build')
-        def gated = new TaskState(new Position.AwaitingApproval('build'), 1, passed.attempts(), passed.totals(), ExecutorVersions.none())
+        def passed = StartStates.at('build')
+        def gated = new TaskState(new Position.AwaitingApproval('build'), passed.visit(), 1, passed.attempts(), passed.totals(), ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, gated)
         gated
     }
 
     private TakeLoadedBranchRoutes<ResumeBootstrap> loadedRoutes() {
         def runner = newTakeResumeRunner()
-        def mechanics = new HostResumeMechanics(runner, taskGit, registeredClone, pipeline(AdvancementMode.MANUAL))
+        def mechanics = new HostResumeMechanics(runner, taskGit, registeredClone)
         new TakeLoadedBranchRoutes<>(mechanics, new TakeDecisionResume<>(mechanics), taskGit,
                 VirtualTimeRetries.terminalWrite())
     }

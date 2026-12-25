@@ -1,22 +1,22 @@
 package com.github.oinsio.gnomish.app;
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Host-mode {@link ResumeMechanics}: a materialized worktree in the registered clone's own
- * worktree folder (FR9 of add-project-registry), its
- * {@code state.json} read at that worktree's {@code HEAD} (design D1 of fix-envelope-medium), and
- * salvage through the worktree salvager — the
+ * worktree folder (FR9 of add-project-registry), the task's two documents read at its registered
+ * commit (design D7 of fix-torn-pair-read), and salvage through the worktree salvager — the
  * mechanics {@link TakeResumeRunner} already implements, adapted to the shared seam (design D8 of
  * add-serve-sandbox-lifecycle).
  *
@@ -28,33 +28,18 @@ import org.jspecify.annotations.Nullable;
  * @param resumeRunner the worktree-backed resume machinery; never null
  * @param git the task-git capability set the store reads and marker write go through; never null
  * @param registeredClone the registered clone the task's lifecycle repository is rooted at; never null
- * @param definition the pipeline this resume advances through; never null
  */
-record HostResumeMechanics(
-        TakeResumeRunner resumeRunner, TaskGit git, RegisteredClone registeredClone, PipelineDefinition definition)
+record HostResumeMechanics(TakeResumeRunner resumeRunner, TaskGit git, RegisteredClone registeredClone)
         implements ResumeMechanics<ResumeBootstrap> {
 
     @Override
     public @Nullable ResumeBootstrap loadBranch(Path cloneDir, String taskId) {
         // An empty read is the delivered-but-unfinished shape, not a fault: the branch's own
-        // cleanup commit (GitTaskRepository#recordOutcome on Completed, FR15) removed
+        // cleanup commit (GitTaskRepository#finishCleanup after a Completed outcome, FR15) removed
         // .gnomish-task/ from the tip entirely — the task record AND the state, in the same commit
         // — so the tip carries no task envelope. Absence travels as a value now, so no cause chain
         // has to be inspected to tell it apart from a fault (design D2 of fix-envelope-medium).
         return resumeRunner.bootstrap(cloneDir, taskId);
-    }
-
-    @Override
-    public TaskState readFinalState(ResumeBootstrap branch) {
-        // A pre-contract tip (FR3, design D2 of harden-task-branch-contract): the task record is
-        // present — loadBranch above read it — but the state is not, because the branch was
-        // created before the STARTED commit carried the initial state. That is a legal shape, not
-        // a fault: the task resumes its first stage from scratch, exactly as a branch created
-        // today would. The container twin is ContainerTipReader#readStateOrInitial.
-        return git.store()
-                .readRecordedState(branch.worktreePath(), branch.taskId())
-                .orElseGet(() ->
-                        TaskState.atStageStart(definition.stages().getFirst().name()));
     }
 
     @Override
@@ -77,14 +62,13 @@ record HostResumeMechanics(
         return CheckpointApproval.approve(
                 git.store().taskRepository(registeredClone),
                 branch.taskId(),
-                readFinalState(branch),
-                order.run().definition(),
-                () -> {});
+                branch.recorded().stateOrStart(order.run().definition()),
+                order.run().definition());
     }
 
     @Override
-    public void resumeFrom(TakeOrder order, ResumeBootstrap branch, TaskState reset) {
-        git.store().taskRepository(registeredClone).resumeFrom(branch.taskId(), reset);
+    public RunChange resumeFrom(TakeOrder order, ResumeBootstrap branch) {
+        return git.store().taskRepository(registeredClone).apply(branch.taskId(), new RunCommand.ReturnWithoutReply());
     }
 
     @Override
@@ -98,9 +82,8 @@ record HostResumeMechanics(
     }
 
     @Override
-    public TaskContext appendDecision(
-            Path cloneDir, ResumeBootstrap branch, TaskState finalState, TaskState resetState, String decisionText) {
-        return resumeRunner.appendDecision(branch, finalState, resetState, decisionText);
+    public RunChange appendDecision(Path cloneDir, ResumeBootstrap branch, TaskState finalState, String decisionText) {
+        return resumeRunner.appendDecision(branch, finalState, decisionText);
     }
 
     @Override

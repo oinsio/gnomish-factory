@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app.take
 
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
 import com.github.oinsio.gnomish.baseref.UnderdeterminedCause
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.gitobjects.ObjectId
@@ -98,7 +100,7 @@ class BaseReportSanitizingSpec extends Specification {
     def "the refused report fences the refresh detail and leaves the resolved ref plain"() {
         when:
         def report = FreshClaimBaseReport.refused(
-                'PROJ-1', 'release/1.18', UntrustedText.subprocess(hostile('fetch said no') + FORGED))
+                'PROJ-1', 'release/1.18', new BaseRefusal(UntrustedText.subprocess(hostile('fetch said no') + FORGED), new BaseRemedy.Replace()))
 
         then:
         !report.contains(ESC)
@@ -114,7 +116,7 @@ class BaseReportSanitizingSpec extends Specification {
     def "the resume report fences the resolution detail and leaves the pinned ref plain"() {
         when:
         def report = ResumeBaseReport.unresolved(
-                'PROJ-1', 'release/1.18', UntrustedText.subprocess(hostile('gone') + FORGED))
+                'PROJ-1', 'release/1.18', new BaseRefusal(UntrustedText.subprocess(hostile('gone') + FORGED), new BaseRemedy.Replace()))
 
         then:
         !report.contains(ESC)

@@ -21,7 +21,10 @@ class GitTransferInvocationPolicySpec extends Specification {
             GitTransfer.fetch(TransferSource.ORIGIN, new Refspec('+refs/heads/main:refs/remotes/origin/main'))
         },
         'an atomic origin fetch': {
-            GitTransfer.fetch(TransferSource.ORIGIN, new Refspec('a:b'), new Refspec('+c:d'))
+            GitTransfer.reportingFetch(TransferSource.ORIGIN, new Refspec('a:b'), new Refspec('+c:d'))
+        },
+        'a reporting origin fetch': {
+            GitTransfer.reportingFetch(TransferSource.ORIGIN, new Refspec('a:b'))
         },
         'a container harvest': {
             GitTransfer.harvest(new TransferSource.Container('ext::cmd %S'), 'gnomish/T-1', QuarantineRef.forTask('T-1'))
@@ -30,7 +33,9 @@ class GitTransferInvocationPolicySpec extends Specification {
             GitTransfer.clone(new TransferSource.SeedPath(SOURCE, DESTINATION))
         },
         'the closing push': {
-            GitPush.closing('gnomish/T-1', RegisterRef.forTask('T-1'))
+            GitPush.closing(
+            new GitPush.Branch('gnomish/T-1', 'a' * 40),
+            new GitPush.Register(RegisterRef.forTask('T-1'), 'b' * 40))
         },
     ]
 

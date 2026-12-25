@@ -12,11 +12,13 @@ class BranchLocationRemoteTrackingSpec extends Specification {
 
     def "FR20: a tracking location is observed exactly when its fetch landed origin's tip — #origin"() {
         expect:
-        new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/T-1', read).observed() == observed
+        new BranchLocation.RemoteTracking(read).observed() == observed
 
         where:
         origin | read | observed
-        'observed' | new BranchLocation.OriginRead.Observed('a' * 40) | true
-        'unobserved' | new BranchLocation.OriginRead.Unobserved(UntrustedText.factory('down')) | false
+        'observed' | new BranchLocation.OriginRead.Observed('a' * 40, Optional.of('b' * 40)) | true
+        'observed without a register' | new BranchLocation.OriginRead.Observed('a' * 40, Optional.empty()) | true
+        'unobserved' | new BranchLocation.OriginRead.Unobserved('refs/remotes/origin/gnomish/T-1', UntrustedText.factory('down')) | false
+        'undelivered' | new BranchLocation.OriginRead.Undelivered('refs/remotes/origin/gnomish/T-1', UntrustedText.factory('bad object')) | false
     }
 }

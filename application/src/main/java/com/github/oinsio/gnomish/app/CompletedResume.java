@@ -2,8 +2,10 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
+import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.status.StatusReport;
@@ -29,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  * task differently.
  *
  * <p>Implements FR4 of fix-terminal-receipt-convergence; FR8, UX2 of add-git-workflow; FR9 of
- * make-run-headless.
+ * make-run-headless; UX2 of model-task-run-aggregate.
  */
 final class CompletedResume {
 
@@ -39,16 +41,31 @@ final class CompletedResume {
      * Reads a delivered task's pre-cleanup record from history and refuses a {@code --decision}
      * over it, as over any completed outcome (FR9 of make-run-headless). Reads only.
      *
+     * <p>A record that cannot be read is refused as {@code gnomish status <task>} refuses a tip of
+     * that shape: the shape's report is printed on the run's console and {@link
+     * BranchShapeRefusedException} ends the run with nothing written (design D3 as amended
+     * 2026-12-20 of model-task-run-aggregate).
+     *
+     * @param assembly the run's assembly, whose console owner prints a refusal; never null
      * @param branches the branch port the history is read through; never null
      * @param cloneDir the clone holding the task branch; never null
      * @param taskId the {@code --resume} task id, as the operator supplied it
      * @param decision the operator's {@code --decision}, or {@code null} when none was given
      * @return the delivered context and final state; never null
      * @throws UsageException when {@code decision} is present
+     * @throws BranchShapeRefusedException when a file of the completed commit cannot be read
      */
     static DeliveredBranchState readDelivered(
-            TaskBranchGit branches, Path cloneDir, String taskId, @Nullable String decision) {
-        DeliveredBranchState delivered = branches.readDelivered(cloneDir, taskId);
+            RunAssembly assembly, TaskBranchGit branches, Path cloneDir, String taskId, @Nullable String decision) {
+        DeliveredBranchState delivered =
+                switch (branches.readDelivered(cloneDir, taskId)) {
+                    case DeliveredRecord.Read(DeliveredBranchState read) -> read;
+                    case DeliveredRecord.Unreadable(BranchShape shape) -> {
+                        assembly.dialogConsole()
+                                .print(new BranchShapeReportRenderer().renderText(taskId, shape) + ConsoleIO.LINE_END);
+                        throw new BranchShapeRefusedException(taskId, shape);
+                    }
+                };
         ResumeDecisionGuard.requireEscalatedFor(
                 delivered.context().taskId(),
                 new RecordedOutcome.Completed(),

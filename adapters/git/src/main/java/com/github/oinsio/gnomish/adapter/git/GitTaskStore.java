@@ -4,8 +4,8 @@ import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
 import com.github.oinsio.gnomish.app.port.git.RecordedDecision;
+import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
-import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit;
 import com.github.oinsio.gnomish.app.port.git.UsageHistoryResult;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
@@ -40,7 +40,8 @@ import java.util.Optional;
  * "absent" (NFR-R2).
  *
  * <p>Implements FR1, FR14, NFR-C1 of add-git-workflow; FR12b of split-into-modules; FR1, NFR-R2
- * of fix-envelope-medium; FR9 of add-project-registry; FR13, NFR-S2 of tighten-spec-contract.
+ * of fix-envelope-medium; FR9 of add-project-registry; FR13, NFR-S2 of tighten-spec-contract; FR8
+ * of fix-torn-pair-read.
  */
 public final class GitTaskStore implements TaskStoreGit {
 
@@ -91,18 +92,27 @@ public final class GitTaskStore implements TaskStoreGit {
 
     @Override
     public Optional<TaskState> readRecordedState(Path worktree, String taskId) {
-        return registeredOf(worktree, taskId)
-                .flatMap(registered -> registered.readAtRegister(EnvelopePaths.STATE_JSON_PATH))
-                .map(StateJsonMapper::readDto)
-                .map(StateJsonMapper::fromDto);
+        return registeredOf(worktree, taskId).flatMap(GitTaskStore::stateOf);
     }
 
     @Override
-    public Optional<TaskRecord> readTaskRecord(Path worktree, String taskId) {
+    public Optional<RecordedTask> readRecordedTask(Path worktree, String taskId) {
+        // The register is found once, and both documents are read at the commit it named then
+        // (design D7 of fix-torn-pair-read).
         return registeredOf(worktree, taskId)
-                .flatMap(registered -> registered.readAtRegister(EnvelopePaths.TASK_JSON_PATH))
-                .map(TaskJsonMapper::readDto)
-                .map(TaskJsonMapper::fromDto);
+                .flatMap(registered -> registered
+                        .readAtRegister(EnvelopePaths.TASK_JSON_PATH)
+                        .map(TaskJsonMapper::readDto)
+                        .map(TaskJsonMapper::fromDto)
+                        .map(record -> new RecordedTask(record, stateOf(registered))));
+    }
+
+    /** The state one registered commit carries. "No state" starts a task again, so it is never a failed read. */
+    private static Optional<TaskState> stateOf(GitShowTip registered) {
+        return registered
+                .readOrRefuse(EnvelopePaths.STATE_JSON_PATH)
+                .map(StateJsonMapper::readDto)
+                .map(StateJsonMapper::fromDto);
     }
 
     /**

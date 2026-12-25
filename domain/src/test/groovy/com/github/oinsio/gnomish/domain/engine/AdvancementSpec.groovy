@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
@@ -29,7 +30,7 @@ import spock.lang.Specification
  * the last stage), resetting the attempt history for the fresh stage (FR14); {@code manual}
  * advancement returns {@code Paused} naming the stage that just passed, with the position
  * held at its gate, {@code AwaitingApproval(stage)} — on the final stage too, never the
- * pipeline end; only the approved state ({@code TaskState.approveGate}) moves past it.
+ * pipeline end; only the approved state ({@code TaskState.approved}) moves past it.
  *
  * <p>Implements FR8, FR14 of add-stage-engine; FR1, FR2 of make-checkpoint-gate-durable.
  */
@@ -86,7 +87,7 @@ class AdvancementSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Completed with the position at the pipeline end'
         outcome instanceof TaskOutcome.Completed
@@ -111,7 +112,7 @@ class AdvancementSpec extends Specification {
         executor.scripted << completed(usage(3, 40, 10))
 
         when: 'the run is driven through both stages'
-        def outcome = new Engine().run(pipeline(stage1, stage2), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stage1, stage2), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Completed at the pipeline end'
         outcome instanceof TaskOutcome.Completed
@@ -157,7 +158,7 @@ class AdvancementSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        def outcome = new Engine().run(definition, CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(definition, CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Paused naming the stage that passed, held at its gate'
         outcome instanceof TaskOutcome.Paused
@@ -174,7 +175,7 @@ class AdvancementSpec extends Specification {
 
         when: 'a run starts from the approved state'
         def secondExecutor = new ScriptedExecutor([completed()])
-        def resumed = new Engine().run(definition, CONTEXT, outcome.finalState().approveGate(definition),
+        def resumed = new Engine().run(definition, CONTEXT, outcome.finalState().approved(definition),
                 WORKSPACE, freshPorts(secondExecutor))
 
         then: 'the approved run ran the next stage (test) at round zero and completed'
@@ -196,7 +197,7 @@ class AdvancementSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven through to the manual pause on the last stage'
-        def outcome = new Engine().run(definition, CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(definition, CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Paused at the gate, not the pipeline end'
         outcome instanceof TaskOutcome.Paused
@@ -204,7 +205,7 @@ class AdvancementSpec extends Specification {
         outcome.finalState().position() == new Position.AwaitingApproval('test')
 
         when: 'a run starts from the approved state'
-        def approved = outcome.finalState().approveGate(definition)
+        def approved = outcome.finalState().approved(definition)
         def resumeExecutor = new ScriptedExecutor()
         def resumePersistence = new InMemoryAttemptPersistence()
         def resumed = new Engine().run(definition, CONTEXT, approved, WORKSPACE, freshPorts(resumeExecutor, resumePersistence))

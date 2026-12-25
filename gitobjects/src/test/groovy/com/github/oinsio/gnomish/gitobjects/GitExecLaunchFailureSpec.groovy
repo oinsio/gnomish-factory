@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.sandbox.environment.RefusingLaunch
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
 import com.github.oinsio.gnomish.subprocess.ProcessSupervisor
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
+import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -36,6 +37,32 @@ class GitExecLaunchFailureSpec extends Specification {
         then:
         GitObjectsException refused = thrown()
         refused.message.contains('could not launch git binary: /nonexistent/gnomish-git')
+        !(refused instanceof MissingRepositoryException)
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): only this failure says that there is no repository.
+    def "FR12: a git dir that #kind is a missing repository, named by its path"() {
+        given:
+        Path missing = gitDir.resolve('.git')
+        prepare.call(missing)
+        GitExec exec = new GitExec(missing, 'git', new ProcessSupervisor(), ProcessLaunch.grouped(gitDir))
+
+        when:
+        exec.run([
+            'rev-parse',
+            '--verify',
+            'HEAD'
+        ])
+
+        then:
+        MissingRepositoryException refused = thrown()
+        refused.message == "no git directory at ${missing}"
+        refused.cause instanceof IOException
+
+        where:
+        kind | prepare
+        'does not exist' | {}
+        'is a file' | { Path p -> Files.writeString(p, 'gitdir: elsewhere') }
     }
 
     // Scenario: lifecycle/subprocess-supervision / A script whose interpreter is missing fails the launch before any process starts

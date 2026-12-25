@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
@@ -12,10 +11,15 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -39,7 +43,7 @@ trait BranchShapeFixture implements SeededCloneFixture {
     }
 
     void withRound(String taskId) {
-        persistRound(taskId, TaskState.atStageStart('implement').recordUnburnedRound(round(0, AttemptRecord.Result.PASSED, 500, 100), ExecutorVersions.none()))
+        persistRound(taskId, StartStates.at('implement').recordUnburnedRound(round(0, AttemptRecord.Result.PASSED, 500, 100), ExecutorVersions.none()))
     }
 
     /** A task with one round, then {@code damage} committed to its envelope as a broken factory writer would. */
@@ -57,7 +61,7 @@ trait BranchShapeFixture implements SeededCloneFixture {
 
     void finished(String taskId, TaskOutcome outcome, boolean cleanedUp = false) {
         withRound(taskId)
-        repository().recordOutcome(taskId, outcome, TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
         if (cleanedUp) {
             repository().finishCleanup(taskId)
         }
@@ -94,22 +98,23 @@ trait BranchShapeFixture implements SeededCloneFixture {
         gitOutput(worktree, 'rev-parse', 'HEAD')
     }
 
-    static String versionTwo(Path file) {
-        Files.readString(file).replaceFirst(/"version"\s*:\s*1/, '"version":2')
+    static String versionOne(Path file) {
+        Files.readString(file).replaceFirst(/"version"\s*:\s*2/, '"version":1')
     }
 
     /** Builds a branch of the named shape the way the factory, or damage to it, leaves one. */
     void branchOfShape(String shape, String taskId) {
-        def implement = TaskState.atStageStart('implement')
+        def implement = StartStates.at('implement')
         switch (shape) {
                     case 'Bare' -> runner.run(cloneDir, 'branch', 'gnomish/' + taskId)
                     case 'Created' -> create(taskId, implement)
-                    case 'Answered' -> create(taskId, implement, [
+                    // A visit a decision opened, with no round since (design D4 of model-task-run-aggregate).
+                    case 'Answered' -> create(taskId, implement.decided(), [
                         new Decision('go on', 'implement', 'op', Instant.EPOCH, DecisionScope.TASK)
                     ])
-                    case 'AwaitingApproval' -> create(taskId, new TaskState(new Position.AwaitingApproval('implement'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()))
+                    case 'AwaitingApproval' -> create(taskId, new TaskState(new Position.AwaitingApproval('implement'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0))
                     case 'InProgress' -> withRound(taskId)
-                    case 'Parked' -> finished(taskId, new TaskOutcome.Paused(TaskState.atStageStart('verify'), FinalContextFixture.ANY, 'implement'))
+                    case 'Parked' -> finished(taskId, new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement'))
                     case 'CompletedUncleaned' -> finished(taskId, new TaskOutcome.Completed(implement, FinalContextFixture.ANY))
                     case 'Delivered' -> finished(taskId, new TaskOutcome.Completed(implement, FinalContextFixture.ANY), true)
                     case 'Corrupt' -> damaged(taskId) { Path dir ->
@@ -121,7 +126,7 @@ trait BranchShapeFixture implements SeededCloneFixture {
                     case 'Unregistered' -> unregistered(taskId)
                     case 'ForeignRange' -> foreignRange(taskId)
                     case 'UnsupportedVersion' -> damaged(taskId) { Path dir ->
-                        Files.writeString(dir.resolve('state.json'), versionTwo(dir.resolve('state.json')))
+                        Files.writeString(dir.resolve('state.json'), versionOne(dir.resolve('state.json')))
                     }
                     default -> throw new IllegalArgumentException(shape)
                 }

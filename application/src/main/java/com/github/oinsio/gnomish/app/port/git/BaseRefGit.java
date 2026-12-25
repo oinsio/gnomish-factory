@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
  * whole point: a clone with no remote, a remote that named no default branch, a ref origin does not
  * hold, and a remote that never answered are four different facts, and only the last is an
  * infrastructure failure. The use-case layer classifies them by cause — a refusal parks or refuses,
- * an outage releases — and never by the step that observed them (FR9).
+ * an outage releases — and never by the step that observed them (FR9). One failure is thrown: a ref
+ * the clone itself could not read, which is no fact about {@code origin} (FR14 of fix-torn-pair-read).
  *
  * <p>Startup ({@code serve}/{@code take}) uses both calls to bind the trusted configuration tier
  * from the refreshed default branch (design D14, D15); the claim path uses {@link #refresh} for the
@@ -38,6 +39,8 @@ public interface BaseRefGit {
      * @param cloneDir the factory clone the fetch lands in; never null
      * @param ref the resolved base ref — a branch, a tag, or a bare commit id; never null
      * @return the refreshed commit, or the typed refusal or outage; never null
+     * @throws BranchTipUnavailableException if the clone could not read the ref the base lives in, which
+     *     is neither a refusal nor an outage (design D11 of fix-torn-pair-read)
      */
     BaseRefreshOutcome refresh(Path cloneDir, String ref);
 
@@ -59,7 +62,11 @@ public interface BaseRefGit {
      * @param cloneDir the factory clone the resolution runs against; never null
      * @param ref the task's pinned base ref — a branch, a tag, or a bare commit id; never null
      * @param kind the namespace the pin recorded for {@code ref}, or {@code null} to classify it
-     * @return the resolved tip, or the typed refusal or outage; never null
+     * @return the resolved tip, the refusal of a ref that does not resolve, or the outage of a
+     *     configured {@code origin}; never null
+     * @throws BranchTipUnavailableException if the clone could not read the ref the base lives in, with
+     *     an {@code origin} or without one, which is neither a missing base nor an outage (design D11 of
+     *     fix-torn-pair-read)
      */
     ResumeBaseOutcome resolveForResume(Path cloneDir, String ref, @Nullable BaseRefKind kind);
 

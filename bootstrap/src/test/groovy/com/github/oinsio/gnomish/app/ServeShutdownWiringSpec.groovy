@@ -26,6 +26,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -656,7 +657,7 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
         and: "a drain whose in-flight slot writes its terminal summary as the drain kills the tree"
         def totals = Snapshots.executed(['model-x': new TokenUsage(120, 45, 10, 5)])
         def summary = TaskSummary.of(TaskSummary.Outcome.ABORTED, null, null,
-                new TaskState(new Position.AtStage('build'), 1, [], totals, ExecutorVersions.none()),
+                StartStates.inFirstVisit(new Position.AtStage('build'), 1, [], totals, ExecutorVersions.none()),
                 PickupBaseline.noEngineRun(totals), Duration.ofSeconds(4))
         def shutdown = newShutdown({
             ->

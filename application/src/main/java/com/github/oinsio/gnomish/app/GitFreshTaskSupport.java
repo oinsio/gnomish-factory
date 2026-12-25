@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  * class may know.
  *
  * <p>Implements FR6, FR7 of add-git-workflow; FR4, FR10 of add-base-ref-resolution; FR8 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR12 of fix-torn-pair-read.
  */
 final class GitFreshTaskSupport {
 
@@ -40,9 +40,13 @@ final class GitFreshTaskSupport {
     /**
      * Delegates to {@link TaskRepository#createTask} — the sole branch/worktree creator on the
      * fresh-run path — remapping its {@link GitTaskRepositoryException} to a {@link
-     * UsageException} (exit code 2): on a fresh run, both causes {@code createTask} can throw (an
-     * already-existing branch for this taskId, or a start commit this clone does not hold) name an
-     * operator mistake, not a resumable condition.
+     * UsageException} (exit code 2): on a fresh run, an already-existing branch for this taskId and a
+     * start commit this clone does not hold name an operator mistake, not a resumable condition.
+     *
+     * <p>The same type also carries a step that failed, such as a {@code git branch} git refused. So
+     * the message ties each piece of advice to the reason it answers, and says that another task id
+     * or base does not help with any other reason (FR12 of fix-torn-pair-read). A ref store git could
+     * not read is another type, and it leaves this method as it is.
      *
      * <p><b>The branch starts at the caller's law commit</b> (FR15, design D12 of
      * add-base-ref-resolution, revised 2026-09-10): the commit its law was peeled at, handed on as
@@ -78,8 +82,10 @@ final class GitFreshTaskSupport {
             // and keeps the provenance — the shape GithubTransportException uses for its fold.
             throw new UsageException("could not start git-mode task \"" + taskId + "\": "
                     + UntrustedText.subprocess(String.valueOf(e.getMessage()))
-                    + " — this is a fresh run, not --resume; pick a different --task-id, fix --base, or resume the"
-                    + " existing task instead");
+                    + ". This is a fresh run, not --resume."
+                    + " If the branch already exists, pick a different --task-id or resume the existing task."
+                    + " If the base commit is not in this clone, fix --base."
+                    + " For any other reason another --task-id or --base does not help: repair what the reason names.");
         }
     }
 

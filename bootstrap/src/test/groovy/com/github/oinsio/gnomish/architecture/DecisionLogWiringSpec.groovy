@@ -5,21 +5,25 @@ import spock.lang.Shared
 import spock.lang.Specification
 
 /**
- * FR5, design D7, D12 of add-decision-arbiter: a decided arbiter consult lands through the task's one
- * decision append, {@code TaskRepository.appendDecision}, of the repository the run's assembly was
- * attached with {@code RunAssembly.withDecisionLog}. The in-place run attaches none and keeps the
- * decision in memory, so an unattached assembly is not an error the type can refuse; a run on a task
- * branch that forgot the attachment would continue on a decision no branch records. Every branch-mode
- * run is made one by attaching its medium — {@code withHostGitPush} on the host, {@code withSandbox}
- * in a box — so a production file that attaches a medium attaches the decision log too.
+ * FR5, design D7, D12 of add-decision-arbiter; FR14, design D17, D23 of model-task-run-aggregate: a
+ * decided arbiter consult is applied as the event "arbiter decided" through the lifecycle port
+ * ({@code LifecycleEvents}) the run's assembly was attached with {@code RunAssembly.withDecisionLog}.
+ * A run on a task branch attaches its repository, which is that port; the in-place run attaches the
+ * task run it keeps in memory ({@code InMemoryLifecycleEvents}). An assembly that attached none
+ * refuses a decision ({@code DecisionLog.unattached()}), so a forgotten attachment ends the run
+ * instead of continuing it on a decision no medium records, but only when an arbiter decides. Every
+ * branch-mode run is made one by attaching its medium — {@code withHostGitPush} on the host, {@code
+ * withSandbox} in a box — so a production file that attaches a medium attaches the decision log too.
  *
  * <p>A whole-tree text scan of the production Java, comments stripped, that asserts it reached the
- * five branch-mode run assemblies of today. The two take runs announce a decision through the claimed
- * task's advisory note (FR8, D9); the three others have no tracker and announce nothing.
+ * five branch-mode run assemblies of today and the in-place drive. The two take runs announce a
+ * decision through the claimed task's advisory note (FR8, D9); the others have no tracker and
+ * announce nothing.
  */
 class DecisionLogWiringSpec extends Specification {
 
     private static final String APP = 'application/src/main/java/com/github/oinsio/gnomish/app/'
+    private static final String BOOT = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/'
     private static final List<String> BRANCH_RUNS = [
         APP + 'ContainerTerminalDrive.java',
         APP + 'GitModeRunner.java',
@@ -90,5 +94,31 @@ class DecisionLogWiringSpec extends Specification {
         }.sort() == (TAKE_RUNS + [
             APP + 'AnsweredTipRedrive.java'
         ]).sort()
+    }
+
+    // D23 of model-task-run-aggregate: the port is the lifecycle role, and the in-place run attaches its run in memory
+    def "D23: withDecisionLog takes the lifecycle port, and the in-place drive attaches its task run in memory"() {
+        when:
+        def code = [
+            APP + 'RunAssembly.java',
+            BOOT + 'ManualRunAssembly.java',
+            BOOT + 'ManualRunDrive.java'
+        ].collectEntries { path ->
+            [(path): RepoSourceTree.code(sources.find {
+                    RepoSourceTree.relative(it) == path
+                })]
+        }
+
+        then: 'each file was reached'
+        code.values().every { it != null }
+
+        and: 'both declarations of the attachment take the lifecycle port, not a repository'
+        code[APP + 'RunAssembly.java'].contains('withDecisionLog(LifecycleEvents events, AdvisoryNote note)')
+        code[BOOT + 'ManualRunAssembly.java'].contains('withDecisionLog(LifecycleEvents events, AdvisoryNote note)')
+
+        and: 'the in-place drive attaches the in-memory lifecycle events, announcing nothing'
+        code[BOOT + 'ManualRunDrive.java'].contains('.withDecisionLog(')
+        code[BOOT + 'ManualRunDrive.java'].contains('new InMemoryLifecycleEvents(')
+        code[BOOT + 'ManualRunDrive.java'].contains('AdvisoryNote.NONE')
     }
 }

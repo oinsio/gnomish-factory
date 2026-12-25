@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * The bare-object commit-building plumbing behind {@link GitObjectsTaskRepository} (design D19):
@@ -135,11 +136,16 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
      * rewrite (FR10 of fix-egress-denial-channel, design D10).
      */
     List<TreeEdit> putTaskAndState(String taskId, TaskJsonDto dto, TaskState state, TaskLifecycleEvent event) {
+        return putTaskAndState(taskId, serializeTaskJson(taskId, dto, event), state, event);
+    }
+
+    /** As {@link #putTaskAndState(String, TaskJsonDto, TaskState, TaskLifecycleEvent)}, the task file already serialized. */
+    List<TreeEdit> putTaskAndState(String taskId, String taskJson, TaskState state, TaskLifecycleEvent event) {
         try {
             byte[] stateJson = TaskStateJson.mapper()
                     .writeValueAsString(StateJsonMapper.toDto(state))
                     .getBytes(StandardCharsets.UTF_8);
-            List<TreeEdit> edits = new ArrayList<>(putTaskJson(taskId, dto, event));
+            List<TreeEdit> edits = new ArrayList<>(putTaskJson(taskJson));
             edits.add(new TreeEdit.PutFile(EnvelopePaths.STATE_JSON_PATH, stateJson));
             return List.copyOf(edits);
         } catch (JsonProcessingException e) {
@@ -147,27 +153,34 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
         }
     }
 
-    // Void, not the ObjectId git hands back: no caller has ever used the new commit id — the ref
-    // is already advanced by the compare-and-swap inside, so "which commit" is a question every
-    // reader answers by resolving the ref. A returned id nobody reads is a value no test can
-    // assert, which is exactly the shape that leaves an unkillable mutant behind.
-    //
-    // The operator's admission (design D27 of harden-verification-integrity) passes no edit, and its
-    // message carries the range it closes as a trailer ({@link AdmissionTrailer}).
-    void commit(String taskId, List<TreeEdit> edits, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
+    /**
+     * Lands the lifecycle commit of {@code event} with {@code edits}. The operator's admission
+     * (design D27 of harden-verification-integrity) passes no edit, and its message carries the range
+     * it closes as a trailer ({@link AdmissionTrailer}).
+     *
+     * <p>A caller that reports the commit takes the returned id. It does not resolve the branch
+     * again, because another writer may have moved the branch since (FR6 of fix-torn-pair-read,
+     * design D5).
+     *
+     * @return the commit this write created, for every event, the abort included
+     * @throws GitTaskRepositoryException if the commit did not land; nothing moved then
+     */
+    ObjectId commit(String taskId, List<TreeEdit> edits, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
         CommitMetadata metadata = metadata(taskId, event);
         if (event == TaskLifecycleEvent.ADMITTED) {
             metadata = stamped(AdmissionTrailer.append(metadata.message(), closing.reading()));
         }
-        build(taskId, PairCommitWrite.Draft.of(edits, metadata), event, closing);
+        return build(taskId, PairCommitWrite.Draft.of(edits, metadata), event, closing);
     }
 
     /**
      * The branch's first closing commit, on {@code base}: the branch and its register are created
      * together and must not exist yet (design D23 of harden-verification-integrity).
+     *
+     * @return the commit this write created, as {@link #commit} returns it
      */
-    void create(String taskId, ObjectId base, List<TreeEdit> edits, TaskLifecycleEvent event) {
-        write(
+    ObjectId create(String taskId, ObjectId base, List<TreeEdit> edits, TaskLifecycleEvent event) {
+        return write(
                 taskId,
                 event,
                 () -> new PairCommitWrite(gitObjects)
@@ -182,27 +195,31 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
      * closing commit on the tip (design D22 of harden-verification-integrity): it lands through the
      * pair's owner ({@link PairCommitWrite}) with the reading and the judgement of {@code closing};
      * a refused range only for the {@code Aborted} outcome (D26).
+     *
+     * @return the commit this write created
      */
-    void build(String taskId, PairCommitWrite.Draft draft, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
+    ObjectId build(
+            String taskId, PairCommitWrite.Draft draft, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
         var pair = new PairCommitWrite(gitObjects);
-        write(taskId, event, () -> {
-            if (event == TaskLifecycleEvent.ABORTED) {
-                pair.landAbort(taskId, draft, closing.reading(), closing.judged());
-            } else {
-                var _ = pair.land(taskId, draft, closing.reading(), closing.judged());
-            }
-        });
+        return write(
+                taskId,
+                event,
+                () -> event == TaskLifecycleEvent.ABORTED
+                        ? pair.landAbort(taskId, draft, closing.reading(), closing.judged())
+                        : pair.land(taskId, draft, closing.reading(), closing.judged()));
     }
 
-    private static void write(String taskId, TaskLifecycleEvent event, Runnable landing) {
+    private static ObjectId write(String taskId, TaskLifecycleEvent event, Supplier<ObjectId> landing) {
+        ObjectId landed;
         try {
-            landing.run();
+            landed = landing.get();
         } catch (StaleTipException e) {
             throw new GitTaskRepositoryException(taskId, event, "advancing task branch (tip moved concurrently)", e);
         } catch (RuntimeException e) {
             throw new GitTaskRepositoryException(taskId, event, "building lifecycle commit", e);
         }
         LifecycleAnchor.written(taskId, event);
+        return landed;
     }
 
     private CommitMetadata metadata(String taskId, TaskLifecycleEvent event) {

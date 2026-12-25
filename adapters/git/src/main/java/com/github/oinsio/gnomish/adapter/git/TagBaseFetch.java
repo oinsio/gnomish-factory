@@ -2,10 +2,11 @@ package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind;
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome;
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.gittransfer.GitTransfer;
 import com.github.oinsio.gnomish.gittransfer.Refspec;
 import com.github.oinsio.gnomish.gittransfer.TransferSource;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -24,7 +25,7 @@ import java.util.Optional;
  * what a version tag means, which is a fact about the repository that no retry resolves. The report
  * names both commits so the human can see which one they meant.
  *
- * <p>Implements FR6, FR9 of add-base-ref-resolution.
+ * <p>Implements FR6, FR9 of add-base-ref-resolution; FR12, FR14 of fix-torn-pair-read.
  */
 record TagBaseFetch(GitRunner runner) {
 
@@ -36,30 +37,28 @@ record TagBaseFetch(GitRunner runner) {
      * @param originCommit what origin's refs read said {@code refs/tags/<name>} points at, used to
      *     tell a divergence apart from a fetch that simply did not answer
      * @return the refreshed commit, a refusal naming both commits, or the infrastructure arm
+     * @throws BranchTipUnavailableException if the clone could not read the tag, before the fetch or
+     *     after it
      */
     BaseRefreshOutcome fetch(Path cloneDir, String name, String originCommit) {
-        String ref = "refs/tags/" + name;
-        Optional<String> before = localTagObject(cloneDir, ref);
+        String ref = BaseRefKind.TAG.fullRefName(name).orElseThrow();
+        // What the local tag itself points at: the tag object for an annotated tag, unpeeled.
+        Optional<String> before = new RefLookup(runner).id(cloneDir, ref);
         // The divergence is decidable before the fetch runs, and deciding it here rather than from
         // git's refusal message keeps the answer independent of git's locale and wording.
         if (before.isPresent() && !before.get().equals(originCommit)) {
-            return new BaseRefreshOutcome.Refused(
-                    UntrustedText.factory(divergenceReport(name, before.get(), originCommit)));
+            return new BaseRefreshOutcome.Refused(divergenceReport(name, before.get(), originCommit));
         }
         GitCommandResult fetch =
                 runner.run(cloneDir, GitTransfer.fetch(TransferSource.ORIGIN, new Refspec(ref + ":" + ref)));
         return RefreshedTip.of(runner, cloneDir, fetch, ref, name, BaseRefKind.TAG);
     }
 
-    private static String divergenceReport(String name, String local, String origin) {
-        return "The base tag '" + name + "' means different commits here and on origin, so the refresh "
-                + "refused to move it: this clone's tag points at " + local + ", origin's at " + origin
-                + ". Tags are fetched without force, so the operator's own tag is never overwritten. "
-                + "Delete or re-point the local tag, or name a base that does not collide.";
-    }
-
-    /** What the local tag ref itself points at — the tag object for an annotated tag, unpeeled. */
-    private Optional<String> localTagObject(Path cloneDir, String ref) {
-        return VerifiedTip.read(runner.run(cloneDir, "rev-parse", "--verify", "--quiet", ref));
+    private static BaseRefusal divergenceReport(String name, String local, String origin) {
+        return BaseRefusal.replaceable(
+                "The base tag '" + name + "' means different commits here and on origin, so the refresh "
+                        + "refused to move it: this clone's tag points at " + local + ", origin's at " + origin
+                        + ". Tags are fetched without force, so the operator's own tag is never overwritten.",
+                "Delete or re-point the local tag.");
     }
 }

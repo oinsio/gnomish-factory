@@ -190,7 +190,7 @@ class EnvironmentAttemptPersistenceSpec extends Specification implements BareGit
         given: 'a git that cannot resolve any tip, so a fallback read would surface as a tip failure'
         def box = materializedBox()
         def before = tip()
-        def blind = new GitProcessRunner(gitFailingOn(tempDir, 'rev-parse').toString())
+        def blind = new GitProcessRunner(gitFailingOn(tempDir, 'show-ref').toString())
 
         when:
         persistRound(persistence(box, new CurrentRound(), blind), 0)

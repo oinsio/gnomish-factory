@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -17,7 +18,7 @@ class EventEmissionEdgeCasesSpec extends EventEmissionSpecBase {
     //      TaskFinished and nothing else — no ExecutionFinished, no per-round events.
     def "a PipelineEnd run emits only the two bookends"() {
         given: 'a state already parked at pipeline end'
-        def state = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'the run is driven'
         new Engine().run(pipeline(stage('build', 5, [builtin('files_exist')])), CONTEXT, state, WORKSPACE, ports())
@@ -45,7 +46,7 @@ class EventEmissionEdgeCasesSpec extends EventEmissionSpecBase {
                 [])
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'ExecutionFinished fired once for the executed round'
         listener.events.findAll {
@@ -70,7 +71,7 @@ class EventEmissionEdgeCasesSpec extends EventEmissionSpecBase {
         executor.toThrow = new RuntimeException('boom')
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'one ExecutionFinished names the failed/infrastructure status'
         def finished = listener.events.findAll {

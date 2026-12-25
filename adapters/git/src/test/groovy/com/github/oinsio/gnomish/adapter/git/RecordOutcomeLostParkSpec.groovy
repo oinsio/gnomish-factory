@@ -2,10 +2,8 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -15,10 +13,14 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -51,10 +53,10 @@ class RecordOutcomeLostParkSpec extends Specification implements BareGitRepoFixt
     private static final BasePin PIN = new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT)
 
     /** The state a passing {@code manual} round of {@code implement} commits: at the gate, its pass recorded. */
-    private static final TaskState GATED = new TaskState(new Position.AwaitingApproval('implement'), 1, [
+    private static final TaskState GATED = new TaskState(new Position.AwaitingApproval('implement'), StageVisit.first(), 1, [
         AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [],
         Stop.none())
-    ], UsageSnapshot.EMPTY, ExecutorVersions.none())
+    ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
 
     @TempDir
     Path tempDir
@@ -71,7 +73,7 @@ class RecordOutcomeLostParkSpec extends Specification implements BareGitRepoFixt
 
         when: 'the terminal boundary records the Paused the Engine returned for the gate'
         def paused = new TaskOutcome.Paused(GATED, FinalContextFixture.ANY, 'implement')
-        repository.recordOutcome(TASK_ID, paused, trackerWrite)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(paused), trackerWrite))
 
         then: 'one commit carries the park; state.json still says the gate'
         commitCount() == roundCount + 1
@@ -81,7 +83,7 @@ class RecordOutcomeLostParkSpec extends Specification implements BareGitRepoFixt
         def parkTip = tip()
 
         when: 'a second pickup reaches the boundary again over the parked tip'
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(GATED, FinalContextFixture.ANY, 'implement'), trackerWrite)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(GATED, FinalContextFixture.ANY, 'implement')), trackerWrite))
 
         then: 'no second commit: the tip already carries that park'
         notThrown(Exception)

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git.state;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.executorcontract.usagewire.ParticipantUsageDto;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -39,8 +40,15 @@ import org.jspecify.annotations.Nullable;
  * role-named {@code executorUsage} and {@code judgeUsage} slots. An attempt without the field reads
  * as an empty list, never as null.
  *
+ * <p>{@code visit} is the number of the stage visit the round ran in (design D2, D3 of
+ * model-task-run-aggregate). Required since version 2 and written on every round: a round without
+ * it is refused while it is bound, with a {@link MalformedStateFileException} naming the document
+ * and the field, never read as a round of no visit (FR4 of model-task-run-aggregate). It is boxed so
+ * that the binder can hand an absent field over as {@code null} rather than as 0.
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR4 of fix-denial-report-attachment; FR10 of
- * make-checkpoint-gate-durable; FR14, FR15, FR16, FR21 of define-executor-contract.
+ * make-checkpoint-gate-durable; FR14, FR15, FR16, FR21 of define-executor-contract; FR2, FR4 of
+ * model-task-run-aggregate.
  *
  * @param taskId the task the round belongs to; required
  * @param stage the stage that ran the round; required
@@ -55,6 +63,7 @@ import org.jspecify.annotations.Nullable;
  * @param usage the round's participant entries
  * @param stop the stop the round raised; {@code none} when it raised none or the document
  *     predates the field
+ * @param visit the number of the stage visit the round ran in; required
  */
 public record StateAttemptDto(
         String taskId,
@@ -66,9 +75,18 @@ public record StateAttemptDto(
         List<StateCheckDto> checks,
         List<StateDenialDto> denials,
         @JsonSetter(nulls = Nulls.AS_EMPTY) List<ParticipantUsageDto> usage,
-        StateStopDto stop) {
+        StateStopDto stop,
+        Integer visit) {
 
+    /**
+     * Normalizes the additive fields and refuses a round with no visit.
+     *
+     * @throws MalformedStateFileException if {@code visit} is absent
+     */
     public StateAttemptDto {
+        if (visit == null) {
+            throw new MalformedStateFileException(EnvelopePaths.STATE_FILE, "an attempt names no visit");
+        }
         denials = StateDenialMapper.absentAsEmpty(denials);
         stop = StateStopMapper.absentAsNone(stop);
     }

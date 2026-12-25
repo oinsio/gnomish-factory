@@ -51,8 +51,11 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 - [ ] 3.2 Extend `Advancement` to choose a position for a stage, an event and a signal, returning
       a chosen position or a refusal that names the limit (D1, D6, D16). Verify:
       `AdvancementSignalSpec`, one feature per row 2 and 13 to 23.
-- [ ] 3.3 Add `TransitionStopped` to `EscalationReport` and its word to `EscalationKind`; the rule
-      "asks a human" answers yes for it (D11; FR7). Verify: `EscalationKindSpec` over `values()`.
+- [ ] 3.3 Add `TransitionStopped` to `EscalationReport` and its word to `EscalationKind`. Give it
+      its answer in the two owners of `model-task-run-aggregate`, design D8: `TaskRun.replyRequired`
+      answers yes and `TakeOutcomeMapper.parkReason` answers `ESCALATION` (D11; FR7). Verify:
+      `EscalationKindSpec`, `TaskRunSpec` and `ReturnRuleParkReasonSpec`, each over the permitted
+      subclasses of `EscalationReport`.
 - [ ] 3.4 Add the engine events `TransitionTaken` and `TransitionRefused` and their operator lines
       with new catalogue codes (NFR-O1). Verify: the scenarios of "Every transition leaves an
       operator line"; the log-catalogue gate.

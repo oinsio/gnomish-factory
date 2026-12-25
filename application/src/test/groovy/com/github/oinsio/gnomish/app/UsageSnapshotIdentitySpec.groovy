@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.adapter.git.HostRoundPersistence
 import com.github.oinsio.gnomish.adapter.git.SeedTransferFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch
 import com.github.oinsio.gnomish.app.port.git.TaskGit
@@ -23,17 +22,23 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
-import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -56,6 +61,8 @@ import spock.lang.TempDir
 class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixture, SeedTransferFixture {
 
     static final String TASK = 'PROJ-7'
+    /** The pipeline the task passes along: {@code implement}, then {@code review}. */
+    static final PipelineDefinition PIPELINE = PassPipelines.auto('implement', 'review')
 
     @TempDir
     Path tempDir
@@ -75,13 +82,13 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         git.store().taskRepository(registered).createTask(
                 new TaskContext(TASK, UntrustedText.tracker('T'), UntrustedText.tracker('B'), []),
                 TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
     }
 
     def "FR18: after a pass the fold of the walked rounds is the tip's totals"() {
         when:
-        persist(registered, TaskState.atStageStart('implement')
-                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), review(), ExecutorVersions.none()))
+        persist(registered, StartStates.at('implement')
+                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), implement(), PIPELINE, ExecutorVersions.none()))
 
         then:
         identityHolds(cloneDir, registered, 1)
@@ -89,10 +96,10 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
 
     def "FR18: after a quality failure and a pass both rounds are in the fold and in the tip's totals"() {
         when:
-        def failed = TaskState.atStageStart('implement')
+        def failed = StartStates.at('implement')
                 .recordQualityFailure(round('implement', 0, AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
         persist(registered, failed)
-        persist(registered, failed.recordPassAndAdvance(round('implement', 1, AttemptRecord.Result.PASSED), review(),
+        persist(registered, failed.recordPassAndAdvance(round('implement', 1, AttemptRecord.Result.PASSED), implement(), PIPELINE,
                 ExecutorVersions.none()))
 
         then:
@@ -104,10 +111,9 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         def failed = escalatedAfterFailure()
 
         when: 'the decision resets the stage, and the stage restarts at round 0 under a new token'
-        git.store().taskRepository(registered).appendDecision(TASK, new Decision('go on', null, null, null, DecisionScope.TASK),
-                failed.resetAttempts())
-        persist(registered, failed.resetAttempts()
-                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), review(), ExecutorVersions.none()))
+        git.store().taskRepository(registered).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK)))
+        persist(registered, failed.decided()
+                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), implement(), PIPELINE, ExecutorVersions.none()))
 
         then:
         identityHolds(cloneDir, registered, 2)
@@ -121,9 +127,9 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         TaskState pickedUp = pickedUpByOther()
 
         when: 'it consumes the escalation and passes the stage'
-        git.store().taskRepository(other).resumeFrom(TASK, pickedUp.resetAttempts())
-        persist(other, pickedUp.resetAttempts()
-                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), review(), ExecutorVersions.none()))
+        git.store().taskRepository(other).apply(TASK, new RunCommand.ReturnWithoutReply())
+        persist(other, pickedUp.resumed()
+                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), implement(), PIPELINE, ExecutorVersions.none()))
 
         then: 'the second instance\'s usage walks both instances\' rounds onto one figure'
         identityHolds(otherClone, other, 2)
@@ -132,15 +138,16 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
     // Scenario: pipeline/stage-engine / The walked fold equals the tip
     def "FR18: one task that passes a stage, fails a round, takes a decision reset and is resumed by a second instance folds onto the tip's totals"() {
         given: 'the first instance passes implement, fails a review round and escalates'
-        def passed = TaskState.atStageStart('implement')
-                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), review(), ExecutorVersions.none())
+        def passed = StartStates.at('implement')
+                .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), implement(), PIPELINE, ExecutorVersions.none())
         persist(registered, passed)
         escalatedAfterFailure(passed, 'review')
 
         when: 'a second instance picks it up, records the human decision, resets the stage and passes it'
-        TaskState reset = pickedUpByOther().resetAttempts()
-        git.store().taskRepository(other).appendDecision(TASK, new Decision('go on', null, null, null, DecisionScope.TASK), reset)
-        persist(other, reset.recordPassAndAdvance(round('review', 0, AttemptRecord.Result.PASSED), new Position.PipelineEnd(), ExecutorVersions.none()))
+        TaskState reset = pickedUpByOther().decided()
+        git.store().taskRepository(other).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK)))
+        persist(other, reset.recordPassAndAdvance(round('review', 0, AttemptRecord.Result.PASSED),
+                PIPELINE.findStage('review'), PIPELINE, ExecutorVersions.none()))
 
         then: 'the fold of every round the second instance walks is the totals at its tip'
         identityHolds(otherClone, other, 3)
@@ -155,11 +162,10 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
     }
 
     /** A failed round 0 of {@code state}'s stage, recorded and escalated on origin by the first instance. */
-    private TaskState escalatedAfterFailure(TaskState state = TaskState.atStageStart('implement'), String stage = 'implement') {
+    private TaskState escalatedAfterFailure(TaskState state = StartStates.at('implement'), String stage = 'implement') {
         def failed = state.recordQualityFailure(round(stage, 0, AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
         persist(registered, failed)
-        git.store().taskRepository(registered).recordOutcome(TASK,
-                new TaskOutcome.Escalated(failed, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        git.store().taskRepository(registered).apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(failed, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
         failed
     }
 
@@ -198,7 +204,8 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
                 Instant.parse('2026-07-18T09:00:00Z').plusSeconds(60 * minted), [], [executor, vote], [], Stop.none())
     }
 
-    private static Position review() {
-        new Position.AtStage('review')
+    /** The stage {@code implement} of {@link #PIPELINE}, whose pass moves the task to {@code review}. */
+    private static StageDefinition implement() {
+        PIPELINE.findStage('implement')
     }
 }

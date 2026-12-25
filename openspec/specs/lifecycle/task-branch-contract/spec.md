@@ -7,9 +7,9 @@ Define the contract every task branch obeys between factory transitions: a total
 ## Requirements
 
 ### Requirement: Total branch-shape classification
-A classifier SHALL map any task branch to exactly one shape of a closed set of thirteen: `Bare`, `Created`, `InProgress`, `AwaitingApproval`, `Parked`, `Answered`, `CompletedUncleaned`, `Delivered`, `Unregistered`, `ForeignRange`, `UnsupportedVersion`, `Corrupt(reason)` and `Unknown`. The set SHALL be a sealed hierarchy so readers switch without a default branch.
+A classifier SHALL map any task branch to exactly one shape: `Bare`, `Unregistered`, `ForeignRange`, `UnsupportedVersion`, `Corrupt(reason)`, `Unknown`, `Delivered`, or a readable run. A readable run SHALL carry one run state, answered by the task run: `Created`, `InProgress`, `Answered`, `AwaitingApproval`, `Parked`, `Aborted` or `CompletedUncleaned`. Both sets SHALL be sealed, so readers switch with no default.
 
-The happy path and the group quarantined on first classification:
+The happy path and the quarantined group:
 
 ```mermaid
 stateDiagram-v2
@@ -18,14 +18,15 @@ stateDiagram-v2
     Created --> InProgress: round recorded
     InProgress --> AwaitingApproval: manual stage passed
     AwaitingApproval --> InProgress: approval write
-    InProgress --> Parked: outcome, human awaited
+    InProgress --> Parked: escalated outcome
+    InProgress --> Aborted: aborted outcome
+    Aborted --> InProgress: resumed write
     Parked --> Answered: decision appended
     Parked --> InProgress: resumed write
     Answered --> InProgress: resume
     InProgress --> CompletedUncleaned: Completed outcome
     CompletedUncleaned --> Delivered: cleanup + finish
     Delivered --> [*]
-
     state "Quarantine on first classification" as Q {
         Corrupt
         UnsupportedVersion
@@ -39,15 +40,16 @@ stateDiagram-v2
         ForeignRange
     }
     Parked --> F: commits pushed above the register
+    Aborted --> F: commits pushed above the register
     AwaitingApproval --> F: commits pushed above the register
     F --> Parked: operator admission, or the range removed at origin (the shape it had)
     note right of U: still no register after the read: quarantined on a claimed take
 ```
-**Implements**: FR10 of fix-terminal-receipt-convergence; FR11 of make-checkpoint-gate-durable; FR1, FR3, FR15, NFR-R2 of harden-task-branch-contract; FR1, FR2 of fix-claim-epoch-fence; FR14, NFR-R4 of fix-operator-blockers; FR1, FR2 of split-long-spec-requirements; FR23 of harden-verification-integrity
+**Implements**: FR10 of fix-terminal-receipt-convergence; FR11 of make-checkpoint-gate-durable; FR1, FR3, FR15, NFR-R2 of harden-task-branch-contract; FR1, FR2 of fix-claim-epoch-fence; FR14, NFR-R4 of fix-operator-blockers; FR1, FR2 of split-long-spec-requirements; FR23 of harden-verification-integrity; FR15, FR16, G8 of model-task-run-aggregate
 **Notes**: Where the registered commit comes from is the requirement "Classification reads the factory register".
-**Notes**: The thirteen names are the canonical vocabulary every other artifact of this contract refers to rather than restates.
+**Notes**: The seven shape names and the seven run state names are the canonical vocabulary every other artifact of this contract refers to rather than restates; a scenario written before model-task-run-aggregate that says "the shape is `Parked`" names a readable run in that state.
 **Notes**: The distinct `UnsupportedVersion` shape is what lets a version diagnosis name the version rather than a parse failure.
-**Notes**: The classifier reads the registered commit's envelope, file set, versions and position, and the tip's relation to it.
+**Notes**: The classifier reads the registered commit's envelopes, file set and versions and the tip's relation to it, and asks the run those envelopes hold for its state.
 
 #### Scenario: Every generated tip classifies to exactly one shape
 - **WHEN** property-generated branch tips (arbitrary file subsets, envelope versions and positions) are classified
@@ -58,8 +60,12 @@ stateDiagram-v2
 - **THEN** the shape is `AwaitingApproval` in all three cases, and never `InProgress` or `Parked`
 
 #### Scenario: Pre-contract tip is a legal initial shape
-- **WHEN** the tip carries `task.json` but no `state.json`
+- **WHEN** the tip carries a `task.json` that records no outcome, and no `state.json`
 - **THEN** the shape is `Created` and resume starts the first stage from scratch
+
+#### Scenario: An outcome recorded without a state file is Unknown
+- **WHEN** the tip carries a `task.json` that records an outcome, and no `state.json`
+- **THEN** the shape is `Unknown`, its diagnosis says that `task.json` records an outcome without `state.json`, and it is never `Created`, `Parked` or `CompletedUncleaned`
 
 #### Scenario: Unsupported envelope version is its own shape, not a parse failure
 - **WHEN** a state file at the tip declares an envelope version the factory does not support
@@ -67,7 +73,7 @@ stateDiagram-v2
 
 #### Scenario: A tip stamped by an earlier tenure classifies by its content
 - **WHEN** a task is reclaimed and its tip commit carries a claim epoch older than the new claim's
-- **THEN** the shape is the one the tip's files and envelopes describe — `Parked`, `AwaitingApproval`, `Answered`, `InProgress`, `CompletedUncleaned`, `Created`, or `Delivered` — and the reclaim routes on that shape
+- **THEN** the shape is the one the tip's files and envelopes describe — `Parked`, `Aborted`, `AwaitingApproval`, `Answered`, `InProgress`, `CompletedUncleaned`, `Created`, or `Delivered` — and the reclaim routes on that shape
 
 #### Scenario: A cleanup commit inherited from the base does not deliver a live task
 - **WHEN** an earlier task's delivered branch was merged into the base with its history, and a new task forked from that base is parked, in progress or freshly created
@@ -90,8 +96,8 @@ stateDiagram-v2
 - **THEN** the shape is `InProgress`
 
 #### Scenario: An outcome awaiting a human at a non-gate position is Parked
-- **WHEN** an outcome is recorded at a non-gate position and a human is awaited, with or without the pending-write marker
-- **THEN** the shape is `Parked` in both cases — the marker is a sub-state, not a separate shape
+- **WHEN** an escalated outcome, or a paused outcome, is recorded at a non-gate position, with or without the pending-write marker
+- **THEN** the run state is `Parked` in both cases — the marker is a fact of the run, not a separate state
 
 #### Scenario: An appended decision with the outcome cleared is Answered
 - **WHEN** the human's decision is appended and the outcome cleared, with no round run since
@@ -126,12 +132,20 @@ stateDiagram-v2
 - **THEN** the shape is `UnsupportedVersion`, never the closest legal match
 
 #### Scenario: No shape name collides with a domain type
-- **WHEN** the shape names are compared with the existing domain types
-- **THEN** the shape for "awaiting a human" is `Parked` (never `Escalated`, a `TaskOutcome` variant), the shape for a closed gate is `AwaitingApproval` (the word the position carries, since the shape is the position), and the shape for "decision landed" is `Answered` (never `Decision`, the human's answer record)
+- **WHEN** the names of the shapes and of the run states are compared with the domain types
+- **THEN** each run state is declared once, by the task run, and the classifier declares no name of its own for one; the run state of an escalation that waits is `Parked` (never `Escalated`, a `TaskOutcome` variant) and the run state of a landed decision is `Answered` (never `Decision`, the human's answer record); and no name of a shape that is no run is the name of a `TaskOutcome` variant or of a `Position`
 
 #### Scenario: An unreachable environment is the classifier's only error
 - **WHEN** git or the daemon is unreachable while a tip is read for classification
 - **THEN** the failure surfaces as an infrastructure error that retries under the existing policy without burning a quality attempt; no content ever makes the classifier throw
+
+#### Scenario: An aborted outcome is Aborted
+- **WHEN** an aborted outcome is recorded at a non-gate position
+- **THEN** the run state is `Aborted`, never `Parked`, and its recovery owner and disposition are those of `Parked`
+
+#### Scenario: The classifier and a resume read one run
+- **WHEN** the classifier and a resume load read the same registered commit of a readable branch
+- **THEN** the run state the classifier reports is the state of the run the resume loads, for every run state
 
 ### Requirement: Classifier is the single entry to branch state
 Every reader of task-branch state — take routing, resume, reconciliation, status, usage, the read of recorded denial identities — SHALL obtain the shape only through the classifier, and per-shape handling SHALL be exhaustive by construction: adding a shape SHALL force every reader to handle it, with no default or catch-all branch.
@@ -146,8 +160,8 @@ Every reader of task-branch state — take routing, resume, reconciliation, stat
 - **THEN** every per-shape handler fails to build until it names the new shape explicitly
 
 ### Requirement: One recovery owner per shape
-Each named shape SHALL have exactly one recovery owner — the component responsible for converging that shape to a clean expected state. Recovery SHALL be idempotent and convergent.
-**Implements**: FR11, NFR-R1, NFR-R2 of make-checkpoint-gate-durable; G1, G2, NFR-R1 of harden-task-branch-contract; FR3, FR5, FR8, NFR-R1 of fix-envelope-medium
+Each shape that is no readable run, and each run state, SHALL have exactly one recovery owner — the component responsible for converging it to a clean expected state. Recovery SHALL be idempotent and convergent.
+**Implements**: FR11, NFR-R1, NFR-R2 of make-checkpoint-gate-durable; G1, G2, NFR-R1 of harden-task-branch-contract; FR3, FR5, FR8, NFR-R1 of fix-envelope-medium; FR15 of model-task-run-aggregate
 **Notes**: A working copy the factory keeps between pickups is a staging area for the next write, not an input to any recovery decision.
 
 #### Scenario: Recovering a recovered state is a no-op
@@ -188,6 +202,10 @@ Each named shape SHALL have exactly one recovery owner — the component respons
 #### Scenario: A stale resumed write refuses
 - **WHEN** the resumed write is asked to clear an outcome the tip no longer records
 - **THEN** the write refuses and lands no commit
+
+#### Scenario: A pickup routes a readable run by its state with no catch-all
+- **WHEN** a pickup meets a readable run in each run state in turn
+- **THEN** each state has its own route, and a run state added later fails the build until the pickup names it
 
 ### Requirement: Claim-epoch fencing
 Each (re)claim SHALL be issued a monotonically increasing epoch, recorded with the claim and stamped into every commit and tracker write of that tenure.
@@ -407,14 +425,14 @@ pending entries; no other component SHALL resume it.
 - **THEN** its state carries no pending entry
 
 ### Requirement: A range above a parked register is a foreign range
-A tip above a registered commit that awaits a human (`Parked`, `AwaitingApproval`) SHALL classify as `ForeignRange`, in both modes. A claimed pickup SHALL park such a task on the first classification after its reconcile with origin, with no lifecycle commit and no abort counted, naming the range and the admitting command. A range refused at a resume while a round was open SHALL park the same way. A container clone SHALL keep a foreign range only while origin holds it.
-**Implements**: FR23 of harden-verification-integrity
+A tip above a registered commit whose run is `Parked`, `Aborted` or `AwaitingApproval` SHALL classify as `ForeignRange`, in both modes. A claimed pickup SHALL park such a task on the first classification after its reconcile with origin, with no lifecycle commit and no abort counted, naming the range and the admitting command. A range refused at a resume while a round was open SHALL park the same way. A container clone SHALL keep a foreign range only while origin holds it.
+**Implements**: FR23 of harden-verification-integrity; FR16 of model-task-run-aggregate
 **Notes**: `Answered` is not such a state: the first round after an answer runs on the decision commit.
-**Notes**: While a task awaits a human no factory writer moves the branch without its register, so the range is someone else's by the factory's own record (design D28); the admission is git-task-persistence, "An operator's edits land as a commit the factory writes".
+**Notes**: While an outcome is recorded or a gate is closed no factory writer moves the branch without its register, so the range is someone else's by the factory's own record (design D28); the admission is git-task-persistence, "An operator's edits land as a commit the factory writes".
 
 #### Scenario: Commits pushed onto a parked task's branch are a foreign range
-- **WHEN** the registered commit classifies as `Parked` or `AwaitingApproval` and the branch tip descends from it and is not equal to it
-- **THEN** the shape is `ForeignRange` with a diagnosis naming the register and the tip, on every reading path including `status`, take and serve, and never `Parked`, `AwaitingApproval` or `Unknown`
+- **WHEN** the registered commit classifies as `Parked`, `Aborted` or `AwaitingApproval` and the branch tip descends from it and is not equal to it
+- **THEN** the shape is `ForeignRange` with a diagnosis naming the register and the tip, on every reading path including `status`, take and serve, and never `Parked`, `Aborted`, `AwaitingApproval` or `Unknown`
 
 #### Scenario: A round open on an answered register is not a foreign range
 - **WHEN** a run is killed in the first round after an answer, with gnome commits admitted above the decision commit the register names
@@ -443,3 +461,26 @@ A tip above a registered commit that awaits a human (`Parked`, `AwaitingApproval
 #### Scenario: A resume without a tracker refuses a foreign range
 - **WHEN** `gnomish run --resume` is started for a task whose branch classifies as `ForeignRange` after its reconcile
 - **THEN** no lifecycle commit lands, neither ref moves, and the command ends with the diagnosis and an exit code of its own
+
+### Requirement: A resumable shape is judged from the recorded visit opening
+For a run with no recorded outcome at a stage, the run state SHALL be `InProgress` when a round is
+recorded, `Answered` when none is and the current visit was opened by a decision, and `Created`
+otherwise. The opening SHALL be read from the state file's visit record
+and from nothing else.
+**Implements**: FR3 of model-task-run-aggregate
+
+#### Scenario: A visit a decision opened with no round is Answered
+- **WHEN** the tip records no outcome, no round, and a visit whose `openedBy` is `decided`
+- **THEN** the shape is `Answered`
+
+#### Scenario: A visit a bare return opened is Created though an older decision exists
+- **WHEN** the tip records no outcome, no round, a visit whose `openedBy` is `resumed`, and a decision from an earlier visit
+- **THEN** the shape is `Created`
+
+#### Scenario: The corrected state takes the same resume route
+- **WHEN** a pickup meets the tip of "A visit a bare return opened is Created though an older decision exists"
+- **THEN** it resumes the task at the recorded stage, as it does for an `Answered` tip
+
+#### Scenario: A run that just advanced or was just approved is InProgress
+- **WHEN** the tip records no outcome, a visit whose `openedBy` is `advanced` or `approved`, and rounds of an earlier visit only
+- **THEN** the run state is `InProgress`, as it was before the visit was recorded

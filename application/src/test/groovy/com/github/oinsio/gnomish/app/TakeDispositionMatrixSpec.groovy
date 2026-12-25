@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -130,7 +131,8 @@ class TakeDispositionMatrixSpec extends Specification implements RunChainFakes {
         result.reason().contains('gnomish-other-99xxyy')
     }
 
-    // FR9, UX2: a parked task is refused with the reason AND the way back. The three park reasons
+    // FR9, UX2: a parked task is refused with the reason AND the way back (the ESCALATION sentence is
+    // FR12, D16 of model-task-run-aggregate: a reply only if it asks a question). The three park reasons
     // need different return paths, so a single generic message would leave the operator stuck.
     // Scenario: tracker/tracker-take / Parked task is refused
     // Scenario: tracker/tracker-port / Parked task returns only through a human
@@ -146,7 +148,7 @@ class TakeDispositionMatrixSpec extends Specification implements RunChainFakes {
 
         where:
         reason || expectedHint
-        ParkReason.ESCALATION || 'reply in the tracker'
+        ParkReason.ESCALATION || TakeDisposition.ESCALATION_PARKED_RETURN_PATH
         ParkReason.CHECKPOINT || 'manual checkpoint'
         ParkReason.INFRA || 'environment or pipeline problem'
     }
@@ -182,9 +184,9 @@ class TakeDispositionMatrixSpec extends Specification implements RunChainFakes {
         then:
         1 * branches.locate(CLONE_DIR, 'PROJ-1') >> new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
         1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', new BranchLocation.Local('refs/heads/gnomish/PROJ-1')) >>
-                new BranchShape.CompletedUncleaned()
+                new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * branches.adopt(CLONE_DIR, 'PROJ-1', _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * store.finishCleanup('PROJ-1')
@@ -213,9 +215,9 @@ class TakeDispositionMatrixSpec extends Specification implements RunChainFakes {
         then:
         1 * branches.locate(CLONE_DIR, 'PROJ-1') >> new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
         1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', new BranchLocation.Local('refs/heads/gnomish/PROJ-1')) >>
-                new BranchShape.CompletedUncleaned()
+                new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * branches.adopt(CLONE_DIR, 'PROJ-1', _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ-1')
         1 * worktreeDisposal.dispose('PROJ-1')
         0 * tracker.claim(_, _)

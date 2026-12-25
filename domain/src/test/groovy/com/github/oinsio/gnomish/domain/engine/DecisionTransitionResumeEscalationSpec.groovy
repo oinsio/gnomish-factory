@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
@@ -51,7 +52,7 @@ class DecisionTransitionResumeEscalationSpec extends DecisionTransitionSpecBase 
         def context = CONTEXT.withDecision(earlier)
         def definition = pipeline(stage('plan', capOf(1)))
         executor.scripted << asks()
-        def spent = new TaskState(new Position.AtStage('plan'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
+        def spent = StartStates.inFirstVisit(new Position.AtStage('plan'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
         def live = new Engine().run(definition, context, spent, WORKSPACE, ports()) as TaskOutcome.Escalated
         def frozen = persistence.entries.last().state
 
@@ -70,7 +71,7 @@ class DecisionTransitionResumeEscalationSpec extends DecisionTransitionSpecBase 
     def "NFR-R1: a request recorded with no consult and budget left re-raises the bare request"() {
         given:
         def asked = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [UntrustedText.agent('pg')])
-        def frozen = TaskState.atStageStart('plan').recordUnburnedRound(
+        def frozen = StartStates.at('plan').recordUnburnedRound(
                 AttemptRecords.identified('TASK-1', 'plan', null, 0, AttemptRecord.Result.DECISION_NEEDED, Instant.EPOCH, [],
                 ExecutorUsage.none(), [], asked),
                 ExecutorVersions.none())

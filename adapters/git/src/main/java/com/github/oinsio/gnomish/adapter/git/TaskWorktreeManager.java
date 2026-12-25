@@ -46,6 +46,7 @@ import java.util.Optional;
 public final class TaskWorktreeManager {
 
     private final GitRunner runner;
+    private final RefLookup refs;
     private final RegisteredClone clone;
 
     /**
@@ -55,6 +56,7 @@ public final class TaskWorktreeManager {
      */
     public TaskWorktreeManager(GitRunner runner, RegisteredClone clone) {
         this.runner = runner;
+        this.refs = new RefLookup(runner);
         this.clone = clone;
     }
 
@@ -108,13 +110,15 @@ public final class TaskWorktreeManager {
 
         String branchName = TaskIdSanitizer.branchName(taskId);
         String head = TaskBranchRefs.head(taskId);
-        if (runner.run(cloneDir, "rev-parse", "--verify", "--quiet", head).exitCode() != 0) {
+        if (!refs.present(cloneDir, head)) {
             throw new WorktreeCreationFailedException(
                     taskId,
                     branchName,
                     UntrustedText.factory("no local branch " + head + "; it is never created here"));
         }
         createParentDirectories(worktreePath);
+        // By the short name: `git worktree add` prefers the branch over a tag of that name, and the
+        // full name would leave the worktree with a detached HEAD.
         GitCommandResult add = runner.run(cloneDir, "worktree", "add", worktreePath.toString(), branchName);
         if (add.exitCode() != 0) {
             throw new WorktreeCreationFailedException(taskId, branchName, add.stderr());

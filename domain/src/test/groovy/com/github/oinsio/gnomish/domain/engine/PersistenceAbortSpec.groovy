@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -30,7 +31,7 @@ class PersistenceAbortSpec extends PersistenceOrderingSpecBase {
         persistence.failOnCall = 1
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Aborted at the round key with a non-blank cause'
         outcome instanceof TaskOutcome.Aborted
@@ -58,7 +59,7 @@ class PersistenceAbortSpec extends PersistenceOrderingSpecBase {
         persistence.failOnCall = 2
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Aborted at round 1'
         outcome instanceof TaskOutcome.Aborted
@@ -81,7 +82,7 @@ class PersistenceAbortSpec extends PersistenceOrderingSpecBase {
         persistence.failOnCall = 1
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the Aborted cause contains the rendered stack trace of the persist failure'
         def cause = (outcome as TaskOutcome.Aborted).cause()
@@ -103,7 +104,7 @@ class PersistenceAbortSpec extends PersistenceOrderingSpecBase {
         persistence.failOnCall = 1
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'exactly one ERROR line was logged, naming the persist failure'
         def errors = logs.list.findAll { it.level == Level.ERROR }

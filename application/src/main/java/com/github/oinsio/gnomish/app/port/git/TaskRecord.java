@@ -2,7 +2,10 @@ package com.github.oinsio.gnomish.app.port.git;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
+import com.github.oinsio.gnomish.domain.engine.TaskState;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * fix-egress-denial-channel).
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR12b of split-into-modules; FR16 of
- * fix-egress-denial-channel.
+ * fix-egress-denial-channel; FR14 of model-task-run-aggregate.
  *
  * @param context the task's identity, description and decisions; never null
  * @param baseCommit the commit the task branch was created from; never null
@@ -56,5 +59,17 @@ public record TaskRecord(
 
     public TaskRecord {
         interruptedRoundDenials = List.copyOf(interruptedRoundDenials);
+    }
+
+    /**
+     * The task run this record and {@code state} hold together, built by the run's own constructor
+     * and no rule (design D17 of model-task-run-aggregate): the facts of the task's birth and the
+     * interrupted-round denials stay here, in the adapter's document.
+     *
+     * @param state the progress the same commit's {@code state.json} records; never null
+     * @return the task run; never null
+     */
+    public TaskRun run(TaskState state) {
+        return new TaskRun(context, state, outcome, lastEscalation, trackerWritePending);
     }
 }

@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.adapter.git;
 
-import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
@@ -8,19 +7,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The approval write's refusal rule and its two log lines, owned once for both media (FR3, NFR-O1
- * of make-checkpoint-gate-durable, design D2): {@link GitTaskRepository} and {@link
- * GitObjectsTaskRepository} read their tip each by its own mechanism and hand the recorded
- * position here, so the two cannot refuse on different tip conditions, and the refusal is one
- * catalogued WARN however many media emit it.
+ * The approval write's two log lines, owned once for both media (FR3, NFR-O1 of
+ * make-checkpoint-gate-durable, design D2): {@link LifecycleWrite} writes them for either
+ * repository, so the refusal is one catalogued WARN however many media emit it.
  *
- * <p>The rule is decided on what the tip alone shows — the repositories hold no pipeline
- * definition: the tip must be at exactly the gate the caller named, and the state the caller
- * computed through {@code TaskState.approveGate} must not be at a gate itself. A position the
- * caller read from an earlier tip therefore never opens a gate the task has since reached, and an
- * approval repeated over a tip it already moved refuses rather than writing twice (NFR-R2).
+ * <p>The rule of the refusal is no longer decided here: the task run refuses an approval away from
+ * its gate ({@code RunRefusal.NOT_AT_GATE}), and {@code LifecycleRefusal.of} throws it as the same
+ * {@link com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException} (design D17 of
+ * model-task-run-aggregate). A position read from an earlier tip therefore still never opens a gate
+ * the task has since reached, and an approval repeated over a tip it already moved still refuses
+ * (NFR-R2).
  *
- * <p>Implements FR3, NFR-O1, NFR-R2 of make-checkpoint-gate-durable.
+ * <p>Implements FR3, NFR-O1, NFR-R2 of make-checkpoint-gate-durable; FR14 of model-task-run-aggregate.
  */
 final class CheckpointApprovalCheck {
 
@@ -29,29 +27,24 @@ final class CheckpointApprovalCheck {
     private CheckpointApprovalCheck() {}
 
     /**
-     * Refuses, before any commit step, an approval the tip does not admit.
+     * The catalogued WARN of a refused approval: of an approval the task run decided is away from
+     * its gate ({@code RunRefusal.NOT_AT_GATE}, design D17 of model-task-run-aggregate), which
+     * {@link LifecycleWrite} writes before it throws the exception {@code LifecycleRefusal.of}
+     * names (D23). The one call site of the line (one code, one call site), written when nothing is
+     * written. The line names only the gate and the tip.
      *
-     * @param taskId the task being approved; for the refusal and its line
-     * @param gate the gate the caller asks to open
-     * @param tipPosition the position the branch tip records
-     * @param approved the state the approval would write
-     * @throws CheckpointApprovalRefusedException when the tip is not at {@code gate} or {@code
-     *     approved} is at a gate
+     * @param taskId the task being approved
+     * @param gate the gate the caller asked to open
+     * @param tipPosition the position the registered commit records
      */
-    static void requireAdmitted(
-            String taskId, Position.AwaitingApproval gate, Position tipPosition, TaskState approved) {
-        if (tipPosition.equals(gate) && !(approved.position() instanceof Position.AwaitingApproval)) {
-            return;
-        }
+    static void refusedLine(String taskId, Position.AwaitingApproval gate, Position tipPosition) {
         log.warn(
                 OperatorEvent.CHECKPOINT_APPROVAL_REFUSED.head()
-                        + "checkpoint approval refused for task {}: asked to open the gate after stage '{}' into"
-                        + " {}, but the branch tip is at {}; nothing was written",
+                        + "checkpoint approval refused for task {}: asked to open the gate after stage '{}', but the"
+                        + " branch tip is at {}; nothing was written",
                 taskId,
                 gate.stage(),
-                approved.position(),
                 tipPosition);
-        throw new CheckpointApprovalRefusedException(taskId, gate, tipPosition);
     }
 
     /**

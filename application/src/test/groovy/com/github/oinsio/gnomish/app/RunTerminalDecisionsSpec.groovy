@@ -17,15 +17,17 @@ import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.fake.InMemoryTaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -83,8 +85,12 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         new ToolTrace(new AttemptKey('task-1', 'build', 0), [])
     }
 
-    /** An arbiter that chooses the request's first option. */
-    private static DecisionRound arbiter() {
+    /**
+     * An arbiter that chooses the request's first option, its decision applied to the run the
+     * persistence holds through {@link InMemoryTaskRun} (design D23 of model-task-run-aggregate).
+     */
+    private static DecisionRound arbiter(InMemoryAttemptPersistence persistence) {
+        def run = new InMemoryTaskRun(CONTEXT, persistence)
         new DecisionRound() {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
@@ -92,17 +98,20 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
                     }
 
                     @Override
-                    void record(String taskId, Decision decision, TaskState reset) {}
+                    TaskRun record(String taskId, Decision decision) {
+                        run.record(taskId, decision)
+                    }
                 }
     }
 
     private static EnginePorts ports(ScriptedExecutor executor, ScriptedCheckRounds checks) {
         def clock = new VirtualClock(Instant.parse('2026-12-07T09:00:00Z'))
+        def persistence = new InMemoryAttemptPersistence()
         new EnginePorts(CheckRouting.of(executor, checks, new ScriptedCheckRounds(), new ScriptedCheckRounds()),
-                new RecordingEventListener(), new InMemoryAttemptPersistence(),
+                new RecordingEventListener(), persistence,
                 VirtualTimeEquipment.on(clock, new VirtualSleeper(clock)), AttemptDelivery.assumedDelivered(),
                 DescribedExecutors.none(), RoundIdentity.inPlace(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(),
-                RuntimeDiskProbe.noRuntime(), arbiter())
+                RuntimeDiskProbe.noRuntime(), arbiter(persistence))
     }
 
     // Scenario: observability/status-report / A decision made in a manual run is on its terminal text
@@ -118,7 +127,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         def checks = new ScriptedCheckRounds([new Verdict.Pass(null, [])])
 
         when:
-        def outcome = loop.run(arbitered(), CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(),
+        def outcome = loop.run(arbitered(), CONTEXT, StartStates.at('build'), new FakeWorkspace(),
                 ports(executor, checks), RETURN_PATH)
 
         then: 'the run finished'
@@ -131,7 +140,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
 
     def "D17: a checkpoint's terminal text lists the decisions before the checkpoint line and ends with the return path"() {
         given:
-        def outcome = new TaskOutcome.Paused(TaskState.atStageStart('deploy'), DECIDED_CONTEXT, 'build')
+        def outcome = new TaskOutcome.Paused(StartStates.at('deploy'), DECIDED_CONTEXT, 'build')
 
         when:
         loop.dispatch(outcome, RETURN_PATH)
@@ -146,7 +155,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
     def "D17: an escalation's terminal text lists the decisions before the report and ends with the return path"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        def outcome = new TaskOutcome.Escalated(TaskState.atStageStart('build'), DECIDED_CONTEXT, report)
+        def outcome = new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, report)
 
         when:
         loop.dispatch(outcome, RETURN_PATH)
@@ -164,9 +173,10 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
             UntrustedText.agent('postgres')
         ])
         def resume = new EscalationResume(new DialogConsole(io), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), RETURN_PATH)
+        def escalated = new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, asked)
 
         when:
-        resume.decide(new TaskOutcome.Escalated(TaskState.atStageStart('build'), DECIDED_CONTEXT, asked), null)
+        resume.resume(RunRepositoryDouble.escalated(escalated), escalated, null)
 
         then:
         thrown(DecisionRequiredException)

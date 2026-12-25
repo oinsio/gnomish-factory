@@ -370,7 +370,7 @@ class MidRoundHarvestListenerSpec extends Specification implements PlumbingCommi
     }
 
     def "FR13: an admission read cut off before git answered is one suppressed line, never a throw"() {
-        given: 'a harvest that lands a commit, and an admission whose register read is interrupted'
+        given: 'a harvest that lands a commit, and an admission whose read of the pair is interrupted'
         def branchBefore = gitOutput(clone, 'rev-parse', 'refs/heads/' + BRANCH)
         def l = listener(environment({
             harvestLands(clone, 'PROJ-9', 'in-box commit')
@@ -411,7 +411,7 @@ class MidRoundHarvestListenerSpec extends Specification implements PlumbingCommi
         gitOutput(origin, 'rev-parse', 'refs/heads/' + BRANCH) == landed
     }
 
-    /** A runner whose read of the task's register is cut off before git answered. */
+    /** A runner whose read of the task's branch and register is cut off before git answered. */
     private static final class RegisterReadCutOff implements GitRunner {
         private final GitRunner real
 
@@ -421,7 +421,7 @@ class MidRoundHarvestListenerSpec extends Specification implements PlumbingCommi
 
         @Override
         GitCommandResult run(Path cwd, String... args) {
-            args[0] == 'rev-parse' && args[-1].startsWith('refs/gnomish-factory/PROJ-9')
+            args[0] == 'show-ref' && args[-1] == 'refs/gnomish-factory/PROJ-9'
                     ? GitCommandResult.of(130, '', '', Termination.INTERRUPTED)
                     : real.run(cwd, args)
         }

@@ -7,7 +7,7 @@ import java.io.Serial;
  * {@code state.json}) carries a {@code "version"} this build does not support,
  * or is missing the field entirely. The message names both the offending file
  * and the found/supported versions (FR4), e.g. {@code "task.json: unsupported
- * version 2 (supported: 1)"} — the refusal a future resume or {@code
+ * version 1 (supported: 2)"} — the refusal a future resume or {@code
  * status}/{@code usage} reader surfaces to the operator.
  *
  * <p>Unchecked: a state file that fails this gate is not a recoverable

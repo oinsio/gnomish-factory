@@ -2,7 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.condition.ConditionWiring;
 import com.github.oinsio.gnomish.app.console.DialogConsole;
-import com.github.oinsio.gnomish.app.port.TaskRepository;
+import com.github.oinsio.gnomish.app.port.LifecycleEvents;
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
 import com.github.oinsio.gnomish.app.port.pipeline.BoundTaskTier;
@@ -182,19 +182,19 @@ public interface RunAssembly {
     RunAssembly withHostGitPush(HostGitRounds decoration, RunRound run);
 
     /**
-     * Returns a copy of this assembly whose runs record an arbiter's decision through {@code
-     * repository}'s one decision append, with the attempt-counter reset in the same write, as a
-     * human decision is recorded (FR5, design D7, D12 of add-decision-arbiter), then announce it
-     * through {@code note} (FR8, D9): the claimed task's advisory note on {@code take}, {@link
-     * AdvisoryNote#NONE} on a {@code run}, which has no tracker. Every run on a task branch attaches
-     * the repository its outcome is recorded through; the in-place run attaches none, and keeps a
-     * decision in memory as it keeps its rounds.
+     * Returns a copy of this assembly whose runs apply an arbiter's decision as the event "arbiter
+     * decided" through {@code events} (FR5, design D7, D12 of add-decision-arbiter; D17, D23 of
+     * model-task-run-aggregate), then announce it through {@code note} (FR8, D9): the claimed
+     * task's advisory note on {@code take}, {@link AdvisoryNote#NONE} on a {@code run}, which has
+     * no tracker. Every run on a task branch attaches the repository its outcome is recorded
+     * through; the in-place run attaches the task run it keeps in memory. An assembly that attached
+     * none refuses a decision ({@link DecisionLog#unattached()}).
      *
-     * @param repository the task's repository, the medium the run's rounds are committed to; never null
+     * @param events the lifecycle port of the run's medium; never null
      * @param note the announcement of a recorded decision; never null
      * @return a new assembly identical but for the attached decision log; never null
      */
-    RunAssembly withDecisionLog(TaskRepository repository, AdvisoryNote note);
+    RunAssembly withDecisionLog(LifecycleEvents events, AdvisoryNote note);
 
     /**
      * Returns a copy of this assembly whose runs read their task tier through {@code
@@ -243,7 +243,9 @@ public interface RunAssembly {
      * @param binding which repository and tree the run's law is bound to; never null
      * @return the opened law; never null — its law commit is {@code null} where a working-tree
      *     binding's root resolves no checkout at all
-     * @throws UsageException when the binding names a revision the repository resolves to no commit
+     * @throws UsageException when the binding names a revision or a ref that resolves to no commit
+     * @throws com.github.oinsio.gnomish.gitobjects.GitObjectsException when git could not read the ref
+     *     the binding names
      */
     OpenedLaw openLaw(LawBinding binding);
 }

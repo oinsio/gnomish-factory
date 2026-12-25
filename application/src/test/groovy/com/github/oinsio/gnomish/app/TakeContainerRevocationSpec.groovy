@@ -14,10 +14,10 @@ import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -61,7 +61,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
         def result = execution.run(
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), support, new BranchAdoption.AlreadyLocal('PROJ-1'),
                 new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                TaskState.atStageStart('build'), null)
+                StartStates.at('build'), null)
 
         then: 'leftovers are salvage-committed in the environment, harvested, and pushed factory-side'
         1 * support.revocationSalvageAndPush('PROJ-1') >> new RevocationLeftovers.Salvaged()
@@ -78,7 +78,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
     // FR19 of migrate-verify-to-executor-contract (design D22): over a registered snapshot or pending
     // commit the box's stop salvages nothing — the support answers that the leftovers were kept out —
     // still pushes, and the one stop note names the discard instead of a salvage commit.
-    def "a sandboxed run revoked during a verification names the discard in its stop note, #leftovers"() {
+    def "a sandboxed run revoked during a verification names what became of the leftovers in its stop note, #leftovers"() {
         given:
         def tracker = Mock(Tracker)
         tracker.fetchTask(_) >> trackerTask(new TrackerTaskState.Gone())
@@ -98,7 +98,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
         def result = execution.run(
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), support, new BranchAdoption.AlreadyLocal('PROJ-1'),
                 new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                TaskState.atStageStart('build'), null)
+                StartStates.at('build'), null)
 
         then:
         1 * support.revocationSalvageAndPush('PROJ-1') >> leftovers
@@ -108,7 +108,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
 
         where:
         leftovers || sentence
-        new RevocationLeftovers.KeptOverVerification() || 'its leftovers were discarded, no salvage commit landed'
+        new RevocationLeftovers.KeptOverVerification() || 'its leftovers were kept out of every commit, no salvage commit landed'
         new RevocationLeftovers.Salvaged() || 'Uncommitted work was salvage-committed'
         new RevocationLeftovers.StoppedAfterHarvest() || 'already harvested onto the branch and its box stopped'
     }

@@ -86,7 +86,7 @@ stateDiagram-v2
 | AwaitingVerdict | stopped by its owner after the harvest, while the attempt is verified | round box |
 | Orphaned | running, its tenure ended, and no claim of its epoch exists | all |
 | Kept | stopped and retained with its volume, for inspection or salvage | round box |
-| Remnant | objects of a box with no container (a kill inside create or dispose) | all |
+| Remnant | objects of a box of which some are gone (a kill inside create or dispose, a removal the runtime refused, a removal by hand) | all |
 | Disposed | every object removed | all |
 
 The roles are the round box (main), the verification box, the judge box, the guard, and three
@@ -116,6 +116,16 @@ the free space). A helper is disposed at once when unowned.
 | Kept | Disposed | sweep | the retention age has passed (below) |
 | Remnant | Disposed | next owner | at resume: a round box's volume whose container is gone is salvaged the same way, then disposed |
 | Remnant | Disposed | sweep | the retention age from the runtime's creation timestamp, whatever the role |
+| Kept | Disposed | operator | `gnomish boxes rm` with a scope that names the box |
+| Remnant | Disposed | operator | the same |
+| Running, Orphaned | Kept | operator | the same, with running boxes included: the container is stopped first, then the row above applies |
+| Kept, Running | Remnant | any | a removal the runtime refused for some object of the box: the removal answers what it left |
+
+The operator is the actor that is always there. The owner, the next owner and the sweep are
+processes of the box's own project, and a project in which the factory never runs again has none
+of them. The operator's command cannot tell Running from Orphaned in another project, so it
+leaves a running box unless told to include it (amended 2026-12-18, `model-task-run-aggregate`,
+design D21 and D22).
 
 **Never:** Kept, AwaitingVerdict or Remnant back to Running; a write into a round box after its
 closing commit was harvested; a round box from Running or Orphaned straight to Disposed (it may

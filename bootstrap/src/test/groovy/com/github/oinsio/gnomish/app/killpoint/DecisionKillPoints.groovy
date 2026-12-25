@@ -1,14 +1,19 @@
 package com.github.oinsio.gnomish.app.killpoint
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
+import com.github.oinsio.gnomish.app.KeptBoxKill
+import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.app.take.DecisionAck
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 
@@ -34,14 +39,48 @@ final class DecisionKillPoints {
      * @param world builds a freshly created, claimed task in that medium
      */
     static KillPointTransition transition(String medium, Closure world) {
+        parkedTransition(medium, world, StartStates.at('build'))
+    }
+
+    /**
+     * The container row with the asking round's box kept (D20 of model-task-run-aggregate): a
+     * round of {@code build} closed with a denial in its record, then parked; the decision commit
+     * lands while the box stands and empties the round list, and the pickup after the kill — the
+     * FR12 re-drive, then the settlement the continuation runs after the commit — records the kept
+     * guard's other denial once, not the closed round's again, and removes the box. The recovery
+     * ends at the preparation and runs no round: a round over the scripted docker never closes.
+     *
+     * @param worldFor {@code (PipelineDefinition) -> TakeKillPointWorld}: a fresh claimed container task
+     */
+    static KillPointTransition keptBox(Closure worldFor) {
+        def closed = KeptBoxKill.closedRound()
+        def row = parkedTransition('container', {
+            def w = worldFor.call(ParkPipelines.asking()) as TakeKillPointWorld
+            KeptBoxKill.commitRound(w.repoDir, w.taskId, closed)
+            w
+        }, closed)
+        row.fingerprint = { TakeKillPointWorld w ->
+            w.fingerprint() + [state: w.tipStateJson()]
+        }
+        row.invariant = { TakeKillPointWorld w ->
+            assert w.agentRounds.call() == 0: 'the pickup ran an agent round'
+            assert w.tipState().attempts().isEmpty(): 'the decision commit did not empty the round list'
+        }
+        KeptBoxRows.extend(row, true, { TakeKillPointWorld w ->
+            pickup(w)
+            KeptBoxRows.settle(w)
+        })
+    }
+
+    private static KillPointTransition parkedTransition(String medium, Closure world, TaskState parked) {
         new KillPointTransition(
                 name: "${medium} decision",
                 steps: [
                     'the decision commit with its attempt reset',
                     'the acknowledge marker',
                 ],
-                world: { escalated(world.call() as KillPointWorld) },
-                step: { KillPointWorld w, int index -> step(w, index) },
+                world: { escalated(world.call() as KillPointWorld, parked) },
+                step: { KillPointWorld w, int index -> step(w, index, parked) },
                 shape: { KillPointWorld w -> w.shape() },
                 pickup: { KillPointWorld w -> pickup(w) },
                 fingerprint: { KillPointWorld w -> w.fingerprint() },
@@ -49,22 +88,23 @@ final class DecisionKillPoints {
                 converged: 'Answered')
     }
 
-    /** The state a decision is reached from: a settled escalation park with a reply waiting. */
-    private static KillPointWorld escalated(KillPointWorld world) {
-        world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
+    /** The state a decision is reached from: a settled escalation park of {@code parked} with a reply waiting. */
+    private static KillPointWorld escalated(KillPointWorld world, TaskState parked) {
+        world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(
+                        parked, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
                             UntrustedText.agent('a'),
                             UntrustedText.agent('b')
-                        ])), TrackerWrite.OWED)
+                        ]))), TrackerWrite.OWED))
         world.store.confirmTerminalWrite(world.taskId)
         world.trackerHarness.reply(world.ref, REPLY, Instant.parse('2026-01-01T00:00:00Z'))
         world
     }
 
-    private static void step(KillPointWorld world, int index) {
+    private static void step(KillPointWorld world, int index, TaskState parked) {
         if (index == 0) {
-            world.store.appendDecision(
-                    world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), TaskState.atStageStart('build'))
+            // the decision transition of the parked state, as TakeDecisionResume lands it (D6 of
+            // model-task-run-aggregate): the commit opens the next visit, decided
+            world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK)))
         } else {
             world.tracker.acknowledgeDecision(world.ref, REPLY)
         }

@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -15,9 +14,13 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -50,7 +53,7 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
     }
 
     private static TaskState state() {
-        TaskState.atStageStart('implement')
+        StartStates.at('implement')
     }
 
     private static TaskOutcome parked(EscalationReport report) {
@@ -66,7 +69,7 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
         RegisteredClone registered = RegisteredCloneFixture.registered(root.resolve('home'), cloneDir)
         def repository = new GitTaskRepository(new GitProcessRunner(), registered, ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(context(decisions), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), state())
-        repository.recordOutcome('PROJ-1', parked(report), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(parked(report)), TrackerWrite.OWED))
         gitOutput(registered.worktrees().resolve('PROJ-1'), 'show', 'HEAD:' + TASK_JSON)
     }
 
@@ -86,7 +89,7 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
                 ClaimEpochSource.NONE)
         repository.createTask(context(decisions), TaskStart.commit(bareDir, 'refs/heads/base'),
                 new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), state())
-        repository.recordOutcome('PROJ-1', parked(report), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(parked(report)), TrackerWrite.OWED))
         gitOutput(bareDir, 'show', 'refs/heads/gnomish/PROJ-1:' + TASK_JSON)
     }
 

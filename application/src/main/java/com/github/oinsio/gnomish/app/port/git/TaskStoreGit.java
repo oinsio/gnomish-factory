@@ -64,24 +64,29 @@ public interface TaskStoreGit {
      * @param taskId the tracker's original taskId, naming the register; never null
      * @return the recorded state, or empty when the registered commit carries no state envelope;
      *     never null
-     * @throws BranchTipUnavailableException if the read did not run to its own exit
+     * @throws BranchTipUnavailableException if the read did not run to its own exit, or the
+     *     registered commit carries a state envelope that git could not read
      */
     Optional<TaskState> readRecordedState(Path worktree, String taskId);
 
     /**
-     * Reads back the task's recorded lifecycle at {@code taskId}'s registered commit, with the
-     * same absence and unavailability contract as {@link #readRecordedState} — the outcome, the
-     * decisions and the base pin a resume binds its law from all come from that one commit.
+     * Reads both documents of the task at one registered commit, with the same absence and
+     * unavailability contract as {@link #readRecordedState}. The register is read once: a closing
+     * commit that lands meanwhile changes neither document (design D7 of fix-torn-pair-read). The
+     * outcome, the decisions, the base pin a resume binds its law from and the position it continues
+     * at all come from that one commit.
      *
-     * <p>Implements FR1, NFR-R2 of fix-envelope-medium; FR13, NFR-S2 of tighten-spec-contract.
+     * <p>Implements FR1, NFR-R2 of fix-envelope-medium; FR13, NFR-S2 of tighten-spec-contract; FR8
+     * of fix-torn-pair-read.
      *
      * @param worktree the task's worktree, the repository the read runs in; never null
      * @param taskId the tracker's original taskId, naming the register; never null
-     * @return the recorded task record, or empty when the registered commit carries no task
-     *     envelope; never null
-     * @throws BranchTipUnavailableException if the read did not run to its own exit
+     * @return the two documents, or empty when the registered commit carries no task envelope;
+     *     never null
+     * @throws BranchTipUnavailableException if the read did not run to its own exit, or the
+     *     registered commit carries a state envelope that git could not read
      */
-    Optional<TaskRecord> readTaskRecord(Path worktree, String taskId);
+    Optional<RecordedTask> readRecordedTask(Path worktree, String taskId);
 
     /**
      * Reconstructs {@code taskId}'s per-round usage history.

@@ -7,21 +7,34 @@ import com.github.oinsio.gnomish.adapter.git.RegisteredBranchFixture
 import com.github.oinsio.gnomish.adapter.git.RoundSubject
 import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.TrackerWrite
+import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
+import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
@@ -30,6 +43,7 @@ import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -95,7 +109,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         def support = support()
         support.taskRepository().createTask(
                 new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         support
     }
 
@@ -125,43 +139,153 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         commit
     }
 
-    // FR16, FR17 (design D16): a resume from a recorded park disposes the kept box before its own
-    //     lifecycle commit (ContainerResumeMechanics.resumeFrom); the step lands the denials commit
-    //     and pushes it before the handle runs, so the resume's commit stands on it. Red with the
-    //     handle run before the write, with the push or the handle removed, or with the old
-    //     disposal that read nothing.
+    // FR16, FR17 (design D16); D20 of model-task-run-aggregate: the resume from a recorded park
+    //     lands its lifecycle commit first, and the preparation of the continuation settles the kept
+    //     box after it; the step lands the denials commit above the resumed commit and pushes it
+    //     before the handle runs. Red with the handle run before the write, with the push or the
+    //     handle removed, or with the disposal moved back before the resumed commit.
     // Scenario: sandbox/sandbox-egress / A resume from a recorded outcome reads the kept guard first
-    def "a resume from a recorded park lands the denials commit before the box goes and before the resume commit"() {
+    def "a resume from a recorded park lands the resumed commit, then the denials commit above it before the box goes"() {
         given: 'a parked task whose earlier process kept a box with an unreported denial'
         def support = createdTask()
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.NONE)
-        def parked = taskTip()
+        support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.NONE)
         keptBoxHoldingADenial()
 
-        when: 'the resume disposes the kept box first, then records the resume'
-        support.disposeExistingEnvironment()
-        def afterSettlement = taskTip()
+        when: 'the resume records itself first, then the continuation prepares the box'
+        support.taskRepository().apply(TASK, new RunCommand.ReturnWithoutReply())
+        def resumed = taskTip()
+        def boxKeptAtTheWrite = docker.objects.of(KEY).contains(KEPT_BOX)
+        ContainerResumePreparation.prepare(support, false, new Position.AtStage('build'), TASK)
         def pushed = gitOutput(origin, 'rev-parse', 'refs/heads/gnomish/T-1').trim()
-        support.taskRepository().resumeFrom(TASK, TaskState.atStageStart('build'))
 
-        then: 'the denials commit stands on the park and was the tip when the box was removed'
-        subjectAt(afterSettlement) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
-        gitOutput(cloneDir, 'rev-parse', afterSettlement + '^').trim() == parked
-        tipAtRemoval == afterSettlement
+        then: 'the resumed commit landed while the box was still kept'
+        subjectAt(resumed) == ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
+        boxKeptAtTheWrite
+
+        and: 'the denials commit stands on it and was the tip when the box was removed'
+        subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
+        gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == resumed
+        tipAtRemoval == taskTip()
         keptBoxRemoved()
 
-        and: 'it reached origin before the box went'
-        pushed == afterSettlement
-
-        and: 'the resume commit stands on it, and the record carries the denial with its identity'
-        subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
-        gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == afterSettlement
-        with(support.readTaskJson().interruptedRoundDenials()) {
+        and: 'it reached origin before the box went, and the record carries the denial with its identity'
+        pushed == taskTip()
+        with(support.readRecordedTask().record().interruptedRoundDenials()) {
             it*.finding()*.message() == [DENIED]
             it*.identity() == [
                 new DenialIdentity(GUARD_START, '2')
             ]
         }
+    }
+
+    // D20 of model-task-run-aggregate, the second premise: the denials commit stands on any tip
+    //     that holds a task envelope (InterruptedRoundDenialsWrite), so it lands on a tip whose
+    //     last commit is the lifecycle commit of a return or an approval, through the settlement
+    //     the preparation runs there: a salvage at a stage, a disposal past the pipeline's end.
+    def "D20 premise: a denials commit lands on a tip whose last commit is #event commit"() {
+        given: 'a parked round whose record holds no denial, its box kept with one no record reports'
+        def support = createdTask()
+        def lifecycle = lifecycleCommit(support, event, [])
+        keptBoxHoldingADenial()
+
+        when:
+        settle(support)
+
+        then: 'the denials commit stands on the lifecycle commit and was the tip when the box went'
+        subjectAt(lifecycle) == ServiceCommitMessages.subject(written)
+        subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
+        gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == lifecycle
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        tipAtRemoval == taskTip()
+        keptBoxRemoved()
+
+        where:
+        event | written | settle
+        'a resumed' | TaskLifecycleEvent.RESUMED | { ContainerRunSupport s ->
+            s.salvageLeftovers(TASK)
+        }
+        'a decision' | TaskLifecycleEvent.RESUMED | { ContainerRunSupport s ->
+            s.salvageLeftovers(TASK)
+        }
+        'an approval' | TaskLifecycleEvent.APPROVED | { ContainerRunSupport s ->
+            s.disposeExistingEnvironment()
+        }
+    }
+
+    // FR17 of model-task-run-aggregate (design D20, "What a kept guard is merged against"), the
+    //     third premise: a return empties the round list, so after its commit the tip no longer
+    //     holds the parked round's records; the denial that round recorded is still recorded by a
+    //     round record of the task's own history, so the kept guard that still holds it takes no
+    //     denials commit, and the box goes. Red while the identities came from the tip alone.
+    // Scenario: sandbox/sandbox-egress / A return does not record a closed round's denials again
+    def "after #event commit, a kept guard whose denial a closed round recorded takes no denials commit, and the box goes"() {
+        given: 'a closed round that recorded the denial, parked, then returned while its box was kept'
+        def support = createdTask()
+        def lifecycle = lifecycleCommit(support, event, [RECORDED_DENIAL])
+        keptBoxHoldingADenial()
+        assert support.readFinalState().attempts().isEmpty(): 'the return emptied the round list'
+
+        when: 'the continuation prepares the box'
+        def lines = LogCaptureSupport.capture(KeptGuardDenialsStep, Level.WARN) {
+            ContainerResumePreparation.prepare(support, false, new Position.AtStage('build'), TASK)
+        }
+
+        then: 'no denials commit, no line, nothing recorded again, and the box is removed'
+        taskTip() == lifecycle
+        lines.isEmpty()
+        support.readRecordedTask().record().interruptedRoundDenials().isEmpty()
+        keptBoxRemoved()
+
+        where:
+        event << ['a resumed', 'a decision']
+    }
+
+    /** The denial a closed round's record carries: the one {@link #DENY_RECORD} is read under. */
+    static final Denial RECORDED_DENIAL = new Denial(new Finding(DENIED, null, null), new DenialIdentity(GUARD_START, '2'))
+
+    /**
+     * A round of {@code build} closed on the branch with {@code denials} in its record and parked,
+     * then the lifecycle commit {@code event} names: the resumed commit of a return with no reply
+     * or the decision commit of a reply (over an escalation), or the approval of a last gate.
+     *
+     * @return the lifecycle commit, the tip and the register
+     */
+    private String lifecycleCommit(ContainerRunSupport support, String event, List<Denial> denials) {
+        def round = { AttemptRecord.Result result ->
+            AttemptRecords.of(0, result, Instant.parse('2026-08-19T09:00:00Z'), [], ExecutorUsage.none(), denials, Stop.none())
+        }
+        if (event == 'an approval') {
+            def pipeline = ParkPipelines.lastGate()
+            def gated = StartStates.at('build').recordPassAndAdvance(
+                    round(AttemptRecord.Result.PASSED), pipeline.findStage('build'), pipeline, ExecutorVersions.none())
+            commitState(gated)
+            support.recordPark(new TaskOutcome.Paused(gated, FinalContextFixture.ANY, 'build'), TrackerWrite.NONE)
+            support.taskRepository().apply(TASK, new RunCommand.Approve(gated.position() as Position.AwaitingApproval, pipeline))
+            return taskTip()
+        }
+        def parked = StartStates.at('build').recordQualityFailure(round(AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
+        commitState(parked)
+        if (event == 'a resumed') {
+            support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+            support.taskRepository().apply(TASK, new RunCommand.ReturnWithoutReply())
+        } else {
+            support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(
+                            UntrustedText.agent('which?'), [UntrustedText.agent('a')])), TrackerWrite.NONE)
+            support.taskRepository().apply(TASK, new RunCommand.ReturnWithReply(new Decision('take a', null, null, null, DecisionScope.TASK)))
+        }
+        taskTip()
+    }
+
+    /** Commits {@code state} on the task branch, as a closed round would have, and registers it. */
+    private void commitState(TaskState state) {
+        def originalBranch = gitOutput(cloneDir, 'rev-parse', '--abbrev-ref', 'HEAD').trim()
+        gitOutput(cloneDir, 'checkout', 'gnomish/T-1')
+        Files.writeString(cloneDir.resolve('.gnomish-task/state.json'),
+                TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state)))
+        gitOutput(cloneDir, 'add', '.gnomish-task/state.json')
+        gitOutput(cloneDir, '-c', 'user.email=g@b.c', '-c', 'user.name=g', 'commit', '-m', 'state')
+        gitOutput(cloneDir, 'checkout', originalBranch)
+        registerTip(cloneDir, TASK)
     }
 
     // FR16, FR17 (design D16): the resume's salvage of a kept box ends in the same step as a
@@ -177,7 +301,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
 
         then:
         subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
-        support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         tipAtRemoval == taskTip()
         keptBoxRemoved()
     }
@@ -196,7 +320,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         then:
         pending == null
         subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
-        support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         tipAtRemoval == taskTip()
         keptBoxRemoved()
     }
@@ -232,7 +356,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         then:
         subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == before
-        support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         keptBoxRemoved()
     }
 
@@ -250,7 +374,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
     def "a delivered task's kept guard is reported in one coded line, no commit is written, and the box goes"() {
         given: 'a delivered task, cleaned up, beside a kept box holding a denial'
         def support = createdTask()
-        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
+        support.completeAndDispose(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY))
         support.finishCleanup()
         def cleaned = taskTip()
         keptBoxHoldingADenial()

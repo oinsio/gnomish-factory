@@ -14,10 +14,12 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import java.nio.file.Files
@@ -59,13 +61,13 @@ class TakeFenceScopeSpec extends Specification implements RunChainFakes {
         branches.adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
             new BranchAdoption.AlreadyLocal(taskId)
         }
-        branches.classifyShape(_, _) >> new BranchShape.InProgress()
+        branches.classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
         worktrees.ensureWorktree(_, _) >> worktree
         worktrees.salvage(_) >> Stub(WorktreeSalvager)
         store.taskRepository(_) >> lifecycleStore
         store.attemptPersistence(_, _, _) >> { journal }
-        store.readRecordedState(_, _) >> Optional.of(TaskState.atStageStart('build'))
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedState(_, _) >> Optional.of(StartStates.at('build'))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
         tracker.fetchTask(_) >> heldByUs()
     }
 
@@ -74,7 +76,7 @@ class TakeFenceScopeSpec extends Specification implements RunChainFakes {
         def git = new TaskGit(store, branches, worktrees, HostGitRounds.NONE, resumingBaseRefGit(), new ClaimEpochBook())
         def runner = new TakeResumeRunner(
                 slotWiring(assemblyRunning(new ScriptedExecutor([completedRound()])), git, tracker, registeredClone))
-        def mechanics = new HostResumeMechanics(runner, git, registeredClone, completingPipeline())
+        def mechanics = new HostResumeMechanics(runner, git, registeredClone)
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
     }
 
@@ -85,7 +87,7 @@ class TakeFenceScopeSpec extends Specification implements RunChainFakes {
 
         when:
         def result = chain().resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         0 * branches.fenceParkDelivery(_, _)

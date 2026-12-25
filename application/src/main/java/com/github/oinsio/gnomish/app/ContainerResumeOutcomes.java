@@ -17,16 +17,17 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Kept in sync with {@link GitResumeContinuation}: both implement the same four outcome arms
  * dispatched by {@link ContainerResumeRunner}/{@link GitResumeRunner} — {@code null} salvages the
- * interrupted round's leftovers (or honours {@code --discard-work}) before continuing; both resolve
- * the escalation through {@link EscalationResume} and land its decision or resumed commit through
- * {@link EscalationResume#land}; both open the gate through {@code TaskRepository.approveCheckpoint}
- * (via {@link CheckpointApproval#continuePause}) before continuing; {@code completed} lands a lost
+ * interrupted round's leftovers (or honours {@code --discard-work}) before continuing; both apply
+ * the return of the escalation, and land its decision or resumed commit, through {@link
+ * EscalationResume#resume}; both open the gate by applying the approval through {@code
+ * TaskRepository.apply} (via {@link CheckpointApproval#continuePause}) before continuing; {@code completed} lands a lost
  * cleanup through {@link DeliveredCleanup}, the owner {@code take} uses, then prints the one
  * {@link CompletedResume} report with no engine run. Every continuing arm but {@code null} lands exactly one
- * lifecycle commit before the engine runs. The container arm additionally disposes the
- * kept box before any branch write or round (its clone is behind the park commit); the host arm has
- * none, since its worktree is the branch. Adding or re-meaning an arm on one side alone is the
- * divergence this pair guards against (UX2).
+ * lifecycle commit before the engine runs. What differs is what follows that commit: the container
+ * arm starts its continuation with {@link ContainerResumePreparation#prepare}, which settles the
+ * kept boxes an earlier tenure left after the commit (design D20 of model-task-run-aggregate), where
+ * the host arm has its worktree, which is the branch. Adding or re-meaning an arm on one side alone
+ * is the divergence this pair guards against (UX2).
  *
  * <p>Implements FR6, FR17, FR21, FR25 of add-sandbox-core; FR3, FR4, FR5 of make-run-headless; FR4,
  * FR7, FR18 of make-checkpoint-gate-durable; FR18 of supervise-daemon-loops-and-embed-dashboard; FR4
@@ -66,14 +67,19 @@ final class ContainerResumeOutcomes {
     }
 
     /**
-     * Outcome {@code escalated}: resolved through {@link EscalationResume#decide} with the operator's
-     * {@code --decision} (design D2, D7 of make-run-headless), the decision committed factory-side
-     * over bare objects before any environment materializes (FR25, D19 of add-sandbox-core) so the
-     * in-box clone carries it from the start; no decision lands the resumed commit instead (FR4; FR7
-     * of make-checkpoint-gate-durable), through {@link EscalationResume#land}.
+     * Outcome {@code escalated}: its return applied through {@link EscalationResume#resume} with the
+     * operator's {@code --decision} (design D2, D7 of make-run-headless; D17 of
+     * model-task-run-aggregate), the decision committed factory-side over bare objects before any
+     * environment materializes (FR25, D19 of add-sandbox-core) so the first box carries it from the
+     * start; no decision lands the resumed commit instead (FR4; FR7 of make-checkpoint-gate-durable).
+     * The kept box is
+     * settled after that commit, by {@link ContainerResumePreparation#prepare} from the state the
+     * continuation runs from, and before the first round (design D20 of model-task-run-aggregate): a
+     * write that refuses leaves it as it was.
      *
-     * @throws DecisionRequiredException for a {@code DecisionNeeded} report and no decision: the
-     *     question is restated, nothing is written, no box is touched (FR4 of make-run-headless)
+     * @throws DecisionRequiredException when the run answers the bare return of a question {@code
+     *     StillAsked}: the question is restated, nothing is written, no box is touched (FR4 of
+     *     make-run-headless; D20 of model-task-run-aggregate)
      */
     static void resumeEscalated(
             ContainerResumeRunner runner,
@@ -92,14 +98,12 @@ final class ContainerResumeOutcomes {
         var console = runner.assembly.dialogConsole();
         var resumption = new EscalationResume(
                         console, runner.assembly.timeEquipment().clock(), returnPath(order, taskJson))
-                .decide(escalated, decision);
-
-        // The kept box carried the park, and its clone cannot learn of the park's outcome commit —
-        // nor of the decision below — so a round harvested from it would diverge (FR17, design D12
-        // of harden-task-branch-contract; the same disposal TakeContainerResumeRunner#appendDecision
-        // makes). The next round's box is materialized from the tip that already holds both.
-        support.disposeExistingEnvironment();
-        EscalationResume.land(support.taskRepository(), taskJson.context().taskId(), resumption, decision);
+                .resume(support.taskRepository(), escalated, decision);
+        PendingVerification pending = ContainerResumePreparation.prepare(
+                support,
+                order.discardWork(),
+                resumption.state().position(),
+                taskJson.context().taskId());
         ContainerTerminalDrive.run(
                 runner.assembly,
                 support,
@@ -108,13 +112,15 @@ final class ContainerResumeOutcomes {
                 resumption.state(),
                 runner.assembly.openLaw(
                         ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
-                null);
+                pending);
     }
 
     /**
      * A gate (any outcome) or outcome {@code paused}: the resume is the approval — nothing printed,
      * nothing reset, no decision appended (FR5 of make-run-headless). The approval commit lands
-     * factory-side first, then the engine continues from the approved state on a box materialized
+     * factory-side first, then the kept box is settled by {@link ContainerResumePreparation#prepare}
+     * from the approved state — removed with no salvage past the pipeline's end (design D20 of
+     * model-task-run-aggregate) — and the engine continues from the approved state on a box created
      * from the tip (FR4, design D2 of make-checkpoint-gate-durable).
      */
     static void resumePaused(
@@ -123,15 +129,13 @@ final class ContainerResumeOutcomes {
             RunOrder order,
             TaskRecord taskJson,
             TaskState state) {
-        // As in resumeEscalated: the kept box's clone is behind the park's outcome commit and cannot
-        // learn of the approval, so it is disposed before the commit and the continuation
-        // materializes a fresh box from the tip rather than harvesting a divergent one.
         TaskState approved = CheckpointApproval.continuePause(
-                support.taskRepository(),
-                taskJson.context().taskId(),
-                state,
-                order.definition(),
-                support::disposeExistingEnvironment);
+                support.taskRepository(), taskJson.context().taskId(), state, order.definition());
+        PendingVerification pending = ContainerResumePreparation.prepare(
+                support,
+                order.discardWork(),
+                approved.position(),
+                taskJson.context().taskId());
         ContainerTerminalDrive.run(
                 runner.assembly,
                 support,
@@ -140,7 +144,7 @@ final class ContainerResumeOutcomes {
                 approved,
                 runner.assembly.openLaw(
                         ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
-                null);
+                pending);
     }
 
     /**

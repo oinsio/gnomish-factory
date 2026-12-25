@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.sandbox.environment
 import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
-import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import java.time.Duration
 import java.time.Instant
 import spock.lang.Specification
@@ -35,21 +34,38 @@ abstract class SandboxLifecycleDecisionSpecBase extends Specification {
     static final Set<String> NO_BOXES = Set.of()
 
     def docker = new RecordingDockerCli()
-    def disposal = Mock(TaskEnvironmentDisposal)
+    /** Every box of a key the pass disposes is gone unless a feature answers otherwise (D22). */
+    def disposal = Mock(KeyDisposal, defaultResponse: GoneDisposalResponse.INSTANCE)
     def verdicts = []
     SweepVerdictListener listener = { SweepVerdict v -> verdicts << v }
     def decision = new SandboxLifecycleDecision(docker, disposal, listener)
 
     def setup() {
-        // The key-triple dispose path reads its outcome back with an existence probe; the Mock
-        // disposal removes nothing, so the probe is scripted as "gone" for the happy-path features.
+        // The existence probe of an object the pass could not read answers "gone" for the features
+        // that are not about one.
         docker.onRun = { List<String> args ->
-            existenceProbe(args) ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, '', '')
+            existenceProbe(args) ? absent() : DockerResult.of(0, '', '')
         }
     }
 
+    /**
+     * The "is this object still there" read: the listing by the object's own name
+     * ({@link DockerLifecycleCommands#listByName}).
+     */
     protected static boolean existenceProbe(List<String> args) {
-        args.any { it == '{{.Id}}' || it == '{{.Name}}' }
+        args.any { it.startsWith('name=') }
+    }
+
+    /** The probe's answer that the object is gone: an answered listing that does not name it. */
+    protected static DockerResult absent() {
+        DockerResult.of(0, '', '')
+    }
+
+    /** The probe's answer that the object is still there: the listing names it. */
+    protected static DockerResult present(List<String> args) {
+        DockerResult.of(0, args.find {
+            it.startsWith('name=')
+        }.substring('name='.length()) + '\n', '')
     }
 
     /** An object stamped by this instance under the fixture epoch, as every creation stamps it. */

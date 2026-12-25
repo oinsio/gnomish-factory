@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -16,12 +15,17 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Instant
@@ -55,7 +59,7 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
 
     /** The state a passing {@code manual} round leaves: at the gate, its passing round recorded. */
     private static TaskState gated() {
-        new TaskState(GATE, 0, [
+        StartStates.inFirstVisit(GATE, 0, [
             AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(),
             [], Stop.none())
         ], UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -68,44 +72,42 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
 
     /** Writes the tip {@code shape} names, through the repository's own writers, and nothing after it. */
     private void tip(String shape) {
-        def implement = TaskState.atStageStart('implement')
+        def implement = StartStates.at('implement')
         switch (shape) {
             case 'mid-run':
                 create(implement)
                 break
             case 'decision':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
-                repository.appendDecision(TASK, new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
-                        implement.resetAttempts())
+                repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
+                repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
                 break
             case 'approval':
                 create(gated())
-                repository.recordOutcome(TASK, new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
-                def approved = new TaskState(new Position.AtStage('verify'), 0, gated().attempts(), UsageSnapshot.EMPTY, ExecutorVersions.none())
-                repository.approveCheckpoint(TASK, GATE, approved)
+                repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
+                repository.apply(TASK, new RunCommand.Approve(GATE, PassPipelines.auto('implement', 'verify')))
                 break
             case 'resumed write':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
-                repository.resumeFrom(TASK, implement.resetAttempts())
+                repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
+                repository.apply(TASK, new RunCommand.ReturnWithoutReply())
                 break
             case 'completed':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Completed(implement, FinalContextFixture.ANY), TrackerWrite.OWED)
+                repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(implement, FinalContextFixture.ANY)), TrackerWrite.OWED))
                 break
             case 'paused':
                 create(gated())
-                repository.recordOutcome(TASK, new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+                repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
                 break
             case 'escalated':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
+                repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
                 break
             case 'aborted':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Aborted(implement, FinalContextFixture.ANY, new AttemptKey(TASK, 'implement', 0),
-                        UntrustedText.subprocess('fetch failed')), TrackerWrite.OWED)
+                repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(implement, FinalContextFixture.ANY, new AttemptKey(TASK, 'implement', 0),
+                        UntrustedText.subprocess('fetch failed'))), TrackerWrite.OWED))
                 break
             default:
                 throw new IllegalArgumentException(shape)

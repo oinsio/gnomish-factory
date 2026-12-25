@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -41,7 +42,7 @@ class StateCheckSeverityWireSpec extends Specification {
     private static TaskState stateWith(List<CheckResult> checks) {
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED_AT, checks, ExecutorUsage.none(), [],
         Stop.none())
-        new TaskState(new Position.AtStage('implement'), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.AtStage('implement'), StageVisit.first(), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     private static String write(TaskState state) {
@@ -55,7 +56,8 @@ class StateCheckSeverityWireSpec extends Specification {
     private static String documentWithCheckSeverity(String severityField) {
         """
         {
-          "version": 1,
+          "version": 2,
+          "visit": {"number": 1, "openedBy": "started"},
           "position": {"type": "atStage", "stage": "implement"},
           "attemptsUsed": 0,
           "attempts": [{
@@ -66,7 +68,8 @@ class StateCheckSeverityWireSpec extends Specification {
             "result": "passed",
             "startedAt": "2026-12-05T09:00:00Z",
             "checks": [{"ref": "command:lint", "verdict": "fail", "findings": [], "durationMillis": 3${severityField}}],
-            "usage": [{"role": "transform", "executor": "claude", "provenance": "absent", "byTool": [], "byModel": {}}]
+            "usage": [{"role": "transform", "executor": "claude", "provenance": "absent", "byTool": [], "byModel": {}}],
+            "visit": 1
           }],
           "totals": {"byRole": {}, "cost": {"priced": 0, "unpricedTokens": {}, "complete": true}, "rounds": 0}
         }

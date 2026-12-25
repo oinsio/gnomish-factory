@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -36,7 +36,7 @@ class StatusDecisionCaseSpec extends Specification {
 
     private static StatusReport report(EscalationReport escalation) {
         def context = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
-        StatusReport.build(context, TaskState.atStageStart('plan'), escalation, null, [])
+        StatusReport.build(context, StartStates.at('plan'), escalation, null, [])
     }
 
     private static String render(EscalationReport escalation, ReportPlane plane = ReportPlane.CONSOLE) {

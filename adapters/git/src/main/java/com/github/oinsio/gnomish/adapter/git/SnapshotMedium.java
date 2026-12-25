@@ -42,6 +42,8 @@ interface SnapshotMedium {
      * @param order the round's snapshot order; never null
      * @return the snapshot commit id; never blank
      * @throws GitPersistFailedException if the commit could not be made
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if a read the host
+     *     medium's commit begins with was cut off ({@link WriteReading})
      */
     String commit(SnapshotOrder order);
 }

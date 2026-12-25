@@ -27,7 +27,7 @@ class SandboxLifecycleSuffixedKeySpec extends SandboxLifecycleSweepSpecBase {
         def boxes = ['t1-j', 't1-v', 't2-j']
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok(boxes.collect {
@@ -53,7 +53,7 @@ class SandboxLifecycleSuffixedKeySpec extends SandboxLifecycleSweepSpecBase {
 
         and: 'the judge box of the task that is not live is removed on sight; nothing of t1 is touched'
         byName['gnomish-box-t2-j'].category() != SweepVerdictCategory.CHECKED_ALIVE
-        1 * disposal.dispose('t2-j')
-        0 * disposal.dispose({ it.startsWith('t1') })
+        1 * disposal.disposeEach('t2-j') >> [Disposal.GONE]
+        0 * disposal.disposeEach({ it.startsWith('t1') })
     }
 }

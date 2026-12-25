@@ -7,7 +7,7 @@ import spock.lang.TempDir
 
 /**
  * FR3 of fix-lifecycle-push (design D3): the touchpoint check compares origin with the local tip
- * its caller supplies — host mode's worktree reader, sandboxed mode's bare-object {@code resolveRef}
+ * its caller supplies — host mode's worktree reader, sandboxed mode's bare-object {@code GitObjects.ref}
  * — and never reads a tip of its own. Shown by handing it a tip that differs from what the clone's
  * branch ref says: the check acts on the supplied tip alone.
  */

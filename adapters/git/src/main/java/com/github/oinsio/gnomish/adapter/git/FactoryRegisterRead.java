@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.app.port.git.BranchLocation;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.ClosedRound;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.branch.TipRelation;
@@ -13,23 +15,28 @@ import java.util.Optional;
  * names, and where a branch tip stands relative to it. The register's name comes from {@link
  * FactoryRegisterRefs#of}, the spelling the writers use too, so the reader and the writer cannot disagree
  * on where it lives; the touchpoint fetch ({@link TouchpointFetch}) brought origin's into the clone
- * before any of these reads.
+ * before any of these reads. The relation of two known ids is asked in {@link PairRelation}.
  *
- * <p>Every read passes {@link GitReadGate#answered} or {@link VerifiedTip}: an invocation cut off
- * before its own exit is unavailability, never "no register" — reading it as absence would turn a
- * live task {@code Unregistered} on a shutdown.
+ * <p>"No register" is answered only after git reported the register as missing ({@link RefLookup}).
+ * Every other failure is unavailability, and so is an invocation cut off before its own exit:
+ * reading it as absence would turn a live task {@code Unregistered} on a shutdown.
  *
- * <p>Implements FR13, NFR-S2 of tighten-spec-contract.
+ * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR1, FR2, FR9, NFR-S1 of
+ * fix-torn-pair-read.
  */
 // Not a record: a behavior-bearing reader over the git seam, like its siblings in this package.
 @SuppressWarnings("ClassCanBeRecord")
 public final class FactoryRegisterRead {
 
     private final GitRunner runner;
+    private final PairRelation relation;
+    private final RefLookup refs;
 
     /** @param runner the git subprocess seam; never null */
     public FactoryRegisterRead(GitRunner runner) {
         this.runner = runner;
+        this.relation = new PairRelation(runner);
+        this.refs = new RefLookup(runner);
     }
 
     /**
@@ -38,54 +45,71 @@ public final class FactoryRegisterRead {
      * @param repo the clone, or a worktree of it; the ref store is shared
      * @param taskId the tracker's original taskId, or the core string of its branch name — the two
      *     sanitize to the same register
-     * @return the registered commit, or empty when the clone holds no register for the task
-     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the read did
-     *     not run to its own exit, or exited zero without printing one full object id
+     * @return the registered commit, or empty when git reported the task's register as missing
+     * @throws BranchTipUnavailableException if git could not say, or the register exists and names no
+     *     commit the clone holds
      */
     public Optional<RegisteredCommit> registered(Path repo, String taskId) {
-        String name = FactoryRegisterRefs.of(taskId).name();
-        // A zero exit that printed no full object id is refused, never "no register" (FR17 of
-        // fix-terminal-receipt-convergence): that answer would classify the branch NoRegister.
-        return VerifiedTip.answered(
-                        name,
-                        "rev-parse",
-                        GitReadGate.answered(
-                                name,
-                                "rev-parse",
-                                runner.run(repo, "rev-parse", "--verify", "--quiet", name + "^{commit}")))
-                .map(RegisteredCommit::new);
+        return refs.commit(repo, FactoryRegisterRefs.of(taskId).name()).map(RegisteredCommit::new);
     }
 
     /**
      * The register of {@code taskId} read against the branch tip at {@code tipRef} — the one fact
-     * the tip contributes to classification ({@link TipRelation}).
+     * the tip contributes to classification ({@link TipRelation}). The two values are the ones the
+     * ref store held at one moment (FR1 of fix-torn-pair-read). The relation is asked afterwards,
+     * about the two ids already read.
      *
      * @param repo the clone the tip and the register live in
      * @param taskId the tracker's original taskId, or its branch's core string
-     * @param tipRef the located branch ref, e.g. {@code refs/heads/gnomish/PROJ-1}
+     * @param tipRef the full name of the located branch ref, e.g. {@code refs/heads/gnomish/PROJ-1};
+     *     a short name matches nothing
      * @return the registered commit, when there is one, and the tip's relation to it
+     * @throws BranchTipUnavailableException if git did not answer the read, answered it with
+     *     anything but full object ids, or holds no such branch
      */
     RegisterReading at(Path repo, String taskId, String tipRef) {
-        String tip = VerifiedTip.required(
-                tipRef, "rev-parse", runner.run(repo, "rev-parse", "--verify", "--quiet", tipRef + "^{commit}"));
-        Optional<RegisteredCommit> registered = registered(repo, taskId);
-        if (registered.isEmpty()) {
-            String name = FactoryRegisterRefs.of(taskId).name();
-            return new RegisterReading(
-                    tip, registered, new TipRelation.NoRegister(name, tip, carriesEnvelope(repo, tip)));
+        return switch (idsAt(repo, taskId, tipRef)) {
+            case PairAnswer.Read(ShownPair pair) ->
+                relation.of(repo, taskId, pair.tip(), pair.register().map(RegisteredCommit::new));
+            case PairAnswer.Unread(BranchTipUnavailableException refusal, var _) -> throw refusal;
+        };
+    }
+
+    /**
+     * The two ids of {@link #at} alone, for a push. A read that failed is answered, not thrown. A
+     * register that was not printed may still exist (created in between, or not resolving), so git is
+     * asked for its presence, and the pair of one that exists is read once more.
+     */
+    PairAnswer idsAt(Path repo, String taskId, String tipRef) {
+        String name = FactoryRegisterRefs.of(taskId).name();
+        try {
+            ShownPair pair = shown(repo, tipRef, name);
+            boolean whole = pair.register().isPresent() || !refs.present(repo, name);
+            return new PairAnswer.Read(whole ? pair : shown(repo, tipRef, name).withRegister(name));
+        } catch (BranchTipUnavailableException refusal) {
+            return PairAnswer.Unread.of(refusal);
         }
-        String id = registered.get().id();
-        if (id.equals(tip)) {
-            return new RegisterReading(tip, registered, new TipRelation.AtRegister());
-        }
-        GitCommandResult ancestry =
-                GitReadGate.answered(id, "merge-base", runner.run(repo, "merge-base", "--is-ancestor", id, tip));
-        // Exit 0 is git's "ancestor"; 1 is "not one", and anything else — an object this clone
-        // cannot walk — is no better: either way the tip is not above the register, so the branch
-        // is quarantined rather than read.
-        TipRelation relation =
-                ancestry.exitCode() == 0 ? new TipRelation.AboveRegister(id, tip) : new TipRelation.Diverged(id, tip);
-        return new RegisterReading(tip, registered, relation);
+    }
+
+    /**
+     * One command for both refs (design D1 of fix-torn-pair-read): two lookups would see two states of
+     * the store, and a transaction between them would give a pair that never existed.
+     */
+    private ShownPair shown(Path repo, String tipRef, String name) {
+        return ShownPair.of(tipRef, name, runner.run(repo, ShownPair.COMMAND, tipRef, name));
+    }
+
+    /**
+     * The reading of a location observed at origin: the pair it carries, with no ref read again
+     * (design D8 of fix-torn-pair-read). The fetch that observed the tip landed its commit here.
+     */
+    RegisterReading observed(Path repo, String taskId, BranchLocation.OriginRead.Observed seen) {
+        return relation.of(repo, taskId, seen.tip(), observedRegister(seen));
+    }
+
+    /** The registered commit a location observed at origin is read at, or empty when it has none. */
+    static Optional<RegisteredCommit> observedRegister(BranchLocation.OriginRead.Observed seen) {
+        return seen.register().map(RegisteredCommit::new);
     }
 
     /**
@@ -97,8 +121,8 @@ public final class FactoryRegisterRead {
      * @param repo the clone
      * @param cleanup the registered cleanup commit
      * @return the {@code Completed} commit, or empty when the cleanup commit has no parent
-     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the read did
-     *     not run to its own exit, or exited zero without printing one full object id
+     * @throws BranchTipUnavailableException if the read did not run to its own exit, or exited
+     *     zero without printing one full object id
      */
     Optional<RegisteredCommit> completedBefore(Path repo, RegisteredCommit cleanup) {
         String parent = cleanup.id() + "~1";
@@ -148,14 +172,6 @@ public final class FactoryRegisterRead {
      */
     static RegisteredCommit snapshotOf(ClosedRound round) {
         return Optional.of(round.attemptCommit()).map(RegisteredCommit::new).orElseThrow();
-    }
-
-    /** Whether the tip's tree carries the envelope directory, for presence only. */
-    private boolean carriesEnvelope(Path repo, String tip) {
-        String entry = tip + ":" + EnvelopePaths.DIR_NAME;
-        return GitReadGate.answered(tip, "cat-file", runner.run(repo, "cat-file", "-e", entry))
-                        .exitCode()
-                == 0;
     }
 
     /**

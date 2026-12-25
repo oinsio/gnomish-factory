@@ -657,8 +657,9 @@ flowchart TD
   `gnomish: task interrupted-denials`. It rewrites `task.json` and nothing
   else, records no outcome and moves no position, so the next pickup does
   what it would have done without it. It lands before the box is removed and
-  before the resumed round, or the commit that records the resume, is
-  written. A commit that cannot land leaves the box, guard included, in
+  before the resumed round is written. When the task is returned from a
+  park, the commit that records the return lands first, and the denials
+  commit lands above it. A commit that cannot land leaves the box, guard included, in
   place for the next resume. A kill anywhere in between loses nothing: the
   next resume reads the same guard and records each denial exactly once. A
   guard whose denials an earlier resume already recorded adds nothing and is
@@ -776,7 +777,7 @@ operator event catalog (`OperatorEvent`):
 | `[GF218]` | WARN | The read of one try's denials failed, for a check's request or an arbiter's consult. The line names the role of the try (`role=verdict` for a check, `role=decision` for a consult) and the executor, and carries the cause. The try's answer stands: the check is judged, or the consult decides, as if its box had refused nothing, and no denial is listed for that try; nothing else fails. Read that try's denials as unknown. A line on every check or every consult means the guard of those boxes cannot be read: look at the cause, usually the Docker daemon. |
 | `[GF219]` | ERROR | The request of a check's or a consult's try threw after its box was bound, or the release of that box threw. The line names the role of the try and the executor, and carries the throwable. The try does not fail the run: it answers as an infrastructure failure with the reason `no-result`, so the check cannot verify (or the consult cannot consult), and the result keeps the denials read from the box before it was released. The request is not issued again. Look at the trace: a throw of the release may mean the box was not removed, and the sweep will find it. |
 | `[GF220]` | WARN | A try whose box held denials ended in a refusal that ends the run (a provider hold): the refusal reaches the run unchanged, and no record carries the try's denials. The line names the role, the executor and the number of denials, never a destination. Read the line next to the run's refusal: the box was refused that many destinations before the run stopped. |
-| `[GF221]` | WARN | The sandbox sweep or the aged reaper read a guard it was about to remove and found denial records in its log. The guard may be any box's: a kept round box's, aged with its box, or the guard of a verification or judge box its owner left. The line names the guard, the task key, the number of denials and their destinations; the guard is removed right after, and the removal's line in the ledger carries the number only (`guardDenials`), never a destination. The sweep reads no task branch, so some of these denials may already be in the task's record: compare with the task's report. A guard with no denial is removed with no such line. A guard it cannot read is removed all the same, with one DEBUG line saying it was removed unread. |
+| `[GF221]` | WARN | The sandbox sweep, the aged reaper or the operator's removal of a box (`gnomish boxes rm`) read a guard it was about to remove and found denial records in its log; the line says which of them removed it. The guard may be any box's: a kept round box's, aged with its box, or the guard of a verification or judge box its owner left. The line names the guard, the task key, the number of denials and their destinations; the guard is removed right after, and the removal's line in the ledger carries the number only (`guardDenials`), never a destination. The sweep reads no task branch, so some of these denials may already be in the task's record: compare with the task's report. A guard with no denial is removed with no such line. A guard it cannot read is removed all the same, with one DEBUG line saying it was removed unread. |
 | `[GF222]` | WARN | A resume, a `--discard-work` or a delivered cleanup read the guard of a box an earlier process kept and found denials no record of the task reports, and wrote no denials commit for them. The line names the task key, the number of denials, what becomes of them and their destinations, and is written before the box is removed. Three cases write it. Over an interrupted verification that is resumed, the resumed verification takes the denials as its round's own; if that process is killed too, after the box is removed and before the verification's closing commit, this line is the only trace. Over any other interrupted verification (a pending round) nothing records them, and this line is their only trace. When the denials commit adds nothing, the line names two possible causes, because the write cannot tell them apart: the registered commit holds no task envelope (a delivered task, whose denials this line alone keeps), or a concurrent settlement's commit already holds every entry (nothing is lost). On any other branch the denials are written to the task's `interruptedRoundDenials` by a commit of the factory's own (`gnomish: task interrupted-denials`) before the box goes, and no line is written. |
 
 The read itself fails nothing (`[GF120]` when the Docker daemon cannot be
@@ -1068,6 +1069,49 @@ consult's, and an interrupted round's*, above). Commits someone pushed onto the 
 different matter: they need an admission before the task is returned to work —
 see [Answering with edits: `gnomish admit`](operator-guide.md#answering-with-edits-gnomish-admit).
 
+**What is left on the host, and removing it.** The sweep and the retention
+below act inside one project. A project in which you never run the factory
+again (a trial copy, a deleted clone) keeps its boxes until you remove them.
+`gnomish boxes` lists every box the factory left on this Docker host, of
+every project, and needs no project directory:
+
+```
+gnomish boxes
+gnomish boxes --project=<id>
+gnomish boxes rm --project=<id> --dry-run      # prints what would go
+gnomish boxes rm --project=<id>
+gnomish boxes rm --task=<key>
+gnomish boxes rm --all --older-than=30d --include-running
+```
+
+A removal takes whole boxes: the container, the guard, the volume and the
+network together. It needs exactly one scope, a task, a project or `--all`,
+and acts on it: there is no confirmation, as no factory command prompts. A
+task may be narrowed by its project, and must be when boxes of two projects
+carry its key; the refusal names both projects. Add `--dry-run` to see what
+the same call would remove. `--older-than` narrows any scope by age, given as
+a whole number and a unit, `s`, `m`, `h` or `d` (`--older-than=30d`); a box
+whose age the runtime cannot tell is not taken by it. A box whose container is
+running is skipped unless you add `--include-running`, and is then stopped
+first. A container whose state the runtime does not answer counts as running.
+An object that carries the factory's label but is no object of a box, such as
+a salvage helper a killed process left, is listed as `unrecognized`; it goes
+with the project and the task its labels name, and one whose labels name no
+project goes only with `--all`. The guard is read before it
+goes, and what it refused is reported in one warning. The command does not
+know whether a task awaits a human, so look before a wide scope: a removed
+box cannot be inspected, and the next resume of its task starts from the
+branch. Prefer it to `docker rm`: a box removed by hand object by object
+leaves a remnant when one object is forgotten, and its guard is never read.
+A removal the runtime refuses is named with the object left, and the command
+exits with 4. A scope that matches no box says so and exits with 0, as a dry
+run does; a Docker runtime that cannot be reached exits with 8, and a usage
+error with 2. `--json` prints the inventory, or the report of a removal or of
+a dry run, as one versioned JSON document for a script: `box-inventory` and
+`box-removal`, version 1 (`docs/adr/0016-json-contract-versioning.md`). A
+removal's entry names the box, its result (`removed`, `wouldRemove`,
+`skippedRunning` or `left`) and the objects left.
+
 **Retention.** A kept box is disposed once `factory.sandbox.kept-reap-age`
 (default 7 days) has passed since it stopped. While its task awaits a human
 the clock does not run: the sweep neither ages nor disposes the objects of
@@ -1075,6 +1119,19 @@ such a task, whoever created them, and only stops a container of theirs still
 running, so an escalation answered after a month still finds its box. The cost
 is disk held for as long as a task waits; the runtime-disk precondition below
 reports it.
+
+**A disposal that leaves an object.** A box counts as disposed only when the
+runtime no longer lists any of its four objects after the removal. The line
+`container environment <key> disposed` is written only then. When a run
+disposes its own box, or the box an earlier process kept, and the runtime
+refuses to remove an object (a volume still in use, for example), the run
+writes one `[GF224]` WARN instead. The line names the task key and the
+objects left. Nothing else fails: the sweep removes what is left once it
+reaches the retention age, and you may remove it yourself. A disposal of a
+box that is already gone, or that another process disposes at the same
+moment, is no failure and writes no warning. When the sweep's own removal
+leaves an object, the object's verdict says that the removal failed, as for
+any refused removal.
 
 **The stamp.** Every factory-created Docker object is labelled, atomically at
 creation, and its labels never change:
@@ -1262,19 +1319,19 @@ promptly, or reclaim the normalized-identity objects by hand first (same
 
 Objects orphaned by a rotation that happened *before* the upgrade are not
 recovered: their label carries a digest of a URL nobody has any more. Clean them
-up once, by hand, with the factory-ownership label:
+up once with `gnomish boxes`, which lists every object that carries the
+factory-ownership label, of every project, grouped into boxes:
 
 ```bash
-docker ps -a     --filter label=com.github.oinsio.gnomish.factory --format '{{.Names}}\t{{.Labels}}'
-docker volume ls --filter label=com.github.oinsio.gnomish.factory --format '{{.Name}}\t{{.Labels}}'
-docker network ls --filter label=com.github.oinsio.gnomish.factory --format '{{.Name}}\t{{.Labels}}'
+gnomish boxes
+gnomish boxes rm --project=<id> --dry-run
+gnomish boxes rm --project=<id>
 ```
 
-Compare each object's `com.github.oinsio.gnomish.project` value against the two
-your factory currently owns (the sweep's INFO line names the legacy one; both
-appear in the `--filter label=com.github.oinsio.gnomish.project=<id>` listings).
-Anything matching neither, and holding no work you still want, is removed with
-the ordinary `docker rm` / `docker volume rm` / `docker network rm`.
+Compare each box's project identity against the two your factory currently
+owns (the sweep's INFO line names the legacy one). A project matching neither,
+whose boxes hold no work you still want, is removed whole by its identity; see
+*What is left on the host, and removing it* above.
 
 **Label compatibility.** An object carrying the project label but no ownership
 mode (a build older than the mode label) is treated as `tracked`, age-protected
@@ -1285,18 +1342,12 @@ An object older than the **project** label is a different case: the sweep lists
 by factory label AND project label, so such an object appears in no listing and
 is never swept — not now, not later. This is deliberate. A label-less object
 says nothing about which project owns it, and sweeping it anyway would break the
-guarantee above for everyone sharing the daemon. Clean them up once, by hand,
-after upgrading:
-
-```bash
-docker ps -a  --filter label=com.github.oinsio.gnomish.factory
-docker volume ls --filter label=com.github.oinsio.gnomish.factory
-docker network ls --filter label=com.github.oinsio.gnomish.factory
-```
-
-Anything in that listing without a `com.github.oinsio.gnomish.project` label is
-a pre-upgrade leftover; check it holds no work you still want, then remove it
-with the ordinary `docker rm` / `docker volume rm` / `docker network rm`.
+guarantee above for everyone sharing the daemon. Clean them up once after
+upgrading: `gnomish boxes` lists such an object as `unrecognized` with no
+project, and only a removal of the whole host takes it, by its own name. Check
+that nothing on the host holds work you still want, then run
+`gnomish boxes rm --all --dry-run` and, when its list is what you expect,
+`gnomish boxes rm --all`.
 
 The daemon reports the last tick's breakdown, the kept-environment inventory,
 and recent sweep actions on `gnomish dashboard`; a `tracked` stopped-orphan

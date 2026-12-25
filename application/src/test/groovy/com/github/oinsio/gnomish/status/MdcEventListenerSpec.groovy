@@ -11,10 +11,10 @@ import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -97,7 +97,7 @@ class MdcEventListenerSpec extends Specification {
     def "AttemptFinished sets stage and attempt from the key"() {
         given:
         def listener = new MdcEventListener()
-        def newState = TaskState.atStageStart('implement')
+        def newState = StartStates.at('implement')
 
         when:
         listener.onEvent(new EngineEvent.AttemptFinished(key(2, 'implement'), newState, new ToolTrace(key(2, 'implement'), [])))
@@ -151,7 +151,7 @@ class MdcEventListenerSpec extends Specification {
         given:
         def listener = new MdcEventListener()
         listener.onEvent(new EngineEvent.AttemptStarted(key(5, 'implement')))
-        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)
+        def outcome = new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)
 
         when:
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, outcome))
@@ -188,7 +188,7 @@ class MdcEventListenerSpec extends Specification {
         given:
         def listener = new MdcEventListener()
         listener.onEvent(new EngineEvent.AttemptStarted(key(5, 'implement')))
-        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)
+        def outcome = new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, outcome))
         MDC.put('taskId', TASK_ID)
 

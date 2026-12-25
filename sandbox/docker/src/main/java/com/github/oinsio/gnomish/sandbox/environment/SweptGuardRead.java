@@ -24,7 +24,12 @@ import org.slf4j.LoggerFactory;
  * gets the count (NFR-S4). A guard that cannot be read is one DEBUG line and is removed all the
  * same (NFR-R5): a read never keeps an object the matrix decided to remove.
  *
- * <p>Implements FR18, NFR-O3, NFR-S4, NFR-R5 of fix-egress-denial-channel.
+ * <p>The operator's removal of a box ({@code gnomish boxes rm}) reads its guard by the same rule
+ * ({@link #beforeOperatorRemoval}, design D21 of model-task-run-aggregate): its line says the
+ * operator's removal took the guard.
+ *
+ * <p>Implements FR18, NFR-O3, NFR-S4, NFR-R5 of fix-egress-denial-channel; FR20 of
+ * model-task-run-aggregate.
  */
 final class SweptGuardRead {
 
@@ -48,13 +53,24 @@ final class SweptGuardRead {
         int held = 0;
         boolean read = false;
         for (BoxName box : guardsTakenBy(c, object)) {
-            Optional<Integer> one = readOne(c, box);
+            Optional<Integer> one = readOne(c.baseTaskKey(), box, "the sweep");
             if (one.isPresent()) {
                 held += one.get();
                 read = true;
             }
         }
         return read ? held : null;
+    }
+
+    /**
+     * Reads the guard of the box the operator's removal is about to remove (FR20 of
+     * model-task-run-aggregate): one coded WARN when it held denials, one DEBUG line when it cannot
+     * be read, and the box is removed all the same.
+     *
+     * @param box the box whose guard the removal takes; never null
+     */
+    void beforeOperatorRemoval(BoxName box) {
+        readOne(box.taskKey(), box, "the operator's removal");
     }
 
     private List<BoxName> guardsTakenBy(SandboxLifecycleClassification c, ListedDockerObject object) {
@@ -72,17 +88,18 @@ final class SweptGuardRead {
 
     /** The box a guard's own name belongs to, or empty (and its DEBUG line) when the name is no guard's. */
     private static Optional<BoxName> guardBox(SandboxLifecycleClassification c, ListedDockerObject object) {
-        String head = FactoryDockerLabels.GUARD_PREFIX + c.environmentKey() + "-";
-        String suffix = object.name().startsWith(head) ? object.name().substring(head.length()) : "";
-        if (BoxName.SUFFIX.matcher(suffix).matches()) {
-            return Optional.of(BoxName.of(c.environmentKey(), suffix));
+        Optional<BoxName> box = BoxObjectName.parse(object.name(), c.environmentKey())
+                .filter(parsed -> parsed.prefix().equals(FactoryDockerLabels.GUARD_PREFIX))
+                .map(BoxObjectName::box);
+        if (box.isPresent()) {
+            return box;
         }
         log.debug("the guard {} is removed unread: its name names no box of {}", object.name(), c.environmentKey());
         return Optional.empty();
     }
 
     /** One guard's read: its number of denials, or empty when its log could not be read. */
-    private Optional<Integer> readOne(SandboxLifecycleClassification c, BoxName box) {
+    private Optional<Integer> readOne(String taskKey, BoxName box, String remover) {
         String guard = FactoryDockerLabels.guardName(box);
         GuardRecordRead read = records.read(box, GuardLastRead.NONE);
         GuardLogFailure failure = read.failure();
@@ -101,11 +118,12 @@ final class SweptGuardRead {
         if (!denials.isEmpty()) {
             log.warn(
                     OperatorEvent.SWEPT_GUARD_HELD_DENIALS.head()
-                            + "the guard {} of task {} held {} egress denial record(s) when the sweep removed it;"
+                            + "the guard {} of task {} held {} egress denial record(s) when {} removed it;"
                             + " the denied destinations, some of which a record of the task may already carry: {}",
                     guard,
-                    c.baseTaskKey(),
+                    taskKey,
                     denials.size(),
+                    remover,
                     Denial.findings(denials).stream().map(Finding::message).toList());
         }
         return Optional.of(denials.size());

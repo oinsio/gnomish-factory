@@ -81,14 +81,14 @@ final class OriginRegisterArms {
             // above L, so the register goes forward only, as from behind (FR19).
             case BEHIND, AHEAD ->
                 origin.filter(o -> descends(taskId, local, o, isAncestor))
-                        .map(o -> new RefTransaction.Update(name, o, expected(local, o)));
+                        .map(o -> RefTransaction.move(local, name, o));
             // Diverged under a tenure, the named exception of D23 rule 2: the register follows
             // origin's line. With none at origin, an L off origin's line names a commit given up and
             // is deleted, as before this decision; an L origin's line also holds stays, the range
             // above it judged by whoever closes it (D26).
             case DIVERGED ->
                 origin.isPresent()
-                        ? Optional.of(new RefTransaction.Update(name, origin.get(), expected(local, origin.get())))
+                        ? Optional.of(RefTransaction.move(local, name, origin.get()))
                         : local.filter(l -> !isAncestor.test(l, observed.tip()))
                                 .map(l -> RefTransaction.Update.deletion(name, l));
             case EQUAL, NO_REMOTE_TRACKING_REF ->
@@ -110,10 +110,5 @@ final class OriginRegisterArms {
                 local.get(),
                 origin);
         return false;
-    }
-
-    /** The register's expected value: {@code L}, or "must not exist" in the object format's width. */
-    private static String expected(Optional<String> local, String width) {
-        return local.orElse("0".repeat(width.length()));
     }
 }

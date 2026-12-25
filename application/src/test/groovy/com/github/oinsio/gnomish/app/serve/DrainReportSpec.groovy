@@ -5,7 +5,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
 import com.github.oinsio.gnomish.app.take.ProviderHeldSample
 import com.github.oinsio.gnomish.app.take.TakeResult
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -35,7 +35,7 @@ class DrainReportSpec extends Specification {
         def ref = new TaskRef('github:o/r#1')
 
         when:
-        report.record(ref, new TakeResult.Delivered(TaskState.atStageStart('build'), 'shipped it'))
+        report.record(ref, new TakeResult.Delivered(StartStates.at('build'), 'shipped it'))
 
         then:
         report.entries().size() == 1
@@ -79,10 +79,10 @@ class DrainReportSpec extends Specification {
         def report = new DrainReport()
 
         when:
-        report.record(new TaskRef('github:o/r#1'), new TakeResult.Delivered(TaskState.atStageStart('build'), 'done'))
+        report.record(new TaskRef('github:o/r#1'), new TakeResult.Delivered(StartStates.at('build'), 'done'))
         report.record(
                 new TaskRef('github:o/r#2'),
-                new TakeResult.AwaitingHuman(TaskState.atStageStart('build'), ParkReason.ESCALATION, 'needs a human'))
+                new TakeResult.AwaitingHuman(StartStates.at('build'), ParkReason.ESCALATION, 'needs a human'))
 
         then:
         report.entries().size() == 2
@@ -102,7 +102,7 @@ class DrainReportSpec extends Specification {
         when:
         (0..<taskCount).each { i ->
             executor.submit {
-                report.record(new TaskRef("github:o/r#${i}" as String), new TakeResult.Delivered(TaskState.atStageStart('build'), 'ok'))
+                report.record(new TaskRef("github:o/r#${i}" as String), new TakeResult.Delivered(StartStates.at('build'), 'ok'))
                 done.countDown()
             }
         }

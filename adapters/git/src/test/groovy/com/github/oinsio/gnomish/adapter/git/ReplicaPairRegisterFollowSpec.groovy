@@ -211,23 +211,13 @@ class ReplicaPairRegisterFollowSpec extends Specification implements BareGitRepo
      */
     private static ScriptedGit equalPairWithOriginRegister(GitCommandResult updateRef) {
         ScriptedGit.reftableClone()
-                .answer(['fetch'], 0)
+                .answer(['fetch'], ScriptedGit.fetched(
+                        'refs/remotes/origin/gnomish/PROJ-1': 'a' * 40,
+                        'refs/remotes/origin/gnomish-factory/PROJ-1': 'c' * 40))
                 .answer(['merge-base'], 0)
                 .answer(['cat-file'], 0)
                 .answer(['update-ref'], updateRef)
-                .answer([
-                    'rev-parse',
-                    '--verify',
-                    '--quiet',
-                    'refs/remotes/origin/gnomish-factory/*'
-                ], 0, 'c' * 40 + '\n')
-                .answer([
-                    'rev-parse',
-                    '--verify',
-                    '--quiet',
-                    'refs/gnomish-factory/*'
-                ], 1)
-                .answer(['rev-parse'], 0, 'a' * 40 + '\n')
+                .showsNoRegister('a' * 40)
     }
 
     def "FR13: a register move that keeps losing its swap is classified again, then refused as a second writer"() {

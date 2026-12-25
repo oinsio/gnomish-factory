@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -78,7 +79,7 @@ class RuntimeDiskMidRunE2ESpec extends Specification {
         world.closed()
         def snapshot = world.tip()
         def roundBox = world.box
-        def attempts = world.dying.readStateOrInitial(BoxLifecycleWorld.STAGE).attempts().size()
+        def attempts = world.dying.readRecordedTask().stateOrStart(StartStates.declaring(BoxLifecycleWorld.STAGE)).attempts().size()
         def tracker = claimed()
 
         and: "the verification box asked of a runtime the host's thresholds find full"
@@ -110,7 +111,7 @@ class RuntimeDiskMidRunE2ESpec extends Specification {
 
         and: 'no attempt burned, no state written, no escalation: released plain'
         world.tip() == snapshot
-        world.dying.readStateOrInitial(BoxLifecycleWorld.STAGE).attempts().size() == attempts
+        world.dying.readRecordedTask().stateOrStart(StartStates.declaring(BoxLifecycleWorld.STAGE)).attempts().size() == attempts
         tracker.fetchTask(ref()).abortFacts().count() == 0
         !(tracker.fetchTask(ref()).state() instanceof TrackerTaskState.AwaitingHuman)
 

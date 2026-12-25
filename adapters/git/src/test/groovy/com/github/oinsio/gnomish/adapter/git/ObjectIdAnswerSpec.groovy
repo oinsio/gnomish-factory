@@ -22,6 +22,7 @@ class ObjectIdAnswerSpec extends Specification {
     static final Path CLONE = Path.of('/clone')
     static final String ID = 'a' * 40
     static final String CUT = 'a' * 39
+    static final String SHOWN_NAME = ' refs/heads/gnomish/T-1\n'
 
     def underTenure = { String taskId ->
         Optional.of(new ClaimEpoch(7L))
@@ -30,7 +31,7 @@ class ObjectIdAnswerSpec extends Specification {
     // Scenario: lifecycle/subprocess-supervision / A value reader asserts its frame
     def "FR17: a local branch tip that is not one full object id is refused: #answer"() {
         given:
-        def git = new ScriptedGit().answer(['rev-parse'], 0, answer)
+        def git = new ScriptedGit().answer(['show-ref', '--verify'], 0, answer)
 
         when:
         new LocalBranchTip(git).read(CLONE, 'T-1')
@@ -41,29 +42,32 @@ class ObjectIdAnswerSpec extends Specification {
 
         where:
         answer << [
-            CUT + '\n',
-            ID + 'a\n',
-            'g' * 40 + '\n',
+            CUT + SHOWN_NAME,
+            ID + 'a' + SHOWN_NAME,
+            'g' * 40 + SHOWN_NAME,
             '\n'
         ]
     }
 
-    def "FR17: a local branch tip read keeps its absent arm on a non-zero exit and its id on a full one"() {
+    def "FR17: a local branch tip read keeps its absent arm for a missing ref and its id on a full one"() {
         expect:
-        new LocalBranchTip(new ScriptedGit().answer(['rev-parse'], 1)).read(CLONE, 'T-1').isEmpty()
-        new LocalBranchTip(new ScriptedGit().answer(['rev-parse'], 0, ID + '\n')).read(CLONE, 'T-1') == Optional.of(ID)
+        new LocalBranchTip(new ScriptedGit().misses()).read(CLONE, 'T-1').isEmpty()
+        new LocalBranchTip(new ScriptedGit().holds('refs/heads/gnomish/T-1', ID)).read(CLONE, 'T-1') == Optional.of(ID)
     }
 
-    def "FR17: the first field of an ls-remote line that is not one full object id is refused"() {
+    // FR14 of fix-torn-pair-read (design D13): the answer came from origin, so the refusal names the
+    //     command that asked and does not place the ref in the clone.
+    def "FR17: the first field of an ls-remote line that is not one full object id is refused as ls-remote's answer"() {
         given:
-        def git = new ScriptedGit().answer(['ls-remote'], 0, CUT + '\trefs/heads/gnomish/T-1\n')
+        def git = new ScriptedGit().answer(['ls-remote'], 0, CUT + '\trefs/heads/gnomish/T-1\n', 'warning: odd')
 
         when:
         new RemoteBranchTip(git).read(CLONE, 'T-1')
 
         then:
         BranchTipUnavailableException refused = thrown()
-        refused.message.contains('ls-remote')
+        refused.message == 'could not read refs/heads/gnomish/T-1: git ls-remote exited 0 without printing a full' +
+                ' object id; refusing to record or compare it as a tip: warning: odd'
     }
 
     def "FR17: an ls-remote read keeps its absent arms on a blank answer and a non-zero exit, and its id on a full one"() {
@@ -75,31 +79,29 @@ class ObjectIdAnswerSpec extends Specification {
     }
 
     def "FR17: a replica pair whose local tip answer is not one full object id is refused, never reconciled"() {
-        given: 'origin tracking answers a full id, the local branch a cut one'
+        given: 'the fetch reports full ids for origin, the local branch answers a cut one'
         def git = ScriptedGit.reftableClone()
-                .answer(['fetch'], 0)
+                .answer(['fetch'], ScriptedGit.fetched(
+                        'refs/remotes/origin/gnomish/T-1': 'b' * 40,
+                        'refs/remotes/origin/gnomish-factory/T-1': 'b' * 40))
                 .answer(['update-ref'], 0)
                 .answer(['merge-base'], 1)
-                .answer([
-                    'rev-parse',
-                    '--verify',
-                    '--quiet',
-                    'refs/remotes/origin/gnomish/T-1'
-                ], 0, 'b' * 40 + '\n')
-                .answer(['rev-parse'], 0, CUT + '\n')
+                .holds('*', ID)
+                .answer(['show-ref'], 0, "${ID} refs/gnomish-factory/T-1\n${CUT} refs/heads/gnomish/T-1\n")
                 .answer([], 0)
 
         when:
         ReplicaPairReconciler.forClone(git, CLONE, underTenure).reconcile('T-1', 'gnomish/T-1')
 
         then: 'nothing was swapped or discarded on the strength of a prefix'
-        thrown(BranchTipUnavailableException)
+        def refused = thrown(BranchTipUnavailableException)
+        refused.message.contains('git show-ref')
         git.calls(['update-ref']).isEmpty()
     }
 
     def "FR17: a register answer that is not one full object id is refused, never read as no register: #which"() {
         given:
-        def git = new ScriptedGit().answer(['rev-parse'], 0, CUT + '\n')
+        def git = new ScriptedGit().showsPair(ID).answer(['rev-parse'], 0, CUT + '\n')
 
         when:
         read.call(new FactoryRegisterRead(git))
@@ -117,23 +119,32 @@ class ObjectIdAnswerSpec extends Specification {
         }
     }
 
-    def "FR17: a register read keeps its absent arm on a non-zero exit"() {
+    def "FR17: a register read keeps its absent arm for a register git reports as missing"() {
         expect:
-        new FactoryRegisterRead(new ScriptedGit().answer(['rev-parse'], 1)).registered(CLONE, 'T-1').isEmpty()
+        new FactoryRegisterRead(new ScriptedGit().showsNoRegister(ID)).registered(CLONE, 'T-1').isEmpty()
     }
 
-    // FR20 of harden-verification-integrity (D24): origin's register is read once, by the touchpoint
-    //     fetch that observed it, so that read is where a cut answer is refused.
-    def "FR17: the touchpoint fetch refuses an origin register answer that is not one full object id"() {
+    // FR3 of fix-torn-pair-read (D2): origin's pair is taken from the report of the touchpoint fetch, so
+    //     that report is where a cut id is refused. The refusal is "origin was not observed", the
+    //     outcome of every fetch that told nothing, and no caller reads it as an absent register.
+    def "FR17: a touchpoint fetch that reported anything but full object ids observed nothing: #cut"() {
         given:
-        def git = ScriptedGit.reftableClone().answer(['fetch'], 0).answer(['rev-parse'], 0, CUT + '\n').answer(['update-ref'], 0)
+        def fetched = ScriptedGit.fetched(
+                'refs/remotes/origin/gnomish/T-1': tip,
+                'refs/remotes/origin/gnomish-factory/T-1': register)
+        def git = ScriptedGit.reftableClone().answer(['fetch'], fetched).answer(['update-ref'], 0)
 
         when:
-        new TouchpointFetch(git).fetch(CLONE, 'T-1', 'gnomish/T-1', TouchpointFetch.Landing.TRACKING)
+        def seen = new TouchpointFetch(git).fetch(CLONE, 'T-1', 'gnomish/T-1', TouchpointFetch.Landing.TRACKING)
 
         then: 'no observation was made of a prefix, and nothing was written'
-        thrown(BranchTipUnavailableException)
+        seen == new OriginObservation.Unobserved(fetched)
         git.calls(['update-ref']).isEmpty()
+
+        where:
+        cut | tip | register
+        'the tip' | CUT | ID
+        'the register' | ID | CUT
     }
 
     def "FR17: a base refs line whose commit is not one full object id is unanswered, never a base or an absence"() {

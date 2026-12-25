@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.adapter.secrets.EnvFileSecretsProvider
 import com.github.oinsio.gnomish.app.console.SystemConsoleIO
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider
 import com.github.oinsio.gnomish.app.project.FactoryHome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -86,7 +86,7 @@ class ManualRunAssemblyCheckCredentialSpec extends Specification implements AppA
         assembly.assemble(
                 new RunOrder(Path.of('').toAbsolutePath(), null, definition(), false),
                 context('task-1'),
-                TaskState.atStageStart('build'),
+                StartStates.at('build'),
                 new InMemoryAttemptPersistence(),
                 [],
                 new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('').toAbsolutePath())), [:]))
@@ -113,7 +113,7 @@ class ManualRunAssemblyCheckCredentialSpec extends Specification implements AppA
         assembly.assemble(
                 new RunOrder(Path.of('').toAbsolutePath(), null, definition(checks), false),
                 context('task-1'),
-                TaskState.atStageStart('build'),
+                StartStates.at('build'),
                 new InMemoryAttemptPersistence(),
                 [],
                 new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('').toAbsolutePath())), [:]))

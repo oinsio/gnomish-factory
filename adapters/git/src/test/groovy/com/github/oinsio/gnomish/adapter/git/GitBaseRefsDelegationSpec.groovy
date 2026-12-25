@@ -41,7 +41,7 @@ class GitBaseRefsDelegationSpec extends Specification implements BareGitRepoFixt
 
         then:
         outcome instanceof BaseRefreshOutcome.Refused
-        (outcome as BaseRefreshOutcome.Refused).report().contains("no 'origin' remote")
+        (outcome as BaseRefreshOutcome.Refused).refusal().reason().contains("no 'origin' remote")
     }
 
     def "resolveForResume returns the collaborator's own answer"() {

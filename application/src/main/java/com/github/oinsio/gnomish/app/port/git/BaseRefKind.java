@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.port.git;
 
 import java.util.Locale;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,7 +18,11 @@ import org.jspecify.annotations.Nullable;
  * (D7 of add-base-ref-resolution, revised 2026-09-10). That makes it a wire vocabulary, with the
  * round-trip and unknown-token contract every wire vocabulary in this project carries.
  *
- * <p>Implements FR6, FR7 of add-base-ref-resolution.
+ * <p>The kind also owns the full ref name of a base ({@link #fullRefName}). Git searches several
+ * namespaces for a short name and meets {@code refs/tags/} before {@code refs/heads/}, so a reader
+ * that knows the kind asks for the full name (design D11 of fix-torn-pair-read).
+ *
+ * <p>Implements FR6, FR7 of add-base-ref-resolution; FR12 of fix-torn-pair-read.
  */
 public enum BaseRefKind {
 
@@ -33,6 +38,22 @@ public enum BaseRefKind {
     /** The wire token this kind is pinned into {@code task.json} as (FR7 of add-base-ref-resolution). */
     public String wireValue() {
         return name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * The full ref name of the base {@code name} in this kind's namespace: the one place that name is
+     * spelled.
+     *
+     * @param name the base's short name, e.g. {@code release/1.18}; never null
+     * @return the full name, e.g. {@code refs/heads/release/1.18}, or empty for {@link #COMMIT},
+     *     which names an object and no ref
+     */
+    public Optional<String> fullRefName(String name) {
+        return switch (this) {
+            case BRANCH -> Optional.of("refs/heads/" + name);
+            case TAG -> Optional.of("refs/tags/" + name);
+            case COMMIT -> Optional.empty();
+        };
     }
 
     /**

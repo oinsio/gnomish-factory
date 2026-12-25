@@ -53,6 +53,11 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
         }
     }
 
+    /** The move the push follows: from {@code previousTip} to what the task branch holds now. */
+    private TipAdvance advanceFrom(String previousTip) {
+        new TipAdvance(previousTip, gitOutput(repo, 'rev-parse', 'refs/heads/gnomish/PROJ-1'))
+    }
+
     // FR11: with no `origin` remote configured at all, pushBestEffort is a silent no-op — proven
     // against a repo that never had `origin remote add` run (unlike every other scenario in this
     // spec, all of which configure origin in setup()).
@@ -67,13 +72,13 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
         noOriginRunner.run(bareRepoDir, 'checkout', '-q', '-b', 'gnomish/PROJ-99')
         assert noOriginRunner.run(bareRepoDir, 'remote', 'get-url', 'origin').exitCode() != 0
 
-        def check = new HostBranchProbe(noOriginRunner, bareRepoDir, 'gnomish/PROJ-99')
+        def check = new HostBranchProbe(noOriginRunner, bareRepoDir, 'PROJ-99')
         def previousTip = noOriginRunner.run(bareRepoDir, 'rev-parse', 'HEAD').stdout().forParsing().trim()
         def noOriginPush = new BestEffortPush(noOriginRunner)
 
         when:
         def events = capture {
-            noOriginPush.pushBestEffort('PROJ-99', 'implement', 0, bareRepoDir, 'gnomish/PROJ-99', check, previousTip)
+            noOriginPush.pushBestEffort('PROJ-99', 'implement', 0, bareRepoDir, 'gnomish/PROJ-99', check, new TipAdvance(previousTip, previousTip))
         }
 
         then: 'no exception, and FR11 "no warnings" — a genuine no-op, not a push that happened to succeed silently'
@@ -83,12 +88,12 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
 
     def "NFR-S1: a normal push updates the remote's task branch to the exact same-named ref"() {
         given: 'the round commit landed with its register, as its closing transaction lands it'
-        def check = new HostBranchProbe(runner, repo, 'gnomish/PROJ-1')
+        def check = new HostBranchProbe(runner, repo, 'PROJ-1')
         def previousTip = currentHead(repo)
         registerTip(repo, 'PROJ-1')
 
         when:
-        push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, previousTip)
+        push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, advanceFrom(previousTip))
 
         then:
         def remoteHead = runner.run(bareRepo, 'rev-parse', 'gnomish/PROJ-1').stdout().forParsing().trim()
@@ -102,14 +107,14 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
     // Scenario: git/git-task-persistence / A mid-round push leaves the register
     def "FR21: the mid-round push moves the branch, and the register it carries stays on the last closing commit"() {
         given: 'a closing push registered the current tip, then the gnome committed above it'
-        def check = new HostBranchProbe(runner, repo, 'gnomish/PROJ-1')
+        def check = new HostBranchProbe(runner, repo, 'PROJ-1')
         def closed = currentHead(repo)
         registerTip(repo, 'PROJ-1')
-        push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, closed)
+        push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, advanceFrom(closed))
         commit(repo, 'gnome.txt', 'mid-round work')
 
         when:
-        new BestEffortPush(runner).pushBestEffort('PROJ-1', 'implement', 1, repo, 'gnomish/PROJ-1', check, closed)
+        new BestEffortPush(runner).pushBestEffort('PROJ-1', 'implement', 1, repo, 'gnomish/PROJ-1', check, advanceFrom(closed))
 
         then: 'origin carries the gnome commit on the branch, and the register in origin and in the clone did not move'
         runner.run(bareRepo, 'rev-parse', 'gnomish/PROJ-1').stdout().forParsing().trim() == currentHead(repo)
@@ -119,13 +124,13 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
 
     def "NFR-S1: push is skipped with no exception when HEAD is off the task branch"() {
         given:
-        def check = new HostBranchProbe(runner, repo, 'gnomish/PROJ-1')
+        def check = new HostBranchProbe(runner, repo, 'PROJ-1')
         def previousTip = currentHead(repo)
         runner.run(repo, 'checkout', '-q', '-b', 'not-the-task-branch')
 
         when:
         def events = capture {
-            push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, previousTip)
+            push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, advanceFrom(previousTip))
         }
 
         then:
@@ -144,7 +149,7 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
 
     def "NFR-S1: push is skipped with no exception when previousTip is not an ancestor of HEAD"() {
         given: 'an orphan commit replaces the branch history, so the remembered previousTip is stranded'
-        def check = new HostBranchProbe(runner, repo, 'gnomish/PROJ-1')
+        def check = new HostBranchProbe(runner, repo, 'PROJ-1')
         def previousTip = currentHead(repo)
         runner.run(repo, 'checkout', '-q', '--orphan', 'rewritten-history')
         new File(repo.toFile(), 'rewritten.txt').text = 'rewritten history'
@@ -155,7 +160,7 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
 
         when:
         def events = capture {
-            push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, previousTip)
+            push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, advanceFrom(previousTip))
         }
 
         then:
@@ -170,7 +175,28 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
         events[0].formattedMessage.contains('stage=implement')
         events[0].formattedMessage.contains('round=0')
         events[0].formattedMessage.contains('branch=gnomish/PROJ-1')
-        events[0].formattedMessage.contains(previousTip)
+        events[0].formattedMessage.contains("reason=previous tip ${previousTip} is not an ancestor of ${currentHead(repo)}")
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): the ancestry is asked about the commit the caller read
+    //     or landed, never about what the word HEAD resolves to when the question is asked.
+    def "FR12: the push is skipped for a tip that does not descend, though HEAD does"() {
+        given:
+        def check = new HostBranchProbe(runner, repo, 'PROJ-1')
+        def tip = currentHead(repo)
+        commit(repo, 'later.txt', 'later')
+
+        when:
+        def events = capture {
+            push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check,
+            new TipAdvance(currentHead(repo), tip))
+        }
+
+        then:
+        events*.formattedMessage.every {
+            it.startsWith(OperatorEvent.PUSH_SKIPPED_TIP_NOT_ANCESTOR.head())
+        }
+        events.size() == 1
     }
 
     // Scenario: git/git-task-persistence / Non-fast-forward never escalates to force
@@ -185,13 +211,13 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
         runner.run(otherClone, 'push', 'origin', 'gnomish/PROJ-1:gnomish/PROJ-1')
         def remoteHeadBeforeLocalPush = runner.run(bareRepo, 'rev-parse', 'gnomish/PROJ-1').stdout().forParsing().trim()
 
-        def check = new HostBranchProbe(runner, repo, 'gnomish/PROJ-1')
+        def check = new HostBranchProbe(runner, repo, 'PROJ-1')
         def previousTip = currentHead(repo)
         registerTip(repo, 'PROJ-1')
 
         when:
         def events = capture {
-            push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, previousTip)
+            push.pushBestEffort('PROJ-1', 'implement', 0, repo, 'gnomish/PROJ-1', check, advanceFrom(previousTip))
         }
 
         then:

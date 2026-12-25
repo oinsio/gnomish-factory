@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.subprocess.Supervision;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -122,6 +123,9 @@ record GitExec(Path gitDir, String gitBinary, ProcessSupervisor supervisor, Proc
         try {
             process = launch.start(builder, stdin == null ? StdinSource.NONE : StdinSource.of(stdin));
         } catch (IOException e) {
+            if (!Files.isDirectory(gitDir)) {
+                throw new MissingRepositoryException("no git directory at " + gitDir, e);
+            }
             throw new GitObjectsException("could not launch git binary: " + gitBinary, e);
         }
 

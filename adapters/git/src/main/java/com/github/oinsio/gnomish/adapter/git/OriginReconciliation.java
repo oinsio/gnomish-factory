@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
  * covers the normal path, and this covers what the edge lost.
  *
  * <p>The local tip is a parameter, never read here (design D3): host callers supply it from their
- * worktree-side reader and container callers from {@code GitObjects.resolveRef}, so no third
+ * worktree-side reader and container callers from {@code GitObjects.ref}, so no third
  * "read the branch tip" implementation appears. The check costs exactly one remote-refs read when
  * origin is already current (NFR-C1) — the ancestry question is answered locally, and only for a
  * tip that differs.

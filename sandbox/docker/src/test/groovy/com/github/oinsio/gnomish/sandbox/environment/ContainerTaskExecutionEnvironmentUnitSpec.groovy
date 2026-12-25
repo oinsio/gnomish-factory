@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.sandbox.environment
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ExecCommand
@@ -388,13 +389,44 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         when:
         e.dispose()
 
-        then:
-        docker.runs == [
+        then: 'the four removals, then the listings the answer is judged by (D22)'
+        docker.runs.take(4) == [
             DockerCommands.removeContainer('gnomish-box-' + KEY + '-s1'),
             GuardCommands.removeGuard(BoxNames.name(KEY)),
             DockerCommands.removeVolume('gnomish-vol-' + KEY + '-s1'),
             DockerCommands.removeNetwork('gnomish-net-' + KEY + '-s1'),
         ]
+    }
+
+    // FR21, D22 of model-task-run-aggregate: the answer is what the runtime still lists for the box
+    // Scenario: sandbox/sandbox-lifecycle / A disposal that left an object is not reported as disposed
+    def "D22: a disposal whose volume the runtime refused writes no disposed line and one coded warning naming the task key and the volume"() {
+        given:
+        def capture = LogCaptureSupport.attach(ContainerEnvironmentDisposal)
+        def e = env()
+        e.materialize('task/x', null)
+        def volume = 'gnomish-vol-' + KEY + '-s1'
+        docker.onRun = { List<String> args ->
+            if (args == DockerCommands.removeVolume(volume)) {
+                return DockerResult.of(1, '', 'Error response from daemon: volume is in use')
+            }
+            args == DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, new StampSelector(KEY, null))
+                    ? DockerResult.of(0, volume + '\n', '') : DockerResult.of(0, '', '')
+        }
+
+        when:
+        e.dispose()
+
+        then:
+        !capture.list.any { it.formattedMessage.contains('disposed') }
+        capture.list.size() == 1
+        capture.list[0].level == Level.WARN
+        capture.list[0].formattedMessage.startsWith(OperatorEvent.BOX_DISPOSAL_LEFT_OBJECTS.head())
+        capture.list[0].formattedMessage.contains('task ' + KEY + ' ')
+        capture.list[0].formattedMessage.contains(volume)
+
+        cleanup:
+        capture.detach()
     }
 
     def "FR9: an environment whose materialize named no box disposes nothing"() {

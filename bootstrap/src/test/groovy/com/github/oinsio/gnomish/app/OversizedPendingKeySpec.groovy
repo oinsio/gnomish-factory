@@ -8,11 +8,11 @@ import com.github.oinsio.gnomish.domain.engine.EnginePorts
 import com.github.oinsio.gnomish.domain.engine.PendingPoll
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.VerifyOrchestrator
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -90,7 +90,7 @@ class OversizedPendingKeySpec extends Specification {
         when:
         def result = chain.verify(VerifyingStages.of([ci]), new TaskContext('TASK-1', UntrustedText.tracker('t'),
         UntrustedText.tracker('b'), []), AttemptCommitWorkspaces.at('a' * 40), new AttemptKey('TASK-1', 'build', 0),
-        TaskState.atStageStart('build'), RoundToken.of('c' * 40))
+        StartStates.at('build'), RoundToken.of('c' * 40))
 
         then: 'cannot-verify, its reason naming the cap; no pending write and no poll'
         def verdict = result.results()[0].verdict() as Verdict.CannotVerify

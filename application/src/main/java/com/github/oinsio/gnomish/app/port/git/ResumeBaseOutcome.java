@@ -16,7 +16,11 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * never answered is the infrastructure class, released rather than parked (D9's fresh-claim model,
  * mirrored for resume).
  *
- * <p>Implements FR12, D13 of add-base-ref-resolution.
+ * <p>A ref the clone itself could not read is none of the three: {@link BaseRefGit#resolveForResume}
+ * throws {@link BranchTipUnavailableException} for it, with an {@code origin} or without one (design
+ * D11 of fix-torn-pair-read).
+ *
+ * <p>Implements FR12, D13 of add-base-ref-resolution; FR14 of fix-torn-pair-read.
  */
 public sealed interface ResumeBaseOutcome {
 
@@ -37,10 +41,9 @@ public sealed interface ResumeBaseOutcome {
      * configured origin nor, absent one, in the clone's own local refs. The task parks with this
      * report rather than falling back to the pinned SHA.
      *
-     * @param report one operator-facing paragraph naming the ref and what stood in the way; carried
-     *     for the reason {@link BaseRefreshOutcome.Refused} states (design D4 of type-untrusted-text)
+     * @param refusal the ref and what stood in the way, with its remedy
      */
-    record Refused(UntrustedText report) implements ResumeBaseOutcome {}
+    record Refused(BaseRefusal refusal) implements ResumeBaseOutcome {}
 
     /**
      * A configured {@code origin} never answered the narrow fetch, so the ref's freshness could not

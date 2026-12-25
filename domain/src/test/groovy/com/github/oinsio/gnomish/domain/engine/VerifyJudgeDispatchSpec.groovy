@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorSettings
@@ -41,7 +42,7 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
 
         when: 'the single judge check is verified'
         def result = orchestrator(new ScriptedCheckRounds(), new ScriptedCheckRounds(), new ScriptedCheckRounds(), judges)
-                .verify(VerifyingStages.of([judge()]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                .verify(VerifyingStages.of([judge()]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the check fails with exactly those two findings'
         def verdict = result.results()[0].verdict() as Verdict.Fail
@@ -62,7 +63,7 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
                 .verify(VerifyingStages.of([
                     JudgeChecks.agent('review.md', 'opus', [roundTimeout: '60s'])
                 ]),
-                CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         def check = judges.calls[0]
@@ -84,7 +85,7 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
 
         when:
         def result = orchestrator(new ScriptedCheckRounds(), new ScriptedCheckRounds(), new ScriptedCheckRounds(), judges)
-                .verify(VerifyingStages.of([judge()]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                .verify(VerifyingStages.of([judge()]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         result.results()[0].verdict() instanceof Verdict.CannotVerify
@@ -121,8 +122,8 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
 
         when:
         def chain = orchestrator(new ScriptedCheckRounds(), commands, new ScriptedCheckRounds(), judges)
-        chain.verify(VerifyingStages.of([judge(), judge()]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
-        chain.verify(VerifyingStages.of([command('missing')]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        chain.verify(VerifyingStages.of([judge(), judge()]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
+        chain.verify(VerifyingStages.of([command('missing')]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then:
         logs.list.findAll { it.level == Level.WARN } == []
@@ -152,7 +153,7 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
                     command('./gradlew test'),
                     judge()
                 ]), CONTEXT, WORKSPACE, KEY,
-                TaskState.atStageStart('build'), null)
+                StartStates.at('build'), null)
 
         then: 'three checks ran, two of them judges, each one verdict entry in request order'
         result.results()*.verdict()*.getClass() == [
@@ -180,7 +181,7 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
 
         when: 'the judge check is verified'
         orchestrator(new ScriptedCheckRounds(), new ScriptedCheckRounds(), new ScriptedCheckRounds(), judges)
-                .verify(VerifyingStages.of([judge()]), context, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                .verify(VerifyingStages.of([judge()]), context, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the request carried the exact context the chain was given'
         judges.requests*.context() == [context]

@@ -3,6 +3,9 @@ package com.github.oinsio.gnomish.app.serve
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.DefaultBranchDiscovery
 import com.github.oinsio.gnomish.app.port.git.OriginContact
 import com.github.oinsio.gnomish.app.port.git.ResumeBaseOutcome
@@ -85,10 +88,10 @@ class RemoteOutageSignalingBaseRefGitSpec extends Specification {
         OriginContact.CLONE_ONLY | false
     }
 
-    // FR14: a refusal means origin answered but no base was refreshed — neither signal fires.
+    // FR14: a refusal refreshed no base and does not say whether origin was asked, so neither signal fires.
     def "a refused refresh signals nothing and is forwarded"() {
         given:
-        def refused = new BaseRefreshOutcome.Refused(UntrustedText.subprocess('no such ref'))
+        def refused = new BaseRefreshOutcome.Refused(new BaseRefusal(UntrustedText.subprocess('no such ref'), new BaseRemedy.Replace()))
         def git = signaling([refresh: { Path d, String r ->
                 refused
             }] as BaseRefGit)
@@ -124,7 +127,43 @@ class RemoteOutageSignalingBaseRefGitSpec extends Specification {
         new ResumeBaseOutcome.Unavailable(UntrustedText.subprocess('timed out')) | true | false
         new ResumeBaseOutcome.Bound('main', 'abc', OriginContact.CONTACTED) | false | true
         new ResumeBaseOutcome.Bound('main', 'abc', OriginContact.CLONE_ONLY) | false | false
-        new ResumeBaseOutcome.Refused(UntrustedText.subprocess('gone')) | false | false
+        new ResumeBaseOutcome.Refused(new BaseRefusal(UntrustedText.subprocess('gone'), new BaseRemedy.Replace())) | false | false
+    }
+
+    // FR14 of fix-torn-pair-read: the clone could not read its own ref, which says nothing of origin.
+    def "a refresh whose ref the clone cannot read leaves the gate closed and is rethrown"() {
+        given:
+        def unread = new BranchTipUnavailableException('refs/remotes/origin/main', 'show-ref', 1, 'store damaged')
+        def git = signaling([refresh: { Path d, String r ->
+                throw unread
+            }] as BaseRefGit)
+
+        when:
+        git.refresh(CLONE, 'main')
+
+        then:
+        def refused = thrown(BranchTipUnavailableException)
+        refused.is(unread)
+        !gate.isOpen()
+        gate.health().lastSuccessAt() == null
+    }
+
+    // FR14 of fix-torn-pair-read: the same for the other claim-time base read.
+    def "a resume rebind whose ref the clone cannot read leaves the gate closed and is rethrown"() {
+        given:
+        def unread = new BranchTipUnavailableException('refs/heads/main', 'show-ref', 1, 'store damaged')
+        def git = signaling([resolveForResume: { Path d, String r, BaseRefKind k ->
+                throw unread
+            }] as BaseRefGit)
+
+        when:
+        git.resolveForResume(CLONE, 'main', BaseRefKind.BRANCH)
+
+        then:
+        def refused = thrown(BranchTipUnavailableException)
+        refused.is(unread)
+        !gate.isOpen()
+        gate.health().lastSuccessAt() == null
     }
 
     // UX1, FR2, FR3, NFR-O1 of signal-outage-gate-on-origin-contact — the operator-facing promise,

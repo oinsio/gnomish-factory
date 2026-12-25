@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Stop
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
@@ -40,7 +40,7 @@ class ProgramDispatchFlowSpec extends TakeResumeSpecBase {
     def "FR9, FR10: a mixed pipeline runs its program stage through the program executor and its agent stage through the agent"() {
         given: 'a task at its program stage, and acme the run-as stand-in answering a completed result'
         repository().createTask(context('PROJ-1'), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def acme = StandIn.link(Files.createDirectories(tempDir.resolve('executor')).resolve('completed'), 'run-as')
         def law = new PipelineDefinition('1', new AutonomyLimits(3), [
             stage('build', ExecutorType.PROGRAM, '', 'acme'),
@@ -52,7 +52,7 @@ class ProgramDispatchFlowSpec extends TakeResumeSpecBase {
 
         when:
         def result = runner.resumeWithoutDecision(resumeOrder(law), runner.bootstrap(cloneDir, 'PROJ-1'),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then: 'both stages passed and the task was delivered'
         result instanceof TakeResult.Delivered
@@ -81,7 +81,7 @@ class ProgramDispatchFlowSpec extends TakeResumeSpecBase {
     def "FR7: a program stage whose stand-in answers failed/limit escalates as budget exhausted with no attempt burned"() {
         given: 'a task at its program stage, and acme the run-as stand-in answering the limit result'
         repository().createTask(context('PROJ-1'), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def acme = StandIn.link(Files.createDirectories(tempDir.resolve('executor')).resolve('limit'), 'run-as')
         def law = new PipelineDefinition('1', new AutonomyLimits(3), [
             stage('build', ExecutorType.PROGRAM, '', 'acme')
@@ -92,7 +92,7 @@ class ProgramDispatchFlowSpec extends TakeResumeSpecBase {
 
         when:
         def result = runner.resumeWithoutDecision(resumeOrder(law), runner.bootstrap(cloneDir, 'PROJ-1'),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then: 'the task waits for a human, its one round recorded as a budget stop naming the bound'
         result instanceof TakeResult.AwaitingHuman

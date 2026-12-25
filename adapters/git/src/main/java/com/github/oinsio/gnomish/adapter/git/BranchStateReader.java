@@ -6,9 +6,10 @@ import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult;
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
+import com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.status.Outcome;
 import com.github.oinsio.gnomish.status.StatusReport;
@@ -24,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  * permitted side effect (M3).
  *
  * <p>What the tip holds is decided by the shape classifier before anything is rendered (FR16 of
- * harden-task-branch-contract): the located ref is read through {@link RefTipSource} into {@link
+ * harden-task-branch-contract): the located branch is read through {@link RefTipSource} into {@link
  * TipEnvelopeReader}, and the resulting {@link BranchShape} says whether a report can be
  * built at all. A shape whose tip carries no readable envelopes — delivered, bare, or one of the
  * four quarantine shapes — comes back as {@link BranchStateResult.Shaped} for the caller to render
@@ -44,7 +45,8 @@ import org.jspecify.annotations.Nullable;
  * scenario) and the recorded terminal outcome once finished/paused/escalated.
  *
  * <p>Implements FR13, NFR-O1, NFR-R2 of add-git-workflow; FR16 of
- * harden-task-branch-contract; FR6 of make-run-headless; FR20 of harden-verification-integrity.
+ * harden-task-branch-contract; FR6 of make-run-headless; FR20 of harden-verification-integrity;
+ * FR9, FR15 of fix-torn-pair-read.
  */
 public final class BranchStateReader {
 
@@ -74,6 +76,10 @@ public final class BranchStateReader {
      *     branch exists anywhere for this task
      * @throws BranchLocationUnavailableException if origin could not be asked whether the branch
      *     exists — unavailability is never reported as absence (FR6)
+     * @throws BranchUndeliveredException if origin carries the branch, the fetch did not deliver it and
+     *     the clone holds no earlier copy (FR15 of fix-torn-pair-read)
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the clone could not
+     *     read a ref of its own (FR14 of fix-torn-pair-read)
      */
     public BranchStateResult read(Path cloneDir, String taskId) {
         BranchLocation location = locator.locate(cloneDir, taskId);
@@ -84,23 +90,31 @@ public final class BranchStateReader {
             // gone because their network blinked (FR6).
             case BranchLocation.Unavailable(UntrustedText reason) ->
                 throw new BranchLocationUnavailableException(taskId, reason);
+            // Origin carries the branch and the clone holds no copy to show (design D13 of
+            // fix-torn-pair-read).
+            case BranchLocation.Undelivered(UntrustedText reason) ->
+                throw new BranchUndeliveredException(taskId, reason);
             case BranchLocation.Refused(UntrustedText report) ->
                 throw new BranchLocationRefusedException(taskId, report);
-            case BranchLocation.Local local -> readAt(cloneDir, taskId, local.ref());
-            // A copy the touchpoint fetch could not refresh is shown, and the reader says so (D24
+            case BranchLocation.Local local -> readFrom(RefTipSource.at(runner, cloneDir, taskId, local.ref()));
+            // Read at the pair the location carries (design D8 of fix-torn-pair-read).
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Observed seen) ->
+                readFrom(RefTipSource.observed(runner, cloneDir, taskId, seen));
+            // A copy the touchpoint fetch did not refresh is shown, and the reader says so (D24
             // of harden-verification-integrity).
-            case BranchLocation.RemoteTracking tracking ->
-                readAt(cloneDir, taskId, UnrefreshedTrackingRead.shown(taskId, tracking));
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Unobserved unobserved) ->
+                readFrom(RefTipSource.at(runner, cloneDir, taskId, UnrefreshedTrackingRead.shown(taskId, unobserved)));
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Undelivered undelivered) ->
+                readFrom(RefTipSource.at(runner, cloneDir, taskId, UnrefreshedTrackingRead.shown(taskId, undelivered)));
         };
     }
 
     /**
-     * Classifies the branch at {@code ref} — its envelope read at the task's registered commit
+     * Classifies the branch {@code source} reads — its envelope read at the task's registered commit
      * (design D13 of tighten-spec-contract) — and renders it, or answers with the shape when that
      * commit carries nothing to render (FR16).
      */
-    private BranchStateResult readAt(Path cloneDir, String taskId, String ref) {
-        BranchTipSource source = RefTipSource.at(runner, cloneDir, taskId, ref);
+    private BranchStateResult readFrom(BranchTipSource source) {
         return switch (tipEnvelopeReader.read(source)) {
             case TipEnvelopeRead.NoState(BranchShape shape) -> new BranchStateResult.Shaped(shape);
             case TipEnvelopeRead.Loaded(BranchShape shape, UntrustedText taskJson, UntrustedText stateJson) ->
@@ -127,7 +141,7 @@ public final class BranchStateReader {
      * finalState}, which is redundant here (the report already exposes it via {@link
      * StatusReport}'s own state-derived fields, same as {@link Outcome}'s own class-level note).
      * {@link Outcome.Escalated} reuses {@code taskContent.lastEscalation()} rather than re-mapping
-     * {@code outcomeDto}'s nested report DTO: {@link GitTaskRepository#recordOutcome} always writes
+     * {@code outcomeDto}'s nested report DTO: the outcome record ({@code TaskRun#handle} of an {@code End}) always writes
      * an {@code Escalated} outcome's report into the top-level {@code lastEscalation} field in the
      * same commit, so the two are always in lock-step for every {@code task.json} this reader
      * reads, and reusing it avoids duplicating {@code TaskJsonMapper}'s private DTO-to-domain

@@ -105,9 +105,11 @@ where a fetch is asked for blind with no prior refs read to lean on. Task
 7.1 generalized it: a fetch that **failed** and left no object at the named
 destination is ambiguous on **every** kind, not only SHA — a remote that
 answered a `refs/heads/<n>`/`refs/tags/<n>` read a moment earlier can
-still refuse the fetch itself (most often an authentication or permission
-problem scoped to that ref), and git's own exit detail cannot tell that
-apart from the remote going dark in between. `OriginProbe` (one bounded
+still refuse the fetch itself (an authentication or permission problem
+scoped to that ref), the clone can fail to store what the remote sent (one
+ref of the clone that names a missing object fails every fetch that brings
+new objects), and git's own exit detail cannot tell either apart from the
+remote going dark in between. `OriginProbe` (one bounded
 `git ls-remote origin HEAD`, no object transfer, no ref written) answers
 that second, simpler question directly instead of parsing git's localized
 wording. It is the single mechanism behind all three undelivered-fetch
@@ -123,6 +125,11 @@ paths:
   (`BaseRefreshSpec`, "a fetch that exits zero without delivering the ref").
   The SHA path differs deliberately: it has no prior refs read, so it probes
   on any non-delivery, exit code included.
+  A destination ref the clone could not read is none of these outcomes: the
+  refusal of the ref's reader is thrown on, because `Unavailable` means an
+  outage of origin to its readers and origin was not the one that failed.
+  The `Refused` report gives git's words and names both causes, the remote's
+  refusal and the clone's failure to store, and asserts neither.
 - **Commit SHA** — `CommitBaseFetch`'s own `OriginProbe` instance, same
   classification, since a SHA fetch has no prior refs read to lean on at
   all.

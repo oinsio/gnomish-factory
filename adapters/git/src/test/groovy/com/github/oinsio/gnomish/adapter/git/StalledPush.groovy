@@ -10,7 +10,7 @@ import java.util.concurrent.CountDownLatch
  * ({@link #blocking}, released only by an interrupt of the pushing thread).
  *
  * <p>Every read the push points make around a push is answered: the local tip and the clone key
- * ({@code rev-parse}), the origin URL, the branch {@code HEAD} is on ({@link #headBranch}), the
+ * ({@code rev-parse}), the pair the push sends ({@code show-ref}), the origin URL, the branch {@code HEAD} is on ({@link #headBranch}), the
  * ancestry check, and origin's listing ({@link #lsRemoteOut}, {@link #lsRemoteExit}), which a spec
  * sets to script what {@code origin} says. What happens <em>during</em> the push is the effect the
  * spec passes ({@link #landing}, {@link #originGone}), applied before the push ends.
@@ -37,13 +37,13 @@ final class StalledPush {
 
     private StalledPush(Closure<GitCommandResult> pushEnds) {
         git.answer(['push'], pushEnds)
-        .answer(['rev-parse'], 0, TIP + '\n')
+        .showsPair(TIP)
         .answer(['remote'], 0, 'https://example.invalid/repo.git\n')
         .answer(['ls-remote']) {
             GitCommandResult.of(lsRemoteExit, lsRemoteOut, '')
         }
         .answer(['symbolic-ref']) {
-            GitCommandResult.of(0, headBranch + '\n', '')
+            GitCommandResult.of(0, "refs/heads/${headBranch}\n", '')
         }
         .answer(['merge-base'], 0)
         .answer([], 0)

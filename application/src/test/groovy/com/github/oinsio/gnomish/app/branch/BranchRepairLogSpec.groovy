@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import spock.lang.Specification
@@ -27,7 +28,7 @@ class BranchRepairLogSpec extends Specification {
     def "a repair logs one line naming the shape, task, epoch and action"() {
         when:
         def events = capture {
-            repairLog.classified('PROJ-1', new BranchShape.CompletedUncleaned(), new ClaimEpoch(42),
+            repairLog.classified('PROJ-1', new BranchShape.Run(new RunState.CompletedUncleaned()), new ClaimEpoch(42),
             'finishing cleanup', 0)
         }
 
@@ -51,11 +52,11 @@ class BranchRepairLogSpec extends Specification {
 
         where:
         shape << [
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.Answered(),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.Answered()),
             // FR11 of make-checkpoint-gate-durable: a gate is where a manual stage stops, not a repair.
-            new BranchShape.AwaitingApproval(),
+            new BranchShape.Run(new RunState.AwaitingApproval()),
             new BranchShape.Delivered()
         ]
     }
@@ -80,7 +81,7 @@ class BranchRepairLogSpec extends Specification {
     def "a missing epoch renders as none"() {
         expect:
         capture {
-            repairLog.classified('PROJ-1', new BranchShape.Parked(), null, 'completing the tracker write', 0)
+            repairLog.classified('PROJ-1', new BranchShape.Run(new RunState.Parked()), null, 'completing the tracker write', 0)
         }
         .first().formattedMessage.contains('epoch=none')
     }

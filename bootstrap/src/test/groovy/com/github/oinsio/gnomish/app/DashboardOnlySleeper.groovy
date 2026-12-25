@@ -18,6 +18,11 @@ import org.slf4j.MDC
  * and the dashboard's first wait past the horizon, parks until interrupted
  * ({@link InterruptOnlySleeper}), so no other loop turns over and a stop still cuts it short.
  *
+ * <p>A wait of a task's own thread — framed with a {@code taskId} and no {@code component} — returns
+ * at once: a real agent process runs under it, and {@code ProgressWait} has already spent the slice in
+ * a real join on that process's output. Parked, such a wait would never look at the output again, so
+ * an agent that ran longer than one slice would hang the drain.
+ *
  * <p>The frame is read from the {@code component} MDC key every supervised loop sets
  * (logging.md), the observable name of the thread — not a thread name or a private field.
  *
@@ -39,7 +44,11 @@ final class DashboardOnlySleeper implements Sleeper {
 
     @Override
     void sleep(Duration duration) {
-        if (MDC.get(MdcAwareThread.COMPONENT_KEY) == DaemonComponent.DASHBOARD.key()) {
+        def component = MDC.get(MdcAwareThread.COMPONENT_KEY)
+        if (component == null && MDC.get(MdcAwareThread.TASK_ID_KEY) != null) {
+            return
+        }
+        if (component == DaemonComponent.DASHBOARD.key()) {
             // One dashboard worker at a time: a respawn waits its backoff on the dying thread.
             if (!clock.instant().plus(duration).isAfter(horizon)) {
                 clock.advance(duration)

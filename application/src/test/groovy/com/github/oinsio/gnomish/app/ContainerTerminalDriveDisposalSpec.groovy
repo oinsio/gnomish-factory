@@ -1,16 +1,16 @@
 package com.github.oinsio.gnomish.app
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -41,13 +41,13 @@ class ContainerTerminalDriveDisposalSpec extends Specification implements RunCha
         support.persistence() >> { persistence }
         support.workspace() >> new FakeWorkspace()
         support.pieces(_, _) >> null
-        support.readFinalState() >> TaskState.atStageStart('build')
+        support.readFinalState() >> StartStates.at('build')
     }
 
     private void drive(ScriptedConsoleIO io = new ScriptedConsoleIO(), Verdict verdict = new Verdict.Pass(null, [])) {
         ContainerTerminalDrive.run(assemblyRunningLoop(executor, io, verdict), support,
                 new RunOrder(CLONE_DIR, null, completingPipeline(), false),
-                CONTEXT, TaskState.atStageStart('build'), OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)), null)
+                CONTEXT, StartStates.at('build'), OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)), null)
     }
 
     // FR11, NFR-R2: runner start sweeps environments a dead instance left labelled, BEFORE the run

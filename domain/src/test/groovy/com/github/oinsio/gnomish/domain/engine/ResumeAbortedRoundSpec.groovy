@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
@@ -29,7 +30,7 @@ class ResumeAbortedRoundSpec extends ResumeMatrixSpecBase {
         priorBuiltin.scripted << new Verdict.CannotVerify(UntrustedText.subprocess('binary not found'), UntrustedText.subprocess('no such tool'))
         def priorPersistence = new InMemoryAttemptPersistence()
         priorPersistence.failOnCall = 2 // round 0 persists; round 1's persist throws
-        def prior = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE,
+        def prior = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE,
                 freshPorts(new ScriptedExecutor([completed(), completed()]), priorBuiltin,
                 priorPersistence, new RecordingEventListener()))
 

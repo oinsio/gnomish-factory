@@ -21,17 +21,17 @@ import java.util.Optional;
  *
  * <p>{@code HEAD} is refused rather than merely discouraged, and it is refused here rather than by
  * the resolver, because it is the one well-formed ref name that silently changes the tier's
- * meaning. git draws the same line for the same reason — {@code strbuf_check_branch_ref} refuses
- * {@code HEAD} as a branch name outright, so no remote can legitimately report one, and a remote
- * that does is reporting something this factory must not branch from. Every other lexical rule is
- * {@link RefNameSyntax}'s, unchanged: the name goes on to a refresh fetch as a refspec, and it is
- * subprocess output from a remote a human administers (NFR-S3).
+ * meaning. That the word is never a branch is {@link CheckoutName}'s rule, so no remote can
+ * legitimately report one, and a remote that does is reporting something this factory must not
+ * branch from. Every lexical rule is {@link RefNameSyntax}'s, unchanged: the name goes on to a
+ * refresh fetch as a refspec, and it is subprocess output from a remote a human administers
+ * (NFR-S3).
  *
  * <p>The manual tier is untouched: a human at a clone still reaches the local {@code HEAD} through
  * {@link BaseRefResolver#LOCAL_HEAD_REF}, which is the one place in the factory where that literal
  * remains legitimate. This type is about the tier that speaks for the remote.
  *
- * <p>Implements FR4, FR5, FR10, M2, NFR-S3 of add-base-ref-resolution.
+ * <p>Implements FR4, FR5, FR10, M2, NFR-S3 of add-base-ref-resolution; FR12 of fix-torn-pair-read.
  *
  * @param name the short branch name, {@code refs/heads/} already stripped; never blank, never
  *     {@code HEAD}, and always a well-formed ref name
@@ -62,11 +62,6 @@ public record DefaultBranch(String name) {
      */
     public static Optional<String> violation(String candidate) {
         Objects.requireNonNull(candidate, "candidate");
-        if (BaseRefResolver.LOCAL_HEAD_REF.equals(candidate)) {
-            return Optional.of("must not be '" + BaseRefResolver.LOCAL_HEAD_REF
-                    + "': git itself refuses it as a branch name, and an autonomous run that accepted it would"
-                    + " branch from the factory clone's checkout while reporting the remote's choice");
-        }
-        return RefNameSyntax.refNameViolation(candidate);
+        return CheckoutName.violation(candidate).or(() -> RefNameSyntax.refNameViolation(candidate));
     }
 }

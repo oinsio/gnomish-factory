@@ -5,7 +5,7 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 
 /**
  * FR4 of fix-terminal-receipt-convergence (task 3.4), container twin of {@link
@@ -43,7 +43,7 @@ class ContainerResumeDeliveredSpec extends ContainerResumeSpecBase {
     // Scenario: cli/manual-run / Completed task with a lost cleanup converges
     def "a second resume after a lost cleanup converged writes nothing"() {
         given: 'a completed task whose cleanup commit never landed'
-        repository.createTask(context('T-LOST'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository.createTask(context('T-LOST'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitTaskJson('T-LOST', new TaskOutcome.Completed(pipelineEndState(), FinalContextFixture.ANY), null)
         def tipBefore = tip('T-LOST')
 
@@ -81,7 +81,7 @@ class ContainerResumeDeliveredSpec extends ContainerResumeSpecBase {
     }
 
     private void deliveredBranch(String taskId) {
-        repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitStateAtPipelineEnd(taskId)
         commitTaskJson(taskId, new TaskOutcome.Completed(pipelineEndState(), FinalContextFixture.ANY), null)
         repository.finishCleanup(taskId)

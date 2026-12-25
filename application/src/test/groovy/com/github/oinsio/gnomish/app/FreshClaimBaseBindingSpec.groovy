@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
 import com.github.oinsio.gnomish.app.port.git.OriginContact
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.Designator
@@ -23,6 +25,7 @@ import com.github.oinsio.gnomish.baseref.BasePattern
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -42,7 +45,7 @@ class FreshClaimBaseBindingSpec extends Specification {
 
     private static final TaskRef REF = new TaskRef('PROJ-1')
     private static final Path ROOT = Paths.get('/repo')
-    private static final TaskState STATE = TaskState.atStageStart('build')
+    private static final TaskState STATE = StartStates.at('build')
     private static final TrustedBaseContext NO_ALLOWED_BASES = new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main'))
 
     private BaseRefGit baseRefGit = Mock()
@@ -201,11 +204,12 @@ class FreshClaimBaseBindingSpec extends Specification {
         def outcome = FreshClaimBaseBinding.bind(baseRefGit, ROOT, request, STATE, tracker)
 
         then:
-        1 * baseRefGit.refresh(ROOT, 'release/9.9') >> new BaseRefreshOutcome.Refused(UntrustedText.subprocess("origin holds no ref named 'release/9.9'"))
+        1 * baseRefGit.refresh(ROOT, 'release/9.9') >> new BaseRefreshOutcome.Refused(BaseRefusal.replaceable("origin holds no ref named 'release/9.9'.", 'Push the base.'))
 
         and:
         1 * tracker.park(REF, ParkReason.INFRA, { String report ->
             report.contains('PROJ-1') && report.contains('release/9.9') && report.contains('origin holds no ref')
+            && report.contains('Push the base. If that is not possible, name another base for this task')
         })
         0 * tracker.release(*_)
 
@@ -223,6 +227,7 @@ class FreshClaimBaseBindingSpec extends Specification {
         }
         event != null
         event.level == Level.ERROR
+        event.formattedMessage.contains("origin holds no ref named 'release/9.9'. Push the base. If that is not possible, name another base")
 
         cleanup:
         logs.detach()
@@ -346,7 +351,7 @@ class FreshClaimBaseBindingSpec extends Specification {
     def "resolve never calls the continuation when the refresh is refused"() {
         given:
         def request = new FreshClaimBaseBinding.Request('release/9.9', taskWithNoDesignator(), NO_ALLOWED_BASES)
-        baseRefGit.refresh(ROOT, 'release/9.9') >> new BaseRefreshOutcome.Refused(UntrustedText.subprocess('gone'))
+        baseRefGit.refresh(ROOT, 'release/9.9') >> new BaseRefreshOutcome.Refused(new BaseRefusal(UntrustedText.subprocess('gone'), new BaseRemedy.Replace()))
         def continuationCalled = false
 
         when:

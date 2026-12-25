@@ -25,7 +25,7 @@ class SandboxLifecycleKeptGuardDecisionSpec extends SandboxLifecycleDecisionSpec
         docker.runs == [
             DockerCommands.stop('gnomish-guard-k1-a1')
         ]
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
         verdicts*.category() == [
             SweepVerdictCategory.STOPPED_ORPHAN
         ]
@@ -40,7 +40,7 @@ class SandboxLifecycleKeptGuardDecisionSpec extends SandboxLifecycleDecisionSpec
 
         then: 'nothing is acted on: the aged reaper removes it with the key triple of its box'
         docker.runs.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
         verdicts*.category() == [
             SweepVerdictCategory.KEPT_UNDER_THRESHOLD
         ]

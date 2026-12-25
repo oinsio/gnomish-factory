@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
@@ -118,7 +119,7 @@ abstract class PendingRoundFlowSpecBase extends RoundFlowSpecBase {
         def ports = new EnginePorts(enginePort(stageRounds), new RecordingEventListener(), observed(persistence), assembly.time,
                 assembly.sandbox == null ? AttemptDelivery.assumedDelivered() : assembly.sandbox.attemptDelivery(),
                 described.executors(), stageRounds.identity())
-        new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), TaskState.atStageStart('build'), workspace, ports)
+        new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), StartStates.at('build'), workspace, ports)
     }
 
     // Hooks of a spec whose checks need more: the law (criteria), the agent binary (a judge), the box (a

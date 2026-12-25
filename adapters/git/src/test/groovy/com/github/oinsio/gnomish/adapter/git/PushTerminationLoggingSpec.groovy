@@ -36,7 +36,7 @@ class PushTerminationLoggingSpec extends Specification {
         def runner = StalledPush.timingOut()
         def events = LogCaptureSupport.capture(BestEffortPush, Level.INFO) {
             new BestEffortPush(runner.git).pushBestEffort(
-            TASK_ID, 'implement', 1, tempDir, BRANCH, readyBoundary(runner), 'HEAD~1')
+            TASK_ID, 'implement', 1, tempDir, BRANCH, readyBoundary(runner), new TipAdvance('0' * 40, StalledPush.TIP))
         }
 
         then:
@@ -92,6 +92,6 @@ class PushTerminationLoggingSpec extends Specification {
      */
     private HostBranchProbe readyBoundary(StalledPush push) {
         push.headBranch = BRANCH
-        new HostBranchProbe(push.git, tempDir, BRANCH)
+        new HostBranchProbe(push.git, tempDir, TASK_ID)
     }
 }

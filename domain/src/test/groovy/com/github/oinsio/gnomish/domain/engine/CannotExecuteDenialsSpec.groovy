@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -85,7 +86,7 @@ class CannotExecuteDenialsSpec extends Specification {
 
     private TaskOutcome runWith(ExecutionResult reported) {
         executor.scripted << reported
-        new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports()) as TaskOutcome
+        new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports()) as TaskOutcome
     }
 
     // FR1: a round killed before its close hands its drained denials out on its failed result,

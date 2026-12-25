@@ -3,8 +3,8 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.branch.ForeignRangeGate;
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
+import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
-import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.MissingObjectException;
 import java.nio.file.Path;
@@ -72,9 +72,9 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
         git.branches().reconcileRemote(cloneDir, taskId, "resume-start");
 
         var support = containerTakeSupport.containerSupportFactory().create(cloneDir, taskId, definition, List.of());
-        TaskRecord content;
+        RecordedTask recorded;
         try {
-            content = support.readTaskJson();
+            recorded = support.readRecordedTask();
         } catch (MissingObjectException absent) {
             // The branch's own cleanup commit (FR15 of add-git-workflow) removed .gnomish-task/ from
             // the tip on Completed, so the bare-object read finds no blob there. That is the
@@ -84,16 +84,7 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
             log.debug("no task.json at the tip of the branch for {}: delivered and cleaned up", taskId, absent);
             return null;
         }
-        MDC.put(taskIdMdcKey, content.context().taskId());
-        return new ContainerResumeBootstrap(
-                taskId,
-                content.context(),
-                content.outcome(),
-                content.lastEscalation(),
-                support,
-                branch,
-                content.baseCommit(),
-                content.trackerWritePending(),
-                content.pin());
+        MDC.put(taskIdMdcKey, recorded.record().context().taskId());
+        return new ContainerResumeBootstrap(taskId, recorded, support, branch);
     }
 }

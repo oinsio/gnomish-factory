@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 
 /**
@@ -21,7 +21,7 @@ class GitResumeBootstrapAdoptionSpec extends GitResumeSpecBase {
         addRemote(cloneDir, 'origin', bare.toString())
         gitOutput(cloneDir, 'push', 'origin', 'HEAD:refs/heads/main')
         repository().createTask(context('PROJ-30'), TaskStart.commit(cloneDir, 'HEAD'),
-                TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+                TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def worktree = expectedWorktree('PROJ-30')
         taskGit.branches().pushClosingBestEffort(worktree, 'PROJ-30')
         def originTip = gitOutput(bare, 'rev-parse', 'refs/heads/gnomish/PROJ-30').trim()

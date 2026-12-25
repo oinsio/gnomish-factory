@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -52,7 +53,7 @@ final class CommandEngineHarness {
     }
 
     /** Runs the one-stage pipeline of {@code './gradlew build'} from {@code initial}, checked by one built-in check. */
-    TaskOutcome run(Map<String, Object> settings = [:], TaskState initial = TaskState.atStageStart('build')) {
+    TaskOutcome run(Map<String, Object> settings = [:], TaskState initial = StartStates.at('build')) {
         def launch = { ProcessBuilder builder, StdinSource stdin ->
             def next = processes.removeFirst()
             if (next instanceof IOException) {

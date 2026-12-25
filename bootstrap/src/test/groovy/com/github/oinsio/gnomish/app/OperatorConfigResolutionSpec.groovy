@@ -106,6 +106,35 @@ class OperatorConfigResolutionSpec extends Specification {
         ]
     }
 
+    // FR18 of model-task-run-aggregate (design D21): the box inventory reads the runtime only, so
+    // it resolves no project wherever it runs, a directory no project registers included
+    // Scenario: sandbox/sandbox-lifecycle / The inventory needs no project directory
+    def "FR18: #command resolves no project, refuses no unregistered directory and reads only the host file's block"() {
+        given:
+        harness.hostConfig('factory:\n  instance-name: from-host\n')
+        harness.projectConfig('widgets', 'factory:\n  instance-name: from-project\n')
+
+        when: 'run in a directory that is no clone of any project'
+        def loaded = harness.load(command)
+
+        then:
+        loaded.get('factory.instance-name') == 'from-host'
+        loaded.context.getBeanProvider(RegisteredClone).getIfAvailable() == null
+        harness.console.printed.isEmpty()
+
+        where:
+        command << [
+            ['boxes'],
+            ['boxes', '--project=widgets'],
+            [
+                'boxes',
+                'rm',
+                '--all',
+                '--dry-run'
+            ]
+        ]
+    }
+
     // FR3, D9: a bare project show reports the clone --dir resolved
     def "D9: a bare project show resolves its --dir"() {
         expect:

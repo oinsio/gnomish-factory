@@ -4,10 +4,10 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -91,7 +91,7 @@ class ContainerGitModeRunnerSpec extends Specification implements BareGitRepoFix
         def runner = new ContainerGitModeRunner(
                 newAssembly(input, output, FakeAgentSupport.propertiesFor('plain-round')), TaskGitFixture.real(), factory,
                 LiveConsoleIO.onStdout())
-        runner.run(new RunOrder(cloneDir, base, pipeline(), false), context(taskId), TaskState.atStageStart('build'))
+        runner.run(new RunOrder(cloneDir, base, pipeline(), false), context(taskId), StartStates.at('build'))
     }
 
     private static InputStream lines(String... answers) {
@@ -139,7 +139,7 @@ class ContainerGitModeRunnerSpec extends Specification implements BareGitRepoFix
 
         then:
         thrown(AbortedException)
-        readBack('T-NOBASE').readTaskJson().baseCommit() == head
+        readBack('T-NOBASE').readRecordedTask().record().baseCommit() == head
     }
 
     // FR3: an explicit --base is used verbatim instead of HEAD — the two commits are made to
@@ -157,7 +157,7 @@ class ContainerGitModeRunnerSpec extends Specification implements BareGitRepoFix
 
         then:
         thrown(AbortedException)
-        def baseCommit = readBack('T-BASE').readTaskJson().baseCommit()
+        def baseCommit = readBack('T-BASE').readRecordedTask().record().baseCommit()
         baseCommit == rootSha
         baseCommit != head
     }
@@ -172,7 +172,7 @@ class ContainerGitModeRunnerSpec extends Specification implements BareGitRepoFix
 
         then:
         thrown(AbortedException)
-        readBack('T-DRIVE').readTaskJson().outcome() instanceof RecordedOutcome.Aborted
+        readBack('T-DRIVE').readRecordedTask().record().outcome() instanceof RecordedOutcome.Aborted
     }
 
     private static PrintStream sink() {

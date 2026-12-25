@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
@@ -34,7 +35,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
 
         when: 'the run starts from a state positioned at stage2 (stage1 already done in an earlier run)'
         def outcome = new Engine().run(pipeline(stage1, stage2, stage3), CONTEXT,
-                TaskState.atStageStart('test'), WORKSPACE,
+                StartStates.at('test'), WORKSPACE,
                 freshPorts(executor, builtin, new InMemoryAttemptPersistence(), new RecordingEventListener()))
 
         then: 'the run completes at the pipeline end'
@@ -69,7 +70,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
         priorBuiltin, priorPersistence, new RecordingEventListener())
 
         and: 'a prior run reaches a mid-retry state persisted after the SECOND quality failure'
-        def prior = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, priorPorts)
+        def prior = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, priorPorts)
         prior instanceof TaskOutcome.Aborted
         def resumeState = priorPersistence.entries[1].state // durable state after round 1 (two failures)
         resumeState.attemptsUsed() == 2
@@ -97,7 +98,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
 
     // FR9/FR8 (post-pause resume); M3, FR2, FR3 of make-checkpoint-gate-durable: a two-stage
     //     pipeline whose first stage is MANUAL pauses at its gate; a run from the gate pauses
-    //     again and runs nothing; a run from the state approveGate yields starts stage2 at round
+    //     again and runs nothing; a run from the state the approval transition yields starts stage2 at round
     //     zero (never re-running stage1) and completes.
     def "a post-pause resume starts at the next stage"() {
         given: 'a two-stage pipeline whose first stage is a manual checkpoint'
@@ -106,7 +107,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
         def definition = pipeline(stage1, stage2)
 
         and: 'a first run pauses on the manual stage, held at its gate'
-        def paused = new Engine().run(definition, CONTEXT, TaskState.atStageStart('build'), WORKSPACE,
+        def paused = new Engine().run(definition, CONTEXT, StartStates.at('build'), WORKSPACE,
                 freshPorts(new ScriptedExecutor([completed()]), new ScriptedCheckRounds(),
                 new InMemoryAttemptPersistence(), new RecordingEventListener()))
         paused instanceof TaskOutcome.Paused
@@ -126,7 +127,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
 
         when: 'a THIRD run resumes from the approved state'
         def resumeExecutor = new ScriptedExecutor([completed()])
-        def resumed = new Engine().run(definition, CONTEXT, paused.finalState().approveGate(definition), WORKSPACE,
+        def resumed = new Engine().run(definition, CONTEXT, paused.finalState().approved(definition), WORKSPACE,
                 freshPorts(resumeExecutor, new ScriptedCheckRounds(),
                 new InMemoryAttemptPersistence(), new RecordingEventListener()))
 
@@ -153,7 +154,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
         priorBuiltin, priorPersistence, new RecordingEventListener())
 
         and: 'a prior run escalates CannotVerify with the round recorded unburned and persisted'
-        def prior = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, priorPorts)
+        def prior = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, priorPorts)
         prior instanceof TaskOutcome.Escalated
         prior.report() instanceof EscalationReport.CannotVerify
         def resumeState = priorPersistence.entries[0].state // durable state after the CannotVerify round
@@ -173,7 +174,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
         def resumeExecutor = new ScriptedExecutor([completed()])
         def resumeBuiltin = new ScriptedCheckRounds()
         resumeBuiltin.scripted << new Verdict.Pass(null, [])
-        def resumed = new Engine().run(pipeline(stageDef), CONTEXT, resumeState.resetAttempts(), WORKSPACE,
+        def resumed = new Engine().run(pipeline(stageDef), CONTEXT, resumeState.resumed(), WORKSPACE,
                 freshPorts(resumeExecutor, resumeBuiltin, new InMemoryAttemptPersistence(), new RecordingEventListener()))
 
         then: 'the stage runs from round zero with no feedback and advances the pipeline to completion'
