@@ -14,8 +14,14 @@
 # Host only, for now: no sandbox image is built for this repository yet, and its E2E suites
 # need a Docker daemon (Testcontainers), which a box does not offer. Gnome processes therefore
 # run on this machine, as you: your files, your network, no egress guard, no resource limits.
-# Needs the build toolchain on the host (Java 25, git, Docker for the E2E suites). Without
-# CLAUDE_CODE_OAUTH_TOKEN the agent uses this machine's `claude` login.
+# Needs the build toolchain on the host (Java 25, git, Docker for the E2E suites).
+#
+# The agent does not use this machine's `claude` login. Each round runs with a fresh
+# CLAUDE_CONFIG_DIR, so ~/.claude never reaches it, and a round without a credential ends
+# with "Not logged in". Run `claude setup-token` once and put the token it prints in
+# secrets/CLAUDE_CODE_OAUTH_TOKEN of this project's folder (mode 600), or export
+# CLAUDE_CODE_OAUTH_TOKEN where the factory starts. It needs no env-passthrough entry
+# (docs/guides/operator-guide-sandbox.md, "Agent authentication on the host").
 factory:
   bindings:
     default: host

@@ -39,13 +39,19 @@ round; where it is silent, the command decides.
    change's proposal, design or delta specs". Verify each subagent's red spec and run
    yourself before you record the fix.
 4. **Where the resolution goes.** Instead of the command's dated file, write the
-   record of step 5 to `temporary-docs/gnomish/<task>/fix-code.md`, in English,
+   record of step 6 to `temporary-docs/gnomish/<task>/fix-code.md`, in English,
    keeping its layout exactly: a check matches its `### <N> — applied|rejected`
    entries against the audit's numbering and reads their fields.
 5. **No recommendations.** An audit with an empty Recommendations section still gets a
-   record (`None.`, then Other edits and Verification), and `./gradlew check` must
-   still pass.
-6. **What a human must decide leaves through the escalation exit**, not through a
+   record (`None.`, then Refactoring owed, Other edits and Verification), and
+   `./gradlew check` must still pass.
+6. **Refactoring owed is recorded, never fixed.** The command's step 4 copies every
+   `O<N>` item of the audit into `docs/refactoring-register.md`. That file is the only
+   trace of these findings after the cleanup stage removes the reports, and the pull
+   request lists what you added to it. Do the copy yourself, not through a subagent,
+   and edit no code for these items. A check matches every item of the audit against
+   an entry heading `### <change> O<N>: …` in the register.
+7. **What a human must decide leaves through the escalation exit**, not through a
    rejection alone: a recommendation that is right but needs the plan changed, or a
    defect that cannot be fixed within the rules. Then:
    1. run `echo "$GNOMISH_DECISION_FILE"` to learn where the decision file goes;

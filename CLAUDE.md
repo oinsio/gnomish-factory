@@ -56,6 +56,7 @@ Active changes: `openspec/changes/`. Archived: `openspec/changes/archive/` (immu
 | `spec-mismatch.md`      | code cannot meet the spec     | Five answers before the question; no scenario narrowed as a fix; `/architect` first |
 | `review-recommendations.md` | review reports            | Recommendation format, worth-fixing tests, resolution record |
 | `plain-writing.md`      | every text written            | Words before codes, the word instead of the dash, short sentences |
+| `code-clarity.md`       | production code, its review   | Five signs of unclear code; refactoring owed in `docs/refactoring-register.md` |
 | `stage-description.md`  | stage docs                    | IDEF0/ICOM + Quality Control format for pipeline stages    |
 | `proposal-format.md`    | `openspec/**/proposal.md`     | Required sections and format for PRD                       |
 | `delta-specs.md`        | `openspec/**/specs/**`        | Delta spec format with ADDED/MODIFIED/REMOVED              |

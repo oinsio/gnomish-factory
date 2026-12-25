@@ -8,8 +8,9 @@ the project's `/audit-implementation` command, in `quick` mode, on the change na
 in its `## Implementation Audit:` heading. That command —
 `.claude/commands/audit-implementation.md` — defines what the audit checks and the
 severities; `.claude/rules/review-recommendations.md` defines the recommendation
-format and when an item is worth fixing. Read both first and judge the report
-against them. A check before you has already confirmed the change name, the
+format and when an item is worth fixing; `.claude/rules/code-clarity.md` defines the
+five signs of unclear code and the form of an item of refactoring owed. Read all three
+first and judge the report against them. A check before you has already confirmed the change name, the
 sections, that every recommendation carries its Problem, Impact, Fix and Fix risk
 lines, and that the Verdict follows from the severities. Do not recount them.
 
@@ -26,7 +27,9 @@ cites; decide from the source, not from the report's wording.
 2. **Impact.** A concrete failure follows if it stays: wrong or missing behaviour, a
    task claimed but not done, a rule of `.claude/rules/` broken, an untested path, a
    fail-open. "Cleaner", "more idiomatic", "more robust" with no failure behind it is
-   no impact.
+   no impact. A clarity item is the one exception, and only when it names a sign of
+   `code-clarity.md` and its evidence really shows that sign: open every location it
+   lists and count them yourself.
 3. **Worth the cost.** The fix is not larger, riskier or more disruptive than the gap.
 4. **No harm.** The Fix agrees with the change's plan (proposal, design, delta specs),
    `openspec/specs/`, the accepted ADRs, `CLAUDE.md` and `.claude/rules/`; its Fix risk
@@ -39,6 +42,24 @@ cites; decide from the source, not from the report's wording.
 A recommendation that fails test 1, 2, 4 or 5 must be removed; one that fails test 3
 or 6 must be removed or downgraded. Any such recommendation fails the round.
 
+## Every item of refactoring owed
+
+Go through every `O<N>` item of the `### Refactoring owed` section the same way.
+
+7. **The sign is there.** The evidence exists and shows the sign the item names, at the
+   count `code-clarity.md` asks for. For sign 5 the reader's answer is quoted, and it
+   really is wrong about the code.
+8. **It belongs to this change.** The change added an occurrence of the sign. A sign
+   the change only passes by is not its finding.
+9. **It is in the right place.** Its fix really is larger than the change. An item
+   whose fix edits only code the change added or rewrote, and needs no new design
+   decision, should have been a recommendation, where the next stage fixes it.
+10. **The Pickup is a condition**, never a time, and the Direction names a shape, not
+   "refactor this".
+
+An item that fails test 7 or 8 must be removed; one that fails test 9 must become a
+recommendation; one that fails test 10 must be rewritten. Any such item fails the round.
+
 ## The report as a whole
 
 - **Tasks.** Every task of the change's `tasks.md` has a verdict with `file:line`
@@ -50,14 +71,18 @@ or 6 must be removed or downgraded. Any such recommendation fails the round.
   a test, no violation of `.claude/rules/` in the touched code (single-owner sweeps,
   lock scope, crash consistency, logging, parameter and file-size limits), no
   fail-open — without a recommendation. Fail this only for a missed issue that would
-  itself be CRITICAL or WARNING.
+  itself be CRITICAL or WARNING. A sign of `code-clarity.md` of WARNING severity that
+  the change added, with neither a recommendation nor an item of refactoring owed, is
+  such a miss: check the public methods the change added or rewrote for signs 1 to 3
+  yourself.
 - **Not an escalation in disguise.** An implementation that departs from the plan so
   far that the recommendations amount to "rebuild it" should have been escalated
-  (`.gnomish/stages/review-code/instructions.md`, item 6).
+  (`.gnomish/stages/review-code/instructions.md`, item 7).
 
 ## Your verdict
 
-Name every recommendation you reject by its number, with the test it fails and what
+Name every recommendation and every item of refactoring owed you reject by its number
+(`R4`, `O2`), with the test it fails and what
 the source actually says — "R4: remove — fails 5, testing.md allows @DoNotMutate only
 for the three listed reasons"; "R7: downgrade to SUGGESTION — Impact is naming only".
 The next attempt acts on your list item by item. Report every violation, not the

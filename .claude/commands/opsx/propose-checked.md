@@ -89,7 +89,10 @@ following additional constraints injected into the execution:
    this change and the judgement written down the same way. Silence about a met deferral is a
    format violation: `fix-envelope-medium` NG1 deferred the host/container write-path
    unification "to a later change", nothing picked it up, and task 3.3 of
-   `fix-terminal-receipt-convergence` met the gap as a race.
+   `fix-terminal-receipt-convergence` met the gap as a race. The scout reads
+   `docs/refactoring-register.md` the same way: an entry whose evidence names a file the
+   change will touch is met, and the change takes it up as a preparatory task or re-defers it
+   in its Non-Goals with the entry's heading (`code-clarity.md`, "The register").
 
 8. **Rule edits are the operator's.** When the change needs a file under `.claude/` or
    `.gnomish/` edited, the generated artifacts take the form of `.claude/rules/rule-edits.md`:

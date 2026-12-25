@@ -77,6 +77,17 @@ verify:
       done
       printf '%s\n' "$body" | grep -qE "(Closes|Fixes|Resolves) #$issue([^0-9]|$)" \
         || problems="$problems\n- the body does not close the task's issue: add 'Closes #$issue'"
+      # Refactoring owed (.claude/rules/code-clarity.md): what the review found and this
+      # change does not fix is named where the person who merges reads it.
+      base=$(jq -r '.baseCommit // empty' .gnomish-task/task.json 2>/dev/null || true)
+      owed=0
+      if [ -n "$base" ]; then
+        owed=$(git diff "$base" HEAD -- docs/refactoring-register.md | grep -cE '^\+### ' || true)
+      fi
+      if [ "$owed" -gt 0 ]; then
+        printf '%s\n' "$body" | grep -qx '## Refactoring owed' \
+          || problems="$problems\n- the branch adds $owed entr(ies) to docs/refactoring-register.md, but the body has no '## Refactoring owed' section listing them"
+      fi
       if [ -n "$problems" ]; then
         printf 'pull request #%s:%b\n' "$(printf '%s' "$prs" | jq -r '.[0].number')" "$problems"
         echo "fix it with gh pr edit, never a second pull request"
