@@ -34,7 +34,7 @@ class RegisteredTakeRouteSpec extends TakeResumeSpecBase {
     }
 
     private TakeLoadedBranchRoutes<ResumeBootstrap> loadedRoutes() {
-        def mechanics = new HostResumeMechanics(newTakeResumeRunner(), taskGit, registeredClone, pipeline(AdvancementMode.MANUAL))
+        def mechanics = new HostResumeMechanics(newTakeResumeRunner(), taskGit, registeredClone)
         new TakeLoadedBranchRoutes<>(mechanics, new TakeDecisionResume<>(mechanics), taskGit,
                 VirtualTimeRetries.terminalWrite())
     }

@@ -29,14 +29,14 @@ import spock.lang.Specification
  */
 class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes {
 
-    static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
+    static final BranchLocation TRACKING = new BranchLocation.RemoteTracking(new BranchLocation.OriginRead.Observed('a' * 40, Optional.of('a' * 40)))
     static final BranchAdoption.Adopted ADOPTED = new BranchAdoption.Adopted('PROJ-1')
     static final Path WORKTREE = Path.of('/tmp/gnomish-worktrees/PROJ-1')
 
     TaskBranchGit branches = Mock(TaskBranchGit)
     TaskWorktreeGit worktrees = Mock(TaskWorktreeGit)
     TaskStoreGit store = Stub(TaskStoreGit) {
-        readTaskRecord(WORKTREE, 'PROJ-1') >> Optional.of(freshRecord())
+        readRecordedTask(WORKTREE, 'PROJ-1') >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
     }
 
     private TaskGit git() {
@@ -103,7 +103,7 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
     def "FR8: the container take bootstrap hands the owner's answer on in its bundle"() {
         given:
         def support = Stub(SandboxRunSupport) {
-            readTaskJson() >> freshRecord()
+            readRecordedTask() >> LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build'))
         }
         def containers = new ContainerTakeSupport(null, { cloneDir, taskId, definition, creds ->
             support
@@ -126,8 +126,7 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
         def boxStore = Mock(TaskLifecycleStore)
         def support = Mock(SandboxRunSupport) {
             taskRepository() >> boxStore
-            readTaskJson() >> recordWith(new RecordedOutcome.Completed())
-            readStateOrInitial(_) >> StartStates.at('build')
+            readRecordedTask() >> LoadedBranchFixtures.documents(recordWith(new RecordedOutcome.Completed()), StartStates.at('build'))
         }
         def console = new ScriptedConsoleIO()
         def runner = new ContainerResumeRunner(

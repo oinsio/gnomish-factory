@@ -12,9 +12,11 @@ import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
 import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
+import com.github.oinsio.gnomish.app.port.git.RecordedTask
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
+import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.git.WorktreeSalvager
@@ -91,6 +93,11 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
      */
     Closure<Optional<TaskState>> stateRead = { Optional.of(recordedState) }
 
+    /** What the one read of the registered commit answers: {@code record}, and the state beside it. */
+    private Optional<RecordedTask> tip(TaskRecord record) {
+        Optional.of(new RecordedTask(record, stateRead.call()))
+    }
+
     Tracker tracker = Mock(Tracker)
     TaskLifecycleStore lifecycleStore = Mock(TaskLifecycleStore)
     TaskBranchGit branches = Stub(TaskBranchGit)
@@ -137,8 +144,8 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
             // the terminal boundary reads no answer from it.
             return null
         }
-        def record = store.readTaskRecord(CLONE_DIR, taskId).orElseThrow()
-        def answer = RunRepositoryDouble.answer(record.run(stateRead.call().orElseThrow()), taskId, command)
+        def tip = store.readRecordedTask(CLONE_DIR, taskId).orElseThrow()
+        def answer = RunRepositoryDouble.answer(tip.record().run(tip.state().orElseThrow()), taskId, command)
         if (answer instanceof RunChange.Applied) {
             landed = (answer as RunChange.Applied).run()
         }
@@ -157,7 +164,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
 
     /** The shared routing table (TakeDispositionResume) over HOST mechanics — design D8. */
     private TakeDispositionResume chainOver(TakeResumeRunner runner, TaskGit git) {
-        def mechanics = new HostResumeMechanics(runner, git, registeredClone, completingPipeline())
+        def mechanics = new HostResumeMechanics(runner, git, registeredClone)
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
     }
 
@@ -185,7 +192,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def executor = new ScriptedExecutor([completedRound()])
         // FR5 of fix-envelope-medium: the cleanup commit took the whole envelope off the tip, so
         // the read answers empty. That empty IS the route — no cause chain is inspected.
-        store.readTaskRecord(_, _) >> Optional.empty()
+        store.readRecordedTask(_, _) >> Optional.empty()
         tracker.fetchTask(_) >> heldByUs()
         branches.readDelivered(_, _) >> new DeliveredRecord.Read(new DeliveredBranchState(
                         new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), StartStates.at('build')))
@@ -238,7 +245,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     def "resumes a pre-contract tip at the first stage instead of failing"() {
         given: 'a branch whose task.json reads back but whose state.json is absent'
         def executor = new ScriptedExecutor([completedRound()])
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> { tip(recordWith(null, null, false)) }
         stateRead = { Optional.<TaskState> empty() }
         tracker.fetchTask(_) >> heldByUs()
 
@@ -257,7 +264,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     // or shutdown hiccup finish a task the engine never ran.
     def "lets a tip read that did not run to its exit propagate"() {
         given:
-        store.readTaskRecord(_, _) >> {
+        store.readRecordedTask(_, _) >> {
             throw new BranchTipUnavailableException('refs/heads/gnomish/PROJ-1', 'show', 'TIMEOUT')
         }
 
@@ -274,7 +281,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     def "reconciles an orphaned park without running the engine"() {
         given:
         def executor = new ScriptedExecutor([completedRound()])
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Paused('build'), null, true))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Paused('build'), null, true))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -295,7 +304,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         def executor = new ScriptedExecutor([completedRound()])
         recordedState = CheckpointMechanicsFixtures.gatedAt('build')
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Paused('build'), null, false))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Paused('build'), null, false))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -326,7 +337,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         def executor = new ScriptedExecutor([completedRound()])
         recordedState = CheckpointMechanicsFixtures.gatedAt('build')
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> { tip(recordWith(null, null, false)) }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -354,7 +365,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         def resolved = []
         baseRefGit = recordingResumingBaseRefGit(resolved)
-        store.readTaskRecord(_, _) >> Optional.of(recordPinnedTo('release/1.18'))
+        store.readRecordedTask(_, _) >> { tip(recordPinnedTo('release/1.18')) }
         tracker.fetchTask(_) >> heldByUsNamingConflictingBase()
 
         when:
@@ -381,7 +392,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
         ])
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -402,7 +415,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     // Scenario: tracker/github-tracker / Kill between branch append and acknowledge
     def "FR12: an answered branch whose acknowledge never landed re-drives just the acknowledge"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWithDecision('use postgres'))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWithDecision('use postgres'))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -424,7 +439,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     // FR12: the same branch whose acknowledge did land pays one read and writes nothing.
     def "FR12: an answered branch whose acknowledge already landed re-posts nothing"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWithDecision('use postgres'))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWithDecision('use postgres'))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -445,7 +462,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         def executor = new ScriptedExecutor([completedRound()])
         recordedState = state
-        store.readTaskRecord(_, _) >> Optional.of(recordWithDecision('an earlier answer'))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWithDecision('an earlier answer'))
+        }
         tracker.fetchTask(_) >> heldByUs()
         tracker.collectDecisions(REF) >> []
 
@@ -479,7 +498,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
         ])
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -505,7 +526,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     // define-executor-contract: a BudgetExhausted park resumes the same way.
     def "resumes a #report.class.simpleName escalation on the return alone, appending no decision"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -538,7 +561,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     def "FR7: consumes an infrastructure park through the resumed write before resuming"() {
         given:
         def report = new EscalationReport.CannotExecute(UntrustedText.subprocess('adapter crashed'), [])
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -564,7 +589,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
             ensureWorktree(_, _) >> worktree
             salvage(worktree) >> salvager
         }
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> { tip(recordWith(null, null, false)) }
         tracker.fetchTask(_) >> heldByUs()
         def ownGit = new TaskGit(store, branches, ownWorktrees, HostGitRounds.NONE, baseRefGit, new ClaimEpochBook())
         def runner = new TakeResumeRunner(
@@ -590,7 +615,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         def executor = new ScriptedExecutor([completedRound()])
         def report = new EscalationReport.AttemptsExhausted(3)
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, true))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Escalated(report), report, true))
+        }
         tracker.fetchTask(_) >> heldByUs()
 
         when:
@@ -611,7 +638,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
             UntrustedText.agent('postgres')
         ])
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        }
         recordedState = finalState
         tracker.fetchTask(_) >> heldByUs()
 
@@ -642,7 +671,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         book.issued(REF.id(), new ClaimEpoch(1))
         lostFlag.claimLost(REF, new ClaimEpoch(1), 'taken over')
         def held = new TaskGit(store, branches, worktrees, HostGitRounds.NONE, baseRefGit, book)
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> { tip(recordWith(null, null, false)) }
         tracker.fetchTask(_) >> heldByUs()
         def runner = new TakeResumeRunner(slotWiring(assemblyRunning(new ScriptedExecutor([completedRound()])),
         held, tracker, registeredClone, ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, lostFlag)))
@@ -660,7 +689,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     // it is cleared on confirmation whichever path wrote it.
     def "clears the pending marker when the engine's own run parks"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> { tip(recordWith(null, null, false)) }
         tracker.fetchTask(_) >> heldByUs()
         def runner = new TakeResumeRunner(slotWiring(
                         assemblyRunning(new ScriptedExecutor([

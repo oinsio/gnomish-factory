@@ -1,11 +1,9 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead.RegisterReading;
-import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
-import java.util.function.Function;
 
 /**
  * A host-mode closing commit — a round, a lifecycle transition, a salvage, the cleanup — made from
@@ -16,11 +14,13 @@ import java.util.function.Function;
  * register together: a kill anywhere before the transaction leaves an unreferenced object and both
  * refs where they were; after it, both name the commit.
  *
- * <p>The commit's parent is the task branch's tip, read with its register as one pair ({@link
- * FactoryRegisterRead#at}) under the compare-and-swap the transaction then holds both to; the caller
- * hands in the judgement of the range above the register for that reading — every host caller
- * {@link JudgedRange#hostUndefended}, since host mode judges no range at the register's move (design
- * D26 of harden-verification-integrity; {@code HostUndefendedRangeBoundarySpec}). The worktree stays consistent behind the transaction without a checkout: its
+ * <p>The commit's parent is the tip of the {@link RegisterReading} the caller took, and the
+ * transaction holds the branch and the register to that reading, so a pair that moved since lands
+ * nothing (design D7 of fix-torn-pair-read). The pair is never read here: a version read after the
+ * content was prepared checks nothing. The caller also hands in the judgement of the range above the
+ * register for that reading. Every host caller gives {@link JudgedRange#hostUndefended}, since host
+ * mode judges no range at the register's move (design D26 of harden-verification-integrity; {@code
+ * HostUndefendedRangeBoundarySpec}). The worktree stays consistent behind the transaction without a checkout: its
  * {@code HEAD} is the symbolic ref of the branch, so it follows; the index is the tree just
  * committed, and the working tree holds what was staged. A host gnome that switched its worktree to
  * another branch leaves {@code HEAD} there, as the evidence of what it did, and the closing commit
@@ -29,7 +29,7 @@ import java.util.function.Function;
  * as {@code git commit} does; an index whose tree equals the parent's is refused as "nothing to
  * commit", as {@code git commit} refuses it.
  *
- * <p>Implements FR13, NFR-S2 of tighten-spec-contract.
+ * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR8 of fix-torn-pair-read.
  */
 @UntrustedParser
 final class WorktreeClosingCommit {
@@ -46,12 +46,10 @@ final class WorktreeClosingCommit {
 
     private final GitRunner runner;
     private final FactoryRegister register;
-    private final FactoryRegisterRead pair;
 
     WorktreeClosingCommit(GitRunner runner) {
         this.runner = runner;
         this.register = new FactoryRegister(runner);
-        this.pair = new FactoryRegisterRead(runner);
     }
 
     /**
@@ -61,13 +59,13 @@ final class WorktreeClosingCommit {
      * @param worktree the task worktree, its index already staged
      * @param taskId the tracker's original taskId; names the branch and the register
      * @param message the commit message, the claim-epoch trailer already stamped
-     * @param judge the judgement the caller owes the range above the register, for the pair as read
-     *     here — on the host {@link JudgedRange#hostUndefended} (design D26 of
-     *     harden-verification-integrity)
+     * @param reading the pair as the caller read it: its tip is the commit's parent, and both refs
+     *     must still hold its values when the commit lands
+     * @param judged the judgement of the range above the register, made for {@code reading}
      * @return the commit that landed, or the step that failed
      */
-    Outcome commit(Path worktree, String taskId, String message, Function<RegisterReading, JudgedRange> judge) {
-        return close(worktree, taskId, message, false, judge);
+    Outcome commit(Path worktree, String taskId, String message, RegisterReading reading, JudgedRange judged) {
+        return close(worktree, taskId, message, false, reading, judged);
     }
 
     /**
@@ -77,8 +75,8 @@ final class WorktreeClosingCommit {
      * migrate-verify-to-executor-contract).
      */
     Outcome commitAllowingEmpty(
-            Path worktree, String taskId, String message, Function<RegisterReading, JudgedRange> judge) {
-        return close(worktree, taskId, message, true, judge);
+            Path worktree, String taskId, String message, RegisterReading reading, JudgedRange judged) {
+        return close(worktree, taskId, message, true, reading, judged);
     }
 
     private Outcome close(
@@ -86,27 +84,21 @@ final class WorktreeClosingCommit {
             String taskId,
             String message,
             boolean allowEmpty,
-            Function<RegisterReading, JudgedRange> judge) {
-        String branchRef = TaskBranchRefs.head(taskId);
-        RegisterReading reading;
-        try {
-            reading = pair.at(worktree, taskId, branchRef);
-        } catch (BranchTipUnavailableException unread) {
-            return new Outcome.Failed(
-                    "git rev-parse " + branchRef,
-                    UntrustedText.factory("task branch read: " + String.valueOf(unread.getMessage())));
-        }
+            RegisterReading reading,
+            JudgedRange judged) {
         String parent = reading.tip();
-        GitCommandResult base = runner.run(worktree, "rev-parse", parent + "^{tree}");
+        String parentTreeName = parent + "^{tree}";
+        String treeRead = "git rev-parse " + parentTreeName;
+        GitCommandResult base = runner.run(worktree, "rev-parse", parentTreeName);
         if (!base.succeeded()) {
-            return new Outcome.Failed("git rev-parse " + branchRef, base.failureDetail("task branch read"));
+            return new Outcome.Failed(treeRead, base.failureDetail("read of the parent's tree"));
         }
         // @UntrustedParser warrant (design D11): an object id git printed for the factory's own
         //     revision, refused unless it is one full object id (FR17 of
         //     fix-terminal-receipt-convergence), used as an equality subject.
         String parentTree = base.stdout().forParsing().strip();
         if (!VerifiedTip.isObjectId(parentTree)) {
-            return malformed("git rev-parse " + branchRef);
+            return malformed(treeRead);
         }
         GitCommandResult tree = runner.run(worktree, "write-tree");
         if (!tree.succeeded()) {
@@ -129,7 +121,7 @@ final class WorktreeClosingCommit {
         }
         GitCommandResult landed;
         try {
-            landed = register.close(worktree, taskId, commitId, reading, judge.apply(reading));
+            landed = register.close(worktree, taskId, commitId, reading, judged);
         } catch (IllegalStateException refused) {
             return new Outcome.Failed(
                     "closing ref transaction", UntrustedText.factory(String.valueOf(refused.getMessage())));

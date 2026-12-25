@@ -69,7 +69,7 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
             // clobbered. No environment in either mode: a history read and a tracker write.
             return new TakeReconcileFinish(git).deliverCompleted(order, retry);
         }
-        TaskState finalState = mechanics.readFinalState(branch);
+        TaskState finalState = branch.recorded().stateOrStart(order.run().definition());
         // The run state is asked of the state as recorded, the one the classifier asked (design D19
         // of model-task-run-aggregate). Every state has its own arm and there is no default, so a
         // run state added later fails the build here until it is routed.

@@ -139,7 +139,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
 
     def "FR13: openRound refuses, recording no token, when the branch tip cannot be resolved"() {
         given: 'the tip read fails while the environment still materializes'
-        def failing = new GitProcessRunner(gitFailingOn(tempDir, 'rev-parse').toString())
+        def failing = new GitProcessRunner(gitFailingOn(tempDir, 'show-ref').toString())
 
         when:
         new SandboxRoundEnvironmentSource(box, TestLaws.empty(), failing, cloneDir, TASK, rounds, new VirtualClock())

@@ -28,17 +28,23 @@ import spock.lang.Specification
  * so a park comment that fills the budget leaves through the real {@code GuardedPark} and the
  * comment budget backstop within the budget, the note whole, and the backstop cuts nothing.
  *
- * <p>The note is as long as a tracker's task id can make it: the branch name it carries twice is
- * bounded by nothing the fit can read, which is why no reserve is held back for it.
+ * <p>The note is as long as a tracker's task id can make it: the names built from the id are bounded
+ * by nothing the fit can read, which is why no reserve is held back for them. It is the longer of the
+ * two notes {@code ParkDeliveryNotes} of the git adapter writes, in that class's own words: the
+ * unverified one, whose check and push each name the branch and the register in full (FR10, UX3 of
+ * fix-torn-pair-read), so the id stands in it five times.
  */
 class ParkDeliveryNoteBudgetSpec extends Specification {
 
     static final TaskRef REF = new TaskRef('PROJ-1')
     static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
     static final Instant AT = Instant.parse('2026-12-07T10:00:00Z')
-    static final String BRANCH = 'gnomish/PROJ-1-' + 'b' * 1_500
-    static final String NOTE = "Note: origin is behind this park — branch ${BRANCH} could not be pushed; " +
-    "push ${BRANCH} before acting on it.".toString()
+    static final String TASK = 'PROJ-1-' + 'b' * 1_500
+    static final String BOTH_REFS = "refs/heads/gnomish/${TASK} refs/gnomish-factory/${TASK}"
+    static final String NOTE = "Note: this park's delivery to origin could not be verified — the push of branch " +
+    "gnomish/${TASK} was cut off on its deadline and origin did not answer the re-check, so the remote may or " +
+    "may not carry the recorded outcome. Check with (git ls-remote origin ${BOTH_REFS}) and push it from this " +
+    "machine (git push --atomic origin ${BOTH_REFS}) if it is missing, before resuming this task elsewhere."
     static final TaskContext DECIDED = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'),
     (1..60).collect {
         new Decision("decision ${it} " + 'd' * 600, 'build', 'tracker', AT, DecisionScope.TASK)

@@ -1,9 +1,11 @@
 package com.github.oinsio.gnomish.app
 
+import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.RunState
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -77,24 +79,39 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
         0 * tracker._
         left.isEmpty()
     }
-    // FR20 of harden-verification-integrity (D24): a tracking ref the locate's fetch could not
-    //     refresh is not origin's branch — it is neither classified, adopted nor cleaned
-    def "FR20: a tracking ref the locate could not refresh decides nothing"() {
+    // FR20 of harden-verification-integrity (D24): a tracking ref the locate's fetch did not
+    //     refresh is not origin's branch — it is neither classified, adopted nor cleaned. The same for
+    //     one origin carries and the fetch did not deliver (FR15, design D13 of fix-torn-pair-read).
+    def "FR20, FR15: a tracking ref the locate did not refresh decides nothing: #cause"() {
         given:
-        def unobserved = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1',
-                new BranchLocation.OriginRead.Unobserved(UntrustedText.factory('the touchpoint fetch exited 128')))
+        def stale = new BranchLocation.RemoteTracking(read)
+        def logs = LogCaptureSupport.attach(ClaimlessDeliveredCleanup, Level.DEBUG)
 
         when:
         def left = hostCleanup().converge(CLONE_DIR, TASK_REF, completingPipeline())
 
         then:
-        1 * branches.locate(CLONE_DIR, 'PROJ 1') >> unobserved
+        1 * branches.locate(CLONE_DIR, 'PROJ 1') >> stale
         0 * branches.classifyShape(*_)
         0 * branches.adopt(*_)
         0 * tracker._
         0 * hostStore._
         0 * worktreeDisposal._
         left.isEmpty()
+
+        and: 'the line names the task, the tracking ref and the reason'
+        logs.list*.formattedMessage == [
+            "delivered cleanup of PROJ 1 skipped: ${cause}, so the tracking ref" +
+            ' refs/remotes/origin/gnomish/PROJ-1 decides nothing (the touchpoint fetch exited 128)'
+        ]
+
+        cleanup:
+        logs?.detach()
+
+        where:
+        cause | read
+        'origin was not observed' | new BranchLocation.OriginRead.Unobserved('refs/remotes/origin/gnomish/PROJ-1', UntrustedText.factory('the touchpoint fetch exited 128'))
+        'the fetch did not deliver the branch' | new BranchLocation.OriginRead.Undelivered('refs/remotes/origin/gnomish/PROJ-1', UntrustedText.factory('the touchpoint fetch exited 128'))
     }
     // FR11, NFR-C2: only a CompletedUncleaned tip costs a tracker read; any other tip is adopted
     //     nothing, written nothing, and hands nothing back

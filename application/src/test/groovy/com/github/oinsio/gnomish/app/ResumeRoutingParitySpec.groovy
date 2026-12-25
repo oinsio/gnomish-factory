@@ -137,7 +137,9 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
             taskRepository(_) >> lifecycleStore(record)
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
             readRecordedState(_, _) >> Optional.of(RECORDED)
-            readTaskRecord(_, _) >> Optional.ofNullable(record)
+            readRecordedTask(_, _) >> Optional.ofNullable(record).map {
+                LoadedBranchFixtures.documents(it, RECORDED)
+            }
         }
         def worktrees = Stub(TaskWorktreeGit) {
             ensureWorktree(_, _) >> worktree
@@ -146,7 +148,7 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
         def git = new TaskGit(store, branches(), worktrees, HostGitRounds.NONE, resumingBaseRefGit(), new ClaimEpochBook())
         def clone = RegisteredCloneFixture.unregistered(tempDir.resolve('home'), CLONE_DIR)
         def runner = new TakeResumeRunner(slotWiring(assemblyRunning(executor), git, tracker, clone))
-        def mechanics = new HostResumeMechanics(runner, git, clone, completingPipeline())
+        def mechanics = new HostResumeMechanics(runner, git, clone)
         resume(new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite()),
                 tracker)
         [effects: effects, rounds: executor.requests.size()]
@@ -157,11 +159,11 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
         def tracker = recordingTracker(effects)
         def executor = new ScriptedExecutor([completedRound()])
         def support = Stub(SandboxRunSupport) {
-            readTaskJson() >> {
+            readRecordedTask() >> {
                 if (record == null) {
                     throw new MissingObjectException('no blob at .gnomish-task/task.json')
                 }
-                record
+                LoadedBranchFixtures.documents(record, RECORDED)
             }
             readFinalState() >> RECORDED
             taskRepository() >> lifecycleStore(record)

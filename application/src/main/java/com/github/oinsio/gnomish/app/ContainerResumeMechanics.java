@@ -36,11 +36,6 @@ record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, Pipeline
     }
 
     @Override
-    public TaskState readFinalState(ContainerResumeBootstrap branch) {
-        return branch.support().readFinalState();
-    }
-
-    @Override
     public void confirmTerminalWrite(Path cloneDir, ContainerResumeBootstrap branch) {
         branch.support().confirmTerminalWrite();
     }
@@ -62,7 +57,7 @@ record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, Pipeline
         return CheckpointApproval.approve(
                 branch.support().taskRepository(),
                 branch.taskId(),
-                readFinalState(branch),
+                branch.recorded().stateOrStart(order.run().definition()),
                 order.run().definition());
     }
 

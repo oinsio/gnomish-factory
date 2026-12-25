@@ -243,7 +243,9 @@ public interface RunAssembly {
      * @param binding which repository and tree the run's law is bound to; never null
      * @return the opened law; never null — its law commit is {@code null} where a working-tree
      *     binding's root resolves no checkout at all
-     * @throws UsageException when the binding names a revision the repository resolves to no commit
+     * @throws UsageException when the binding names a revision or a ref that resolves to no commit
+     * @throws com.github.oinsio.gnomish.gitobjects.GitObjectsException when git could not read the ref
+     *     the binding names
      */
     OpenedLaw openLaw(LawBinding binding);
 }

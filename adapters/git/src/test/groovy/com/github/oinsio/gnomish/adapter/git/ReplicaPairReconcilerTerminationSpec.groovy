@@ -15,8 +15,8 @@ import spock.lang.TempDir
  * {@code GitShowTipTerminationSpec} pins for the tip reader, applied to the reconciler. An
  * interrupted {@code merge-base} answers "not an ancestor" for a pair it never compared, which
  * classifies a merely BEHIND or AHEAD pair as DIVERGED and, under a live tenure, discards the local
- * line; an interrupted {@code rev-parse} can hand back a truncated tip with the same verdict; an
- * interrupted {@code update-ref} left the swap's outcome unknown — neither "won" nor "the tip
+ * line; an interrupted {@code show-ref} would hide the branch or its register; an interrupted
+ * {@code update-ref} left the swap's outcome unknown — neither "won" nor "the tip
  * moved" — and counting it as a losing pass turns a shutdown into a second-writer diagnosis.
  *
  * <p>Driven through the runner's port: a scripted git ({@link ScriptedGit}) that answers every
@@ -33,9 +33,18 @@ class ReplicaPairReconcilerTerminationSpec extends Specification {
         Optional.of(new ClaimEpoch(7L))
     } as ClaimEpochSource
 
-    def "FR8: an interrupted tip read is unavailability, never a missing pair"() {
+    def "FR8: an interrupted read of the branch's presence is unavailability, never a missing pair"() {
         when:
-        def thrown = interruptDuring(stallingOn('rev-parse'))
+        def thrown = interruptDuring(stallingOn('show-ref', '--exists'))
+
+        then:
+        thrown instanceof BranchTipUnavailableException
+    }
+
+    // FR2 of fix-torn-pair-read: the one read of the branch and its register.
+    def "FR8: an interrupted read of the pair is unavailability, never an absent register"() {
+        when:
+        def thrown = interruptDuring(stallingOn('show-ref', TaskBranchRefs.head('PROJ-1')))
 
         then:
         thrown instanceof BranchTipUnavailableException
@@ -73,7 +82,7 @@ class ReplicaPairReconcilerTerminationSpec extends Specification {
             }
         })
         reconciler.start()
-        git.awaitCall([stalling.command], reconciler)
+        git.awaitCall(stalling.command as List<String>, reconciler)
         reconciler.interrupt()
         reconciler.join(Duration.ofSeconds(30).toMillis())
         return thrown
@@ -84,20 +93,17 @@ class ReplicaPairReconcilerTerminationSpec extends Specification {
      * it answers — and then stalls until interrupted, the outcome no real repository can be asked
      * to produce on demand.
      */
-    private static Map stallingOn(String stalled) {
+    private static Map stallingOn(String... stalled) {
         def git = ScriptedGit.reftableClone()
-                .stalls([stalled], new CountDownLatch(1))
-                .answer(['fetch'], 0)
+                .stalls(stalled.toList(), new CountDownLatch(1))
+                .answer(['fetch'], ScriptedGit.fetched(
+                        'refs/remotes/origin/gnomish/PROJ-1': 'b' * 40,
+                        'refs/remotes/origin/gnomish-factory/PROJ-1': 'a' * 40))
                 .answer(['update-ref'], 0)
                 .answer(['merge-base'], 1)
-                .answer([
-                    'rev-parse',
-                    '--verify',
-                    '--quiet',
-                    'refs/remotes/origin/gnomish/PROJ-1'
-                ], 0, 'b' * 40 + '\n')
-                .answer(['rev-parse'], 0, 'a' * 40 + '\n')
+                .answer(['show-ref', '--exists'], 0)
+                .answer(['show-ref'], 0, "${'a' * 40} refs/gnomish-factory/PROJ-1\n${'a' * 40} refs/heads/gnomish/PROJ-1\n")
                 .answer([], 0)
-        [git: git, command: stalled]
+        [git: git, command: stalled.toList()]
     }
 }

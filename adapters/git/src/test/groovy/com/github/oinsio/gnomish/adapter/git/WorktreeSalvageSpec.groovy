@@ -89,7 +89,7 @@ class WorktreeSalvageSpec extends Specification implements BareGitRepoFixture {
         then:
         def e = thrown(GitSalvageFailedException)
         e.message.contains('PROJ-9')
-        e.message.contains('git rev-parse refs/heads/gnomish/PROJ-9')
+        e.message.contains('git show-ref refs/heads/gnomish/PROJ-9')
         currentHead(repo) == tipBefore
         runner.run(repo, 'rev-parse', '--verify', '--quiet', 'refs/gnomish-factory/PROJ-9').exitCode() != 0
     }
@@ -157,6 +157,7 @@ class WorktreeSalvageSpec extends Specification implements BareGitRepoFixture {
         given:
         def repo = initWorkingRepo(tempDir, 'clean-salvage')
         commit(repo, 'a.txt', 'first')
+        runner.run(repo, 'checkout', '-q', '-b', 'gnomish/PROJ-2')
         def tipBefore = runner.run(repo, 'rev-parse', 'HEAD').stdout().forParsing().trim()
         def salvage = new WorktreeSalvage(runner, repo, ClaimEpochSource.NONE)
 
@@ -282,6 +283,7 @@ class WorktreeSalvageSpec extends Specification implements BareGitRepoFixture {
         given: 'a leftover, plus the git index lock already held by another process — add/commit fail'
         def repo = initWorkingRepo(tempDir, 'locked')
         commit(repo, 'a.txt', 'first')
+        runner.run(repo, 'checkout', '-q', '-b', 'gnomish/PROJ-3')
         Files.writeString(repo.resolve('leftover.txt'), 'stale')
         new File(repo.toFile(), '.git/index.lock').text = 'held by another process'
         def salvage = new WorktreeSalvage(runner, repo, ClaimEpochSource.NONE)
@@ -292,5 +294,6 @@ class WorktreeSalvageSpec extends Specification implements BareGitRepoFixture {
         then:
         def ex = thrown(GitSalvageFailedException)
         ex.message.contains('PROJ-3')
+        ex.message.contains('git add -A')
     }
 }

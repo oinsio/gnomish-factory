@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
+import com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException;
 import com.github.oinsio.gnomish.app.port.git.UsageHistoryResult;
 import com.github.oinsio.gnomish.app.port.git.UsageRow;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
@@ -53,7 +54,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR14, NFR-C1 of add-git-workflow; FR16 of harden-task-branch-contract; FR13 of
  * tighten-spec-contract; FR14, FR18, FR19 of define-executor-contract; FR20 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR9, FR15 of fix-torn-pair-read.
  */
 public final class UsageHistoryWalker {
 
@@ -87,27 +88,41 @@ public final class UsageHistoryWalker {
      * @return {@link UsageHistoryResult.Found} with every detected round and the tip's recorded
      *     totals, {@link UsageHistoryResult.Unregistered} when no register names a commit of the
      *     branch, or {@link UsageHistoryResult.NotFound} when no branch exists anywhere for this task
+     * @throws BranchLocationUnavailableException if origin could not be asked whether the branch exists
+     * @throws BranchUndeliveredException if origin carries the branch, the fetch did not deliver it and
+     *     the clone holds no earlier copy (FR15 of fix-torn-pair-read)
      */
     public UsageHistoryResult walk(Path cloneDir, String taskId) {
         BranchLocation location = locator.locate(cloneDir, taskId);
-        String ref =
-                switch (location) {
-                    case BranchLocation.NotFound ignored -> null;
-                    case BranchLocation.Unavailable(UntrustedText reason) ->
-                        throw new BranchLocationUnavailableException(taskId, reason);
-                    case BranchLocation.Refused(UntrustedText report) ->
-                        throw new BranchLocationRefusedException(taskId, report);
-                    case BranchLocation.Local local -> local.ref();
-                    // Shown even when not refreshed, and said so (D24 of harden-verification-integrity).
-                    case BranchLocation.RemoteTracking tracking -> UnrefreshedTrackingRead.shown(taskId, tracking);
-                };
-        if (ref == null) {
-            return new UsageHistoryResult.NotFound();
-        }
-        Optional<RegisteredCommit> registered = register.registered(cloneDir, taskId);
+        return switch (location) {
+            case BranchLocation.NotFound ignored -> new UsageHistoryResult.NotFound();
+            case BranchLocation.Unavailable(UntrustedText reason) ->
+                throw new BranchLocationUnavailableException(taskId, reason);
+            case BranchLocation.Undelivered(UntrustedText reason) ->
+                throw new BranchUndeliveredException(taskId, reason);
+            case BranchLocation.Refused(UntrustedText report) ->
+                throw new BranchLocationRefusedException(taskId, report);
+            case BranchLocation.Local ignored -> walkFrom(cloneDir, taskId, register.registered(cloneDir, taskId));
+            // The register the location carries, never a later read of it by name (design D8 of
+            // fix-torn-pair-read).
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Observed seen) ->
+                walkFrom(cloneDir, taskId, FactoryRegisterRead.observedRegister(seen));
+            // Shown even when not refreshed, and said so (D24 of harden-verification-integrity).
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Unobserved unobserved) -> {
+                var _ = UnrefreshedTrackingRead.shown(taskId, unobserved);
+                yield walkFrom(cloneDir, taskId, register.registered(cloneDir, taskId));
+            }
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Undelivered undelivered) -> {
+                var _ = UnrefreshedTrackingRead.shown(taskId, undelivered);
+                yield walkFrom(cloneDir, taskId, register.registered(cloneDir, taskId));
+            }
+        };
+    }
+
+    private UsageHistoryResult walkFrom(Path cloneDir, String taskId, Optional<RegisteredCommit> registered) {
         if (registered.isEmpty()) {
             // throwable-not-subject: the absence is the classification; nothing was thrown.
-            log.debug("usage: no factory register names a commit of {}, so no round is recorded", ref);
+            log.debug("usage: no factory register names a commit of task {}, so no round is recorded", taskId);
             return new UsageHistoryResult.Unregistered();
         }
         TaskHistory history = TaskHistory.of(runner, cloneDir, registered.get());

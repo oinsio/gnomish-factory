@@ -132,11 +132,12 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
     /**
      * The shape of the branch at the remote-tracking ref the clone already holds, read without a
      * lookup: {@link #shape} locates first, and a locate of a branch with no local head runs the
-     * touchpoint fetch, which lands the register and would erase the posture it is asked about.
+     * touchpoint fetch, which lands the register and would erase the posture it is asked about. That
+     * posture is a tracking ref with no register beside it, so the location carries none.
      */
     String shapeAtHeldTracking(String taskId = TASK_ID) {
-        git.branches().classifyShape(projectDir, taskId, new BranchLocation.RemoteTracking(trackingRef(taskId),
-                new BranchLocation.OriginRead.Observed(gitOutput(projectDir, 'rev-parse', trackingRef(taskId)))))
+        git.branches().classifyShape(projectDir, taskId, new BranchLocation.RemoteTracking(
+                        new BranchLocation.OriginRead.Observed(gitOutput(projectDir, 'rev-parse', trackingRef(taskId)), Optional.empty())))
                 .label()
     }
 

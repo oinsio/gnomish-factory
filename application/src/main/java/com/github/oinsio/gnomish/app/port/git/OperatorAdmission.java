@@ -14,7 +14,7 @@ import java.util.Objects;
  * range — the two answers the operator is told apart — and {@link RangeRefused} found one that
  * fails the gnome range rule; none of the three moved a ref.
  *
- * <p>Implements FR22 of harden-verification-integrity.
+ * <p>Implements FR22 of harden-verification-integrity; FR10 of fix-torn-pair-read.
  */
 public sealed interface OperatorAdmission {
 
@@ -67,13 +67,26 @@ public sealed interface OperatorAdmission {
      *
      * @param register the registered commit the range stands on, where origin's branch goes back to
      * @param tip the tip the range ends at
+     * @param refs the two refs the operator puts back on {@code register}; never null
      * @param violation the violation's own sentence, naming the commit; never null
      */
-    record RangeRefused(String register, String tip, UntrustedText violation) implements OperatorAdmission {
+    record RangeRefused(String register, String tip, PairRefs refs, UntrustedText violation)
+            implements OperatorAdmission {
         public RangeRefused {
+            Objects.requireNonNull(refs, "refs");
             Objects.requireNonNull(violation, "violation");
         }
     }
+
+    /**
+     * The full names of the two refs a task's record moves together, for a command the operator
+     * runs by hand (design D9 of fix-torn-pair-read). The git adapter owns both spellings and hands
+     * them over here, so this layer spells neither.
+     *
+     * @param branch the task branch's head, the same name in the clone and at origin
+     * @param register the task's factory register, the same name in the clone and at origin
+     */
+    record PairRefs(String branch, String register) {}
 
     /** Whether origin took the pair the command pushed. */
     sealed interface Delivery {

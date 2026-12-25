@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -22,6 +23,10 @@ class FetchRefusalSpec extends Specification {
      * library, whose fetch-refusing presets print exactly this (ADR 0015: one spelling).
      */
     static final String FETCH_REFUSAL = StandIn.data('stderr-fetch#fetch-fsck-refusal')
+
+    /** What both reports say between the thing fetched and the instruction. */
+    private static final String REFUSED = ", but the fetch was refused by object validation: object ${OBJECT} " +
+    'failed validation check missingEmail. The fetched history holds an object git will not accept'
 
     /** {@code git clone --no-local} under {@code transfer.fsckObjects=true}, git 2.55.0. */
     static final String CLONE_REFUSAL = """\
@@ -82,24 +87,26 @@ fatal: fetch-pack: invalid index-pack output
         'the summary alone' | 'fatal: fsck error in packed object\n' | "git reported 'fsck error in packed object' and named no object"
     }
 
-    // FR5: the operator's report around the clause is one sentence too — the three sites that
-    //     park on a refusal name only what was fetched and what the operator may do instead.
-    def "FR5: the operator report is worded once — #remedy"() {
+    // FR5: the operator's report around the clause is worded once, for a task branch and for a base.
+    def "FR5: the operator report of a task branch names the refused object and what to do"() {
         given:
         def refusal = FetchRefusal.parse(UntrustedText.subprocess(FETCH_REFUSAL)).get()
 
-        when:
-        def report = refusal.report('The task branch gnomish/PROJ-1 was found on origin', remedy)
+        expect:
+        refusal.report('The task branch gnomish/PROJ-1 was found on origin').forLog() ==
+                'The task branch gnomish/PROJ-1 was found on origin' + REFUSED +
+                '; inspect it on origin (git fsck) before returning the task to work.'
+    }
 
-        then:
-        report.forLog() == "The task branch gnomish/PROJ-1 was found on origin, but the fetch was refused by " +
-                "object validation: object ${OBJECT} failed validation check missingEmail. The fetched history " +
-                "holds an object git will not accept; inspect it on origin (git fsck) ${words}."
+    // FR12 of fix-torn-pair-read (design D11): the way on without this base depends on the reader.
+    def "FR12: the refusal of a base carries its remedy apart from the reason"() {
+        given:
+        def refusal = FetchRefusal.parse(UntrustedText.subprocess(FETCH_REFUSAL)).get()
 
-        where:
-        remedy | words
-        FetchRefusal.Remedy.NAME_ANOTHER_BASE | 'or name a base that does not reach it'
-        FetchRefusal.Remedy.BEFORE_RETURNING_THE_TASK | 'before returning the task to work'
+        expect:
+        refusal.refusalOfBase("The base branch 'develop' was found on origin") == BaseRefusal.replaceable(
+                "The base branch 'develop' was found on origin" + REFUSED + '.',
+                'Inspect the object on origin (git fsck) and repair the history that holds it.')
     }
 
     def "NFR-O2: both fields stay carriers of the subprocess family"() {

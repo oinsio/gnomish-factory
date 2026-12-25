@@ -108,7 +108,7 @@ class HostRoundEnvelopeSpec extends Specification implements RegisteredRoundFixt
         registeredId(cloneDir, TASK) == tip
         fileAt(tip, '.gnomish-task/state.json') == fileAt(registered, '.gnomish-task/state.json')
         !fileAt(tip, '.gnomish-task/task.json').contains('forged')
-        store.readTaskRecord(worktree(), TASK).get().outcome().getClass().simpleName == 'Aborted'
+        store.readRecordedTask(worktree(), TASK).get().record().outcome().getClass().simpleName == 'Aborted'
         gitOutput(cloneDir, 'log', '--format=%s', "${registered}..${tip}").readLines().size() == 3
     }
 

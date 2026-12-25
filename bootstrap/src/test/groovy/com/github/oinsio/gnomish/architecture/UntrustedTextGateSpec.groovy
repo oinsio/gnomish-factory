@@ -173,6 +173,10 @@ class UntrustedTextGateSpec extends Specification {
         'a describe answer\'s version into the verdict that it carries no control character',
         'com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch':
         'a failed harvest fetch\'s stderr into the failure class it belongs to',
+        // FR3, NFR-S1 of fix-torn-pair-read (design D2): what a touchpoint fetch itself said it landed.
+        'com.github.oinsio.gnomish.adapter.git.FetchReport':
+        'a fetch --porcelain line into the new object id of the one local ref asked for, held to the' +
+        ' shape of a full object id, or empty',
         'com.github.oinsio.gnomish.adapter.git.FetchRefusal':
         'a transfer\'s stderr into the fsck message id and object git refused, or empty',
         'com.github.oinsio.gnomish.sandbox.environment.BoxGitFloor':
@@ -203,8 +207,10 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.adapter.git.DecisionCommitWalk':
         'a --format=%H log into the list of task.json-touching commit ids, handed back to git as revisions;' +
         ' the one named in the note is the object id git printed',
-        'com.github.oinsio.gnomish.adapter.git.HostBranchProbe':
-        'symbolic-ref output into whether HEAD is on the task branch (a boolean)',
+        // FR12, NFR-S1 of fix-torn-pair-read (design D11): the read of HEAD behind RefLookup.
+        'com.github.oinsio.gnomish.adapter.git.HeadRead':
+        'symbolic-ref output into the full ref name HEAD names, handed back to git or compared with the' +
+        ' factory\'s own name of the task branch',
         'com.github.oinsio.gnomish.adapter.git.OriginRemote':
         'remote get-url output into the origin URL, or empty',
         // FR20 of migrate-verify-to-executor-contract (design D21): the walk from a registered pending
@@ -226,6 +232,14 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.adapter.git.SalvageMerge':
         'hash-object and merge-tree output into the empty tree\'s and the merged tree\'s object ids,' +
         ' handed back to git, and the conflicted paths, which go back into a carrier through the log exit',
+        // FR12, NFR-S1 of fix-torn-pair-read (design D11): the read of one exact name behind RefLookup.
+        'com.github.oinsio.gnomish.adapter.git.ShownRef':
+        'a show-ref --verify line into the object id of the one name asked for, held to the shape of a' +
+        ' full object id and to the exact name',
+        // FR1, NFR-S1 of fix-torn-pair-read (design D1): the one read of a task's branch and register.
+        'com.github.oinsio.gnomish.adapter.git.ShownPair':
+        'show-ref output into the two object ids of a task\'s branch and its register, each held to the' +
+        ' shape of a full object id and to the exact ref name asked for',
         'com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck':
         'a registered commit\'s subject into the snapshot\'s or pending commit\'s stage, round and round token; the answer' +
         ' file it reads at the token path is the document itself, handed raw to the one answer read that mints it',

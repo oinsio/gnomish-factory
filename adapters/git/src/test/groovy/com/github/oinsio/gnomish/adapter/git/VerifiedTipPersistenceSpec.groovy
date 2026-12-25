@@ -46,14 +46,26 @@ class VerifiedTipPersistenceSpec extends Specification implements BareGitRepoFix
         box.materialize(BRANCH, null)
     }
 
-    private GitProcessRunner blindToTips() {
-        new GitProcessRunner(gitFailingOn(tempDir, 'rev-parse').toString())
+    /** A git that cannot read the {@code HEAD} of a worktree. */
+    private GitRunner blindToHead() {
+        new OneStepAnswers(new GitProcessRunner(), { List a ->
+            a == [
+                'symbolic-ref',
+                '--quiet',
+                'HEAD'
+            ]
+        }, GitCommandResult.of(128, '', GIT_FAILURE_STDERR))
+    }
+
+    /** A git that cannot read any ref by its name: the quarantine, the task's branch and its register. */
+    private GitProcessRunner blindToRefs() {
+        new GitProcessRunner(gitFailingOn(tempDir, 'show-ref').toString())
     }
 
     // Scenario: git/git-task-persistence / A blank tip is never recorded
     def "FR13: a snapshot whose tip cannot be resolved records no attempt commit"() {
         given:
-        def snapshotStep = new EnvironmentRoundSnapshot(box, blindToTips(), cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
+        def snapshotStep = new EnvironmentRoundSnapshot(box, blindToRefs(), cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
         new File(box.workingCopy.toFile(), 'work.txt').text = 'gnome work'
 
         when:
@@ -86,7 +98,7 @@ class VerifiedTipPersistenceSpec extends Specification implements BareGitRepoFix
         new EnvironmentRoundSnapshot(box, new GitProcessRunner(), cloneDir, closed).snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
         def persistence = new EnvironmentAttemptPersistence({
             -> Optional.of(box)
-        }, blindToTips(), cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
+        }, blindToRefs(), cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
 
         when:
         persistence.persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'implement', 1), []).key()),
@@ -112,7 +124,7 @@ class VerifiedTipPersistenceSpec extends Specification implements BareGitRepoFix
         def key = new AttemptKey(TASK, 'implement', 0)
 
         when:
-        new GitAttemptPersistence(blindToTips(), worktree, TASK, ClaimEpochSource.NONE, cell, new VirtualClock())
+        new GitAttemptPersistence(blindToHead(), worktree, TASK, ClaimEpochSource.NONE, cell, new VirtualClock())
                 .persist(TASK, RoundStates.recorded(key), new ToolTrace(key, []))
 
         then: 'infrastructure, carrying git\'s words'

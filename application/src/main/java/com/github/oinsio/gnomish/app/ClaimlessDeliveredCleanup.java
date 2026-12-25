@@ -27,8 +27,9 @@ import org.slf4j.LoggerFactory;
  * <ol>
  *   <li><b>locate</b> — the task-branch port's {@link TaskBranchGit#locate}, whose touchpoint fetch
  *       lands a tracking-only branch and its register in place; any answer but a local or a
- *       remote-tracking branch (never created, merged and deleted, origin unanswered, refused)
- *       leaves nothing here to clean, so the mode is never planned for a task that has no branch;
+ *       remote-tracking branch leaves nothing here to clean, so the mode is never planned for a
+ *       task that has no branch. A tracking ref the fetch did not refresh decides nothing either,
+ *       and that includes a copy the clone still holds of a branch deleted at origin;
  *   <li><b>classify at the register</b> over that same location ({@link TaskBranchGit#classifyShape(
  *       Path, String, BranchLocation)}), so the decision, the adoption and the caller's report rest
  *       on one lookup and one touchpoint fetch (NFR-C2);
@@ -50,7 +51,8 @@ import org.slf4j.LoggerFactory;
  * the state no later locate refetches (NG5). The caller names it; the quarantine owner keeps it
  * (FR12). Every other tip is left alone with one DEBUG line.
  *
- * <p>Implements FR4, FR8, FR11, FR12, NFR-C2 of fix-terminal-receipt-convergence.
+ * <p>Implements FR4, FR8, FR11, FR12, NFR-C2 of fix-terminal-receipt-convergence; FR15 of
+ * fix-torn-pair-read.
  */
 public final class ClaimlessDeliveredCleanup {
 
@@ -136,13 +138,24 @@ public final class ClaimlessDeliveredCleanup {
             log.debug("delivered cleanup of {} skipped: the clone holds no task branch ({})", taskId, location);
             return Optional.empty();
         }
-        // A tracking ref the locate's fetch could not refresh decides nothing (design D24 of
+        // A tracking ref the locate's fetch did not refresh decides nothing (design D24 of
         // harden-verification-integrity): it is not origin's branch, so nothing is adopted or
         // cleaned on it, and the next tick's locate asks origin again.
         if (location
-                instanceof BranchLocation.RemoteTracking(String ref, BranchLocation.OriginRead.Unobserved(var why))) {
+                instanceof BranchLocation.RemoteTracking(BranchLocation.OriginRead.Unobserved(String ref, var why))) {
             log.debug(
                     "delivered cleanup of {} skipped: origin was not observed, so the tracking ref {} decides nothing ({})",
+                    taskId,
+                    ref,
+                    why.forLog());
+            return Optional.empty();
+        }
+        // The same when origin carries the branch and the fetch did not deliver it (design D13 of
+        // fix-torn-pair-read).
+        if (location
+                instanceof BranchLocation.RemoteTracking(BranchLocation.OriginRead.Undelivered(String ref, var why))) {
+            log.debug(
+                    "delivered cleanup of {} skipped: the fetch did not deliver the branch, so the tracking ref {} decides nothing ({})",
                     taskId,
                     ref,
                     why.forLog());
@@ -181,7 +194,8 @@ public final class ClaimlessDeliveredCleanup {
             TrackerTask observed,
             PipelineDefinition definition) {
         // Design D9, D11: a branch held only as a remote-tracking ref becomes local through the one
-        // owner. Over these two locations the owner answers a local branch; Nowhere is not among them.
+        // owner. The owner answers Nowhere only when it had to locate the branch again and origin no
+        // longer carries it: nothing is left to clean.
         if (git.branches().adopt(cloneDir, taskId, location) instanceof LocalTaskBranch branch) {
             medium(cloneDir, taskId, definition).cleanUpIfFinished(cloneDir, branch, observed);
         }

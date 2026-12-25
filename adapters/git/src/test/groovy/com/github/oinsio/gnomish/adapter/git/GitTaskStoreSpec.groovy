@@ -40,8 +40,12 @@ import spock.lang.TempDir
  */
 class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, TaskSeedFixture, StalledReadGit {
 
-    /** One envelope read: the task's register, then the file at the registered commit. */
-    private static final List<String> READ = ['rev-parse', 'show']
+    /** One envelope read: the task's register, the commit it peels to, then the file at that commit. */
+    private static final List<String> READ = [
+        'show-ref',
+        'rev-parse',
+        'show'
+    ]
 
     @TempDir
     Path tempDir
@@ -105,12 +109,13 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
 
         when:
         def read = store.readRecordedState(worktreeFor('PROJ-3'), 'PROJ-3')
-        def record = store.readTaskRecord(worktreeFor('PROJ-3'), 'PROJ-3')
+        def record = store.readRecordedTask(worktreeFor('PROJ-3'), 'PROJ-3')
 
         then:
         read == Optional.of(state)
-        record.get().context().taskId() == 'PROJ-3'
-        record.get().context().title().forLog() == 'Fix it'
+        record.get().record().context().taskId() == 'PROJ-3'
+        record.get().record().context().title().forLog() == 'Fix it'
+        record.get().state() == read
     }
 
     // Scenario: git/git-task-persistence / Absence and unavailability are distinct answers
@@ -120,7 +125,7 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
 
         expect: 'absence is a value — the routing decision it feeds belongs to the caller, not to a cause chain'
         store.readRecordedState(worktree, 'PLAIN-1') == Optional.empty()
-        store.readTaskRecord(worktree, 'PLAIN-1') == Optional.empty()
+        store.readRecordedTask(worktree, 'PLAIN-1') == Optional.empty()
     }
 
     def "FR1 of fix-envelope-medium: a worktree file that differs from the tip does not move the answer"() {
@@ -138,7 +143,7 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
     }
 
     // Scenario: git/git-task-persistence / A stale worktree does not change what resume reads
-    def "readTaskRecord answers the tip when a killed predecessor removed the envelope from the worktree"() {
+    def "readRecordedTask answers the tip when a killed predecessor removed the envelope from the worktree"() {
         given: 'FR1 of fix-envelope-medium: a completed task whose tip carries the Completed envelope'
         def state = seedTask('PROJ-6', 'Fix it')
         def worktree = worktreeFor('PROJ-6')
@@ -149,11 +154,11 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
         assert runner.run(worktree, 'show', 'HEAD:.gnomish-task/task.json').exitCode() == 0
 
         when:
-        def record = store.readTaskRecord(worktree, 'PROJ-6')
+        def record = store.readRecordedTask(worktree, 'PROJ-6')
 
         then: 'the read resolves at HEAD, so it answers what the branch records — not what the disk happens to hold'
-        record.get().context().taskId() == 'PROJ-6'
-        record.get().outcome() instanceof RecordedOutcome.Completed
+        record.get().record().context().taskId() == 'PROJ-6'
+        record.get().record().outcome() instanceof RecordedOutcome.Completed
     }
 
     // Scenario: git/git-task-persistence / Absence and unavailability are distinct answers
@@ -166,7 +171,7 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
         Throwable thrown = null
         def reader = new Thread({
             try {
-                stalled.readTaskRecord(stallDir, 'PROJ-1')
+                stalled.readRecordedTask(stallDir, 'PROJ-1')
             } catch (Throwable t) {
                 thrown = t
             }
@@ -181,9 +186,10 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
     }
 
     // NFR-P1 of fix-envelope-medium, as FR13 of tighten-spec-contract moved the read to the
-    //     registered commit: the register names the commit and one show reads the file there —
-    //     still no file read from the worktree.
-    def "NFR-P1 of fix-envelope-medium: each read resolves the register and shows one file, reading no file from the worktree"() {
+    //     registered commit: the register names the commit and one show reads each file there —
+    //     still no file read from the worktree. FR8 of fix-torn-pair-read: the read of both documents
+    //     finds the register once.
+    def "NFR-P1 of fix-envelope-medium: each read finds the register once and shows the files it answers, reading none from the worktree"() {
         given:
         seedTask('PROJ-7', 'Fix it')
         def worktree = worktreeFor('PROJ-7')
@@ -194,18 +200,18 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
         assert runner.run(worktree, 'rm', '-r', EnvelopePaths.DIR_NAME).exitCode() == 0
 
         when:
-        def record = counting.readTaskRecord(worktree, 'PROJ-7')
+        def record = counting.readRecordedTask(worktree, 'PROJ-7')
 
         then:
-        record.get().context().taskId() == 'PROJ-7'
-        recordedSubcommands(log) == READ
+        record.get().record().context().taskId() == 'PROJ-7'
+        recordedSubcommands(log) == READ + 'show'
 
         when:
         def state = counting.readRecordedState(worktree, 'PROJ-7')
 
         then:
         state.isPresent()
-        recordedSubcommands(log) == READ + READ
+        recordedSubcommands(log) == READ + 'show' + READ
     }
 
     def "usageHistory delegates to UsageHistoryWalker and returns the walked history"() {

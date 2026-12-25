@@ -27,9 +27,14 @@ import org.jspecify.annotations.Nullable;
  * <p><b>Which outcomes signal.</b> {@link BaseRefreshOutcome.Refreshed} and {@link
  * ResumeBaseOutcome.Bound} confirm a refresh <em>only when their {@link OriginContact} says origin
  * was contacted</em>; the {@code Unavailable} arm of either opens the gate, already sanitized by
- * the gate itself. A {@code Refused} arm signals nothing: origin answered, but no base was
- * refreshed. {@link #discoverDefaultBranch} and {@link #probe} pass through untouched — discovery
+ * the gate itself. A {@code Refused} arm signals nothing: no base was refreshed, and a refusal does
+ * not say that origin answered, because a base called {@code HEAD} and a clone with no {@code origin}
+ * are refused before origin is asked. {@link #discoverDefaultBranch} and {@link #probe} pass through untouched — discovery
  * is a startup read that precedes the gate, and the probe IS the gate's own recovery check.
+ *
+ * <p>A ref the clone could not read is thrown by the delegate and leaves here unchanged, with no signal:
+ * it says nothing of origin, and no probe of origin could close a gate it opened (FR14 of
+ * fix-torn-pair-read).
  *
  * <p><b>Why the contact fact and not the success arm.</b> A success arm answers "is the base
  * bound", not "did origin answer": a commit-pinned base the clone already holds, and a resume in a
@@ -41,7 +46,7 @@ import org.jspecify.annotations.Nullable;
  * signal-outage-gate-on-origin-contact).
  *
  * <p>Implements FR14, D9 of add-base-ref-resolution; FR2, FR3 of
- * signal-outage-gate-on-origin-contact.
+ * signal-outage-gate-on-origin-contact; FR14 of fix-torn-pair-read.
  *
  * @param delegate the real base-ref capability every read is forwarded to; never null
  * @param gate the gate the slot's reads report to — the SAME instance the feed consults; never
@@ -61,7 +66,7 @@ record RemoteOutageSignalingBaseRefGit(BaseRefGit delegate, DaemonCondition gate
             case BaseRefreshOutcome.Refreshed(var _, var _, var _, OriginContact contact) -> confirm(contact);
             case BaseRefreshOutcome.Unavailable(UntrustedText reason) -> gate.openOnFailure(reason.forLog());
             case BaseRefreshOutcome.Refused _ -> {
-                // origin answered; nothing about its reachability changed either way.
+                // A refusal does not say whether origin was asked, so it is no signal about origin.
             }
         }
         return outcome;
@@ -74,7 +79,7 @@ record RemoteOutageSignalingBaseRefGit(BaseRefGit delegate, DaemonCondition gate
             case ResumeBaseOutcome.Bound(var _, var _, OriginContact contact) -> confirm(contact);
             case ResumeBaseOutcome.Unavailable(UntrustedText reason) -> gate.openOnFailure(reason.forLog());
             case ResumeBaseOutcome.Refused _ -> {
-                // origin answered; nothing about its reachability changed either way.
+                // A refusal does not say whether origin was asked, so it is no signal about origin.
             }
         }
         return outcome;

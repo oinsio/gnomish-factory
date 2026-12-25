@@ -120,7 +120,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         given:
         def branches = Mock(TaskBranchGit)
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> {
+            readRecordedTask() >> {
                 throw new MissingObjectException('no blob at .gnomish-task/task.json')
             }
         }
@@ -153,7 +153,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                             taskContext(), StartStates.at('build')))
         }
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> {
+            readRecordedTask() >> {
                 throw new MissingObjectException('no blob at .gnomish-task/task.json')
             }
         }
@@ -179,7 +179,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> {
+            readRecordedTask() >> {
                 throw new IllegalStateException('object store on fire')
             }
         }
@@ -205,7 +205,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, [])
+            readRecordedTask() >> LoadedBranchFixtures.documents(new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, []), StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
@@ -238,7 +238,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, [])
+            readRecordedTask() >> LoadedBranchFixtures.documents(new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, []), gated)
             readFinalState() >> gated
         }
         tracker.fetchTask(_) >> heldByUs()
@@ -273,8 +273,8 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Paused('build'), null, false, BasePin.UNPINNED, [])
+            readRecordedTask() >> LoadedBranchFixtures.documents(new TaskRecord(
+                    taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Paused('build'), null, false, BasePin.UNPINNED, []), gated)
             readFinalState() >> gated
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
@@ -294,7 +294,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             it instanceof RunCommand.Approve && it.gate() == new Position.AwaitingApproval('build')
         }) >> { String id, RunCommand command ->
             calls << 'approve'
-            def answer = RunRepositoryDouble.answer(builtSupport.readTaskJson().run(gated), id, command)
+            def answer = RunRepositoryDouble.answer(builtSupport.readRecordedTask().record().run(gated), id, command)
             assert (answer as RunChange.Applied).run().state().position() == new Position.PipelineEnd()
             answer
         }
@@ -319,7 +319,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, [])
+            readRecordedTask() >> LoadedBranchFixtures.documents(new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, []), StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
@@ -350,8 +350,8 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         }
         def report = new EscalationReport.AttemptsExhausted(3)
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, true, BasePin.UNPINNED, [])
+            readRecordedTask() >> LoadedBranchFixtures.documents(new TaskRecord(
+                    taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, true, BasePin.UNPINNED, []), StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
         }
         tracker.fetchTask(_) >> heldByUs()
@@ -386,8 +386,8 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         }
         def store = Mock(TaskLifecycleStore)
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Completed(), null, false, BasePin.UNPINNED, [])
+            readRecordedTask() >> LoadedBranchFixtures.documents(new TaskRecord(
+                    taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Completed(), null, false, BasePin.UNPINNED, []), StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             taskRepository() >> store
         }
@@ -423,8 +423,8 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             fenceParkDelivery(_, _) >> new ParkDeliveryVerdict.Delivered()
         }
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Paused('build'), null, true, BasePin.UNPINNED, [])
+            readRecordedTask() >> LoadedBranchFixtures.documents(new TaskRecord(
+                    taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Paused('build'), null, true, BasePin.UNPINNED, []), StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
         }
         tracker.fetchTask(_) >> heldByUs()
@@ -454,7 +454,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         RunChange answer = null
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> record
+            readRecordedTask() >> LoadedBranchFixtures.documents(record, StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
@@ -504,7 +504,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false,
                 new BasePin('release/1.18', BaseRefKind.BRANCH, BaseRule.CONFIGURED_DEFAULT), [])
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> record
+            readRecordedTask() >> LoadedBranchFixtures.documents(record, StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             taskRepository() >> Stub(TaskLifecycleStore) {
                 apply(_, _) >> { String id, RunCommand command ->
@@ -546,7 +546,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def record = new TaskRecord(
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> record
+            readRecordedTask() >> LoadedBranchFixtures.documents(record, StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
@@ -593,7 +593,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def record = new TaskRecord(
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> record
+            readRecordedTask() >> LoadedBranchFixtures.documents(record, StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             taskRepository() >> Stub(TaskLifecycleStore) {
                 apply(_, _) >> { String id, RunCommand command ->
@@ -632,7 +632,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         RunChange answer = null
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> record
+            readRecordedTask() >> LoadedBranchFixtures.documents(record, StartStates.at('build'))
             readFinalState() >> StartStates.at('build')
             taskRepository() >> repository
         }

@@ -33,10 +33,11 @@ import java.util.List;
  * caller of branch/worktree creation in this sequence: a second, independent creation attempt
  * here would race it and see a spurious "already exists" on its own first call.
  *
- * <p>{@code GitTaskRepository#createTask} throws {@link GitTaskRepositoryException} for both an
- * already-existing branch and an unresolved {@code --base}; {@link #run} remaps that exception to
- * a {@link UsageException} (exit code 2) here: this is a fresh run, not a resume, so either
- * condition names an operator mistake the run cannot proceed past, not a resumable one.
+ * <p>{@code GitTaskRepository#createTask} throws {@link GitTaskRepositoryException} for an
+ * already-existing branch, for an unresolved {@code --base} and for a step that failed; {@link #run}
+ * remaps that exception to a {@link UsageException} (exit code 2) through {@code
+ * GitFreshTaskSupport#createTask}, whose message says which of the three the operator can mend with
+ * another argument: this is a fresh run, not a resume, so none of them is resumable.
  *
  * <p>Task 4.5 (NFR-S2, workspace hygiene): pointing the workspace at the worktree here does not,
  * by itself, risk a host round's answer file or logs entering the round commit. Both are already

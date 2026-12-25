@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.gittransfer.GitTransfer;
 import com.github.oinsio.gnomish.gittransfer.Refspec;
 import com.github.oinsio.gnomish.gittransfer.TransferSource;
 import com.github.oinsio.gnomish.subprocess.Termination;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -21,13 +20,15 @@ import java.util.regex.Pattern;
  * later, far inside git's prune grace, and a ref would only be one more thing to clean up
  * ({@code docs/adr/0006-base-refresh-fetch.md}).
  *
- * <p>A remote that refuses fetch-by-SHA is a task-level park, not an outage: protocol v2 takes any
- * want and the public forges all serve it, so a refusal is a self-hosted server's configuration
- * ({@code uploadpack.allowAnySHA1InWant}) and no retry will change it. The refusal is told apart
- * from an outage by the same rule the rest of the refresh uses — the object is read back, and a
- * remote that answered but declined leaves the invocation exited rather than killed.
+ * <p>A fetch that failed while origin answers is a task-level park, not an outage. It is told apart from
+ * an outage by the same rule the rest of the refresh uses: the object is read back, and origin is asked
+ * a second question. Two causes remain, and nothing here separates them. Origin may refuse
+ * fetch-by-SHA: protocol v2 takes any want and the public forges all serve it, so that is a self-hosted
+ * server's configuration ({@code uploadpack.allowAnySHA1InWant}). Or the clone could not store what
+ * origin sent. The report gives git's words and names both ({@link UndeliveredBase}).
  *
- * <p>Implements FR6, FR8, FR9 of add-base-ref-resolution; FR5 of own-git-transfer-argv.
+ * <p>Implements FR6, FR8, FR9 of add-base-ref-resolution; FR5 of own-git-transfer-argv; FR15 of
+ * fix-torn-pair-read.
  */
 final class CommitBaseFetch {
 
@@ -95,25 +96,27 @@ final class CommitBaseFetch {
      * whose presence on origin was already established by a refs read, a commit is asked for
      * blind — so git's non-zero exit alone cannot say whether the remote declined to serve it or
      * was never reachable in the first place. The probe asks that question directly rather than
-     * reading it out of git's (localized, unstable) wording.
+     * reading it out of git's (localized, unstable) wording. An origin that answers may still not be the
+     * one that failed, so the refusal names the clone's failure to store beside it.
      */
     private BaseRefreshOutcome unresolved(Path cloneDir, String sha, GitCommandResult fetch) {
         // Asked first, before the probe (design D4 of own-git-transfer-argv): validation refused
         // what origin served, so origin answered and the object is the finding.
         Optional<FetchRefusal> refusal = FetchRefusal.parse(fetch.stderr());
         if (refusal.isPresent()) {
-            return new BaseRefreshOutcome.Refused(refusal.get()
-                    .report("The base commit " + sha + " was served by origin", FetchRefusal.Remedy.NAME_ANOTHER_BASE));
+            return new BaseRefreshOutcome.Refused(
+                    refusal.get().refusalOfBase("The base commit " + sha + " was served by origin"));
         }
         if (fetch.termination() != Termination.EXITED || !probe.answers(cloneDir)) {
             return new BaseRefreshOutcome.Unavailable(fetch.failureDetail("commit fetch of " + sha));
         }
-        return new BaseRefreshOutcome.Refused(
-                UntrustedText.factory("The base commit " + sha + " is not in this clone and origin, which "
-                        + "is reachable, did not serve it: "
-                        + fetch.failureDetail("commit fetch").forLog() + ". A server on "
-                        + "git protocol v0 without 'uploadpack.allowAnySHA1InWant' refuses to serve a commit by "
-                        + "name; name a branch or a tag instead, or enable it on the server."));
+        return new BaseRefreshOutcome.Refused(UndeliveredBase.ofCommit(
+                fetch.failureDetail("commit fetch"),
+                "The base commit " + sha
+                        + " is not in this clone, and the fetch from origin, which is reachable, did not deliver it",
+                "whether the server speaks git protocol v0 without 'uploadpack.allowAnySHA1InWant', because such a"
+                        + " server refuses to serve a commit by name: enable it there. If origin no longer holds the"
+                        + " commit, push a branch that holds it"));
     }
 
     /**

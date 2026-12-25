@@ -175,6 +175,26 @@ class GitModeRunnerSpec extends Specification implements BareGitRepoFixture, App
         thrown(UsageException)
     }
 
+    // FR12 of fix-torn-pair-read: git keeps no ref below a name that is itself a ref, so a branch
+    // called `gnomish` stops every task branch. The operator is told that, and is not sent to
+    // another task id, which would be refused the same way.
+    def "run() names git's reason, and no existing branch, when git refuses to create the task branch"() {
+        given:
+        gitOutput(cloneDir, 'branch', 'gnomish')
+        def runner = newRunner()
+
+        when:
+        runner.run(new RunOrder(cloneDir, null, pipeline(), false),
+                context('PROJ-8'), initialState())
+
+        then:
+        def failed = thrown(UsageException)
+        failed.message.contains("the git branch exited 128: ")
+        failed.message.contains("'refs/heads/gnomish'")
+        !failed.message.contains('branch "gnomish/PROJ-8" already exists')
+        failed.message.endsWith('For any other reason another --task-id or --base does not help: repair what the reason names.')
+    }
+
     // FR7, design D7: an unresolved --base is a usage error, not a resumable condition
     def "run() throws UsageException when --base does not resolve"() {
         given:

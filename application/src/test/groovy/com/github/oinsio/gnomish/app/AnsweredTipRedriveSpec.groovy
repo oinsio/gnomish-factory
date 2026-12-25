@@ -1,7 +1,5 @@
 package com.github.oinsio.gnomish.app
 
-import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.RecordedDecision
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
@@ -51,8 +49,8 @@ class AnsweredTipRedriveSpec extends Specification {
     }
 
     private static ResumeBootstrap tip(List<Decision> decisions, RecordedOutcome outcome = null) {
-        new ResumeBootstrap('PROJ-1', new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), decisions),
-                outcome, null, Path.of('/tmp/unused'), new BranchAdoption.AlreadyLocal('PROJ-1'), 'base-commit', false, BasePin.UNPINNED)
+        LoadedBranchFixtures.host(LoadedBranchFixtures.documents(outcome, null, StartStates.at('build'), false,
+                new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), decisions)))
     }
 
     // NFR-R1, D12 step 5: an Answered tip with the arbiter's decision last re-posts its note from the clone's branch read;

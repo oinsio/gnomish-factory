@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * — gets a box at its last registered commit, the {@code HEAD} its executor's binding expects
  * ({@code executor/wire-contract}); any other round gets a box at the commit its token names, the
  * tip it opens on. The first box before the engine ({@link #first}) is keyed by the token the round
- * about to open will hold, read as the mint reads it ({@link RoundTokenMint#tip}); should the tip
+ * about to open will hold, read as the mint reads it ({@link RoundTokenMint#branchTip}); should the tip
  * move before that round opens, the live box replaces the box, which ran no round.
  *
  * <p>A box is sealed with the run's law right after it is materialized, so once per box (design D8 as
@@ -91,7 +91,7 @@ public final class RoundBox implements RoundBoxView, RoundBoxStop {
      *     cannot be resolved
      */
     public TaskExecutionEnvironment first(EnvironmentLaw law) {
-        return forRound(RoundTokenMint.tip(runner, cloneDir, TaskBranchRefs.head(taskId)), law);
+        return forRound(RoundTokenMint.branchTip(runner, cloneDir, taskId), law);
     }
 
     /** The recorded box, without waiting for a build in flight; empty before the first one. */

@@ -55,6 +55,10 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
         registerTip(cloneDir, 'PROJ-1')
     }
 
+    private RegisteredCommit registered() {
+        new RegisteredCommit(registeredId(cloneDir, 'PROJ-1'))
+    }
+
     private Path worktree(String taskId = 'PROJ-1') {
         registeredClone.worktrees().resolve(taskId)
     }
@@ -67,9 +71,9 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
      */
     private List<BranchTipSource> allSources(String taskId = 'PROJ-1') {
         [
-            RefTipSource.at(runner, worktree(taskId), taskId, 'HEAD'),
-            RefTipSource.at(runner, cloneDir, taskId, "gnomish/$taskId"),
-            RefTipSource.at(runner, cloneDir.resolve('.git'), taskId, "gnomish/$taskId")
+            RefTipSource.at(runner, worktree(taskId), taskId, TaskBranchRefs.head(taskId)),
+            RefTipSource.at(runner, cloneDir, taskId, TaskBranchRefs.head(taskId)),
+            RefTipSource.at(runner, cloneDir.resolve('.git'), taskId, TaskBranchRefs.head(taskId))
         ]
     }
 
@@ -116,7 +120,7 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
         def logs = LogCaptureSupport.attach(GitShowTip, Level.DEBUG)
 
         when:
-        def read = RefTipSource.at(runner, cloneDir, 'PROJ-1', 'gnomish/PROJ-1')
+        def read = RefTipSource.at(runner, cloneDir, 'PROJ-1', TaskBranchRefs.head('PROJ-1'))
                 .readAtRegister('.gnomish-task/decisions/implement-a0.json')
         def events = List.copyOf(logs.list)
         logs.detach()
@@ -150,7 +154,7 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
         Files.writeString(worktree().resolve('.gnomish-task').resolve('task.json'), '{ truncated')
 
         when:
-        def read = RefTipSource.at(runner, worktree(), 'PROJ-1', 'HEAD').readAtRegister('.gnomish-task/task.json')
+        def read = RefTipSource.at(runner, worktree(), 'PROJ-1', TaskBranchRefs.head('PROJ-1')).readAtRegister('.gnomish-task/task.json')
 
         then:
         read.map { it.contains('PROJ-1') }.orElse(false)
@@ -232,9 +236,9 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
     //     and salvage guards decide what that absence means.
     def "FR4: the writer base reports the paths the registered commit carries, and none it does not"() {
         expect:
-        RegisterBase.carries(runner, worktree(), 'PROJ-1', '.gnomish-task')
-        RegisterBase.carries(runner, worktree(), 'PROJ-1', '.gnomish-task/task.json')
-        !RegisterBase.carries(runner, worktree(), 'PROJ-1', '.gnomish-task/decisions/implement-a0.json')
+        RegisterBase.carries(runner, worktree(), registered(), '.gnomish-task')
+        RegisterBase.carries(runner, worktree(), registered(), '.gnomish-task/task.json')
+        !RegisterBase.carries(runner, worktree(), registered(), '.gnomish-task/decisions/implement-a0.json')
     }
 
     // FR13 of tighten-spec-contract (design D18): the base is the register, not a HEAD the gnome
@@ -246,8 +250,29 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
         commitAll(worktree(), 'gnome commit')
 
         expect:
-        !RegisterBase.carries(runner, worktree(), 'PROJ-1', '.gnomish-forged')
-        RegisterBase.show(runner, worktree(), 'PROJ-1', '.gnomish-forged/note.txt').exitCode() != 0
+        !RegisterBase.carries(runner, worktree(), registered(), '.gnomish-forged')
+        RegisterBase.show(runner, worktree(), registered(), '.gnomish-forged/note.txt').exitCode() != 0
+    }
+
+    // FR8 of fix-torn-pair-read (design D7): git quotes a name it prints and takes a wildcard in the
+    //     question literally, and neither turns an entry into an absence or an absence into an entry.
+    def "FR8: the writer base takes the path as it is spelled: #path"() {
+        given:
+        def dir = Files.createDirectories(worktree().resolve('каталог "a" b'))
+        Files.writeString(dir.resolve('note.txt'), 'note')
+        commitAll(worktree(), 'unusual names')
+        registerTip(cloneDir, 'PROJ-1')
+
+        expect:
+        RegisterBase.carries(runner, worktree(), registered(), path) == carried
+
+        where:
+        path || carried
+        'каталог "a" b' || true
+        'каталог "a" b/note.txt' || true
+        'каталог' || false
+        '.gnomish-*' || false
+        '.gnomish-tas?' || false
     }
 
     // FR4 of fix-envelope-medium: the predicate reads a commit, not the working copy — a directory
@@ -258,6 +283,6 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
         Files.writeString(worktree().resolve('.gnomish-scratch').resolve('note.txt'), 'uncommitted')
 
         expect:
-        !RegisterBase.carries(runner, worktree(), 'PROJ-1', '.gnomish-scratch')
+        !RegisterBase.carries(runner, worktree(), registered(), '.gnomish-scratch')
     }
 }

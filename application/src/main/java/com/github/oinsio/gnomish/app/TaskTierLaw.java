@@ -185,10 +185,11 @@ final class TaskTierLaw {
         return Objects.requireNonNull(base.pin().ref(), "a fresh claim's base pin always names its ref");
     }
 
-    /** The revision an I/O fault names: the one a binding was stated with, or the tree it reads. */
+    /** What an I/O fault names: the revision or ref a binding was stated with, or the tree it reads. */
     private static String revisionOf(LawBinding binding) {
         return switch (binding) {
             case LawBinding.AtRevision atRevision -> atRevision.revision();
+            case LawBinding.AtRef atRef -> atRef.refName();
             case LawBinding.AtCommit atCommit -> atCommit.commit().hex();
             case LawBinding.WorkingTree workingTree -> "working tree at " + workingTree.repositoryRoot();
         };

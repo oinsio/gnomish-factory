@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult;
+import com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException;
 import com.github.oinsio.gnomish.app.port.git.DeliveredRecord;
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
@@ -28,7 +29,7 @@ import java.util.List;
  *
  * <p>Implements FR2, FR9, FR10, FR13 of add-git-workflow; FR12b of split-into-modules; FR1,
  * FR2 of harden-task-branch-contract; FR11 of fix-terminal-receipt-convergence; FR6 of
- * own-git-invocation-policy.
+ * own-git-invocation-policy; FR9, FR15 of fix-torn-pair-read.
  */
 public final class GitTaskBranches implements TaskBranchGit {
 
@@ -107,23 +108,30 @@ public final class GitTaskBranches implements TaskBranchGit {
 
     @Override
     public BranchShape classifyShape(Path cloneDir, String taskId, BranchLocation location) {
-        // The located ref is the medium: no worktree is created, and a branch that lives only on
-        // origin classifies from its remote-tracking ref exactly as a local one does (design D3).
-        // Either way the envelope is read at the task's registered commit, the located ref giving
-        // only its relation to it (design D13 of tighten-spec-contract).
+        // No worktree is created (design D3). The envelope is read at the task's registered commit,
+        // and the tip gives only its relation to it (design D13 of tighten-spec-contract). A branch
+        // that lives only at origin is read at the pair its location carries, never through a
+        // tracking ref, which another fetch may have moved (design D8 of fix-torn-pair-read).
         return switch (location) {
-            case BranchLocation.Local(String ref) -> shapeAt(cloneDir, taskId, ref);
-            case BranchLocation.RemoteTracking(String ref, BranchLocation.OriginRead.Observed _) ->
-                shapeAt(cloneDir, taskId, ref);
-            // A tracking ref the touchpoint fetch could not refresh decides nothing (design D24 of
+            case BranchLocation.Local(String ref) -> shapeOf(RefTipSource.at(runner, cloneDir, taskId, ref));
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Observed seen) ->
+                shapeOf(RefTipSource.observed(runner, cloneDir, taskId, seen));
+            // A tracking ref the touchpoint fetch did not refresh decides nothing (design D24 of
             // harden-verification-integrity): every caller of this read routes, quarantines or
             // cleans on the shape, so a stale copy is refused as an unestablished location — a take
             // returns its claim, and no Bare copy is routed fresh nor an Unregistered one parked.
-            case BranchLocation.RemoteTracking(String _, BranchLocation.OriginRead.Unobserved(UntrustedText why)) ->
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Unobserved(String _, UntrustedText why)) ->
                 throw new BranchLocationUnavailableException(taskId, why);
+            // Origin carries the branch and the fetch did not deliver it, with a copy in the clone or
+            // without one: no outage of origin, so a claimed take counts the attempt (design D13 of
+            // fix-torn-pair-read).
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Undelivered(String _, UntrustedText why)) ->
+                throw new BranchUndeliveredException(taskId, why);
             case BranchLocation.NotFound() -> new BranchShape.Bare();
             case BranchLocation.Unavailable(UntrustedText reason) ->
                 throw new BranchLocationUnavailableException(taskId, reason);
+            case BranchLocation.Undelivered(UntrustedText reason) ->
+                throw new BranchUndeliveredException(taskId, reason);
             // A branch git's validation refused is content this clone cannot read — the quarantine
             // shape, so the take parks the task for a human on this first classification and spends
             // no attempt: the next fetch reads the same objects (FR5 of own-git-transfer-argv). The
@@ -133,8 +141,8 @@ public final class GitTaskBranches implements TaskBranchGit {
         };
     }
 
-    private BranchShape shapeAt(Path cloneDir, String taskId, String ref) {
-        return classifier.classify(facts.read(RefTipSource.at(runner, cloneDir, taskId, ref)));
+    private BranchShape shapeOf(BranchTipSource source) {
+        return classifier.classify(facts.read(source));
     }
 
     @Override

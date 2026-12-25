@@ -8,7 +8,6 @@ import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
-import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -46,8 +45,8 @@ record TakeResumeBootstrap(TaskGit git, RegisteredClone registeredClone, String 
     /**
      * Locates the task branch for {@code taskId} in {@code cloneDir}, adopts it when the clone
      * holds it only as a remote-tracking ref, materializes its worktree over the local branch,
-     * reconciles local/origin divergence, and loads the {@code task.json} its {@code HEAD}
-     * carries.
+     * reconciles local/origin divergence, and loads the two documents of the task's registered
+     * commit.
      *
      * <p>Implements FR9 of add-tracker-port.
      *
@@ -60,6 +59,8 @@ record TakeResumeBootstrap(TaskGit git, RegisteredClone registeredClone, String 
      * @throws BranchLocationUnavailableException if origin could not be asked whether the branch
      *     exists — a network failure is not a missing branch, so it is reported apart from the
      *     usage error (FR6 of harden-task-branch-contract)
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException if origin carries the
+     *     branch and the fetch did not deliver it (FR15 of fix-torn-pair-read)
      * @throws BranchLocationRefusedException if origin served the branch and git's object
      *     validation refused it — a fact about the branch's history, reported apart from both
      *     (FR5 of own-git-transfer-argv)
@@ -99,20 +100,11 @@ record TakeResumeBootstrap(TaskGit git, RegisteredClone registeredClone, String 
         // commit an earlier instance recorded but never got pushed. Best-effort, never blocking.
         git.branches().reconcileRemote(cloneDir, taskId, "resume-start");
 
-        return git.store().readTaskRecord(worktree, taskId).map(content -> bundle(branch, worktree, content));
-    }
-
-    private ResumeBootstrap bundle(LocalTaskBranch branch, Path worktree, TaskRecord content) {
-        MDC.put(taskIdMdcKey, content.context().taskId());
-        return new ResumeBootstrap(
-                branch.taskId(),
-                content.context(),
-                content.outcome(),
-                content.lastEscalation(),
-                worktree,
-                branch,
-                content.baseCommit(),
-                content.trackerWritePending(),
-                content.pin());
+        // Both documents of one registered commit (design D7 of fix-torn-pair-read): the reader below
+        // decides on the outcome and on the position together.
+        return git.store().readRecordedTask(worktree, taskId).map(recorded -> {
+            MDC.put(taskIdMdcKey, recorded.record().context().taskId());
+            return new ResumeBootstrap(branch.taskId(), recorded, worktree, branch);
+        });
     }
 }

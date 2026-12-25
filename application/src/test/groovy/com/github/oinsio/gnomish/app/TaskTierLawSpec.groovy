@@ -222,21 +222,26 @@ class TaskTierLawSpec extends Specification {
     // classifies — never a validation problem this class parks on its own.
     def "an I/O fault reading the law propagates as UncheckedIOException and is never parked"() {
         given:
-        def binding = BINDING
         assembly.bindTaskTier(binding) >> {
             throw new IOException('git objects unreadable')
         }
+        def base = new FreshClaimBaseBinding.Bound(binding, BASE.pin())
 
         when:
-        TaskTierLaw.bind(assembly, BASE, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE, pipeline()))
+        TaskTierLaw.bind(assembly, base, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE, pipeline()))
 
-        then: 'the fault names the revision the law was read at'
+        then: 'the fault names what the law was read at'
         def fault = thrown(UncheckedIOException)
-        fault.message == 'cannot read the pipeline law at ' + LAW_COMMIT.hex()
+        fault.message == 'cannot read the pipeline law at ' + named
 
         and: 'an unreadable law is never classified as a config problem to park'
         0 * tracker.park(*_)
         0 * tracker.recordAbort(*_)
         0 * tracker.release(*_)
+
+        where:
+        binding | named
+        BINDING | LAW_COMMIT.hex()
+        LawBinding.atRef(ROOT, 'refs/heads/main') | 'refs/heads/main'
     }
 }

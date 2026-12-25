@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
+import com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
 import com.github.oinsio.gnomish.app.port.git.DeliveredRecord;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
@@ -16,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Recovers a delivered task's pre-cleanup {@code .gnomish-task/} state from branch history, for the
@@ -53,7 +55,7 @@ import java.util.Objects;
  *
  * <p>Implements FR10 of add-claim-heartbeat; FR6 of fix-envelope-medium; FR13, NFR-S2 of
  * tighten-spec-contract; FR20 of harden-verification-integrity; NFR-R2, UX2 of
- * model-task-run-aggregate.
+ * model-task-run-aggregate; FR9, FR15 of fix-torn-pair-read.
  */
 public final class DeliveredBranchReader {
 
@@ -91,6 +93,8 @@ public final class DeliveredBranchReader {
      * @throws BranchLocationUnavailableException if origin could not be asked whether the branch
      *     exists — unavailability is never reported as absence (FR6 of
      *     harden-task-branch-contract)
+     * @throws BranchUndeliveredException if origin carries the branch and the fetch did not deliver it
+     *     (FR15 of fix-torn-pair-read)
      * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if a {@code git
      *     show} of the delivered commit did not run to its own exit, so its capture is not a fact
      *     about that revision
@@ -131,29 +135,38 @@ public final class DeliveredBranchReader {
 
     private RegisteredCommit resolveDeliveredRef(Path cloneDir, String taskId) {
         BranchLocation location = locator.locate(cloneDir, taskId);
-        String tip =
-                switch (location) {
-                    case BranchLocation.Local local -> local.ref();
-                    case BranchLocation.RemoteTracking(String ref, BranchLocation.OriginRead.Observed _) -> ref;
-                    // The delivery read decides a tracker write, so an earlier copy decides nothing
-                    // (design D24 of harden-verification-integrity).
-                    case BranchLocation.RemoteTracking(String _, BranchLocation.OriginRead.Unobserved(var why)) ->
-                        throw new BranchLocationUnavailableException(taskId, why);
-                    case BranchLocation.Unavailable(UntrustedText reason) ->
-                        throw new BranchLocationUnavailableException(taskId, reason);
-                    case BranchLocation.Refused(UntrustedText report) ->
-                        throw new BranchLocationRefusedException(taskId, report);
-                    case BranchLocation.NotFound ignored ->
-                        throw new GitTaskRepositoryException(
-                                taskId,
-                                TaskLifecycleEvent.COMPLETED,
-                                "locating delivered branch",
-                                UntrustedText.factory("no branch found to reconcile a deferred finish from"));
-                };
-        RegisteredCommit registered = register.registered(cloneDir, taskId)
-                .orElseThrow(() -> new BranchStateFileMissingException(
-                        tip, TASK_JSON_PATH, UntrustedText.factory("no factory register names a commit of this task")));
-        return register.envelopeRevision(cloneDir, registered);
+        return switch (location) {
+            case BranchLocation.Local(String ref) -> deliveredBy(cloneDir, ref, register.registered(cloneDir, taskId));
+            // The register the location carries, never a later read of it by name (design D8 of
+            // fix-torn-pair-read).
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Observed seen) ->
+                deliveredBy(cloneDir, seen.tip(), FactoryRegisterRead.observedRegister(seen));
+            // The delivery read decides a tracker write, so an earlier copy decides nothing
+            // (design D24 of harden-verification-integrity).
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Unobserved(String _, var why)) ->
+                throw new BranchLocationUnavailableException(taskId, why);
+            case BranchLocation.RemoteTracking(BranchLocation.OriginRead.Undelivered(String _, var why)) ->
+                throw new BranchUndeliveredException(taskId, why);
+            case BranchLocation.Unavailable(UntrustedText reason) ->
+                throw new BranchLocationUnavailableException(taskId, reason);
+            case BranchLocation.Undelivered(UntrustedText reason) ->
+                throw new BranchUndeliveredException(taskId, reason);
+            case BranchLocation.Refused(UntrustedText report) ->
+                throw new BranchLocationRefusedException(taskId, report);
+            case BranchLocation.NotFound ignored ->
+                throw new GitTaskRepositoryException(
+                        taskId,
+                        TaskLifecycleEvent.COMPLETED,
+                        "locating delivered branch",
+                        UntrustedText.factory("no branch found to reconcile a deferred finish from"));
+        };
+    }
+
+    /** The commit to read the envelope at; {@code tip} only names the branch in a failure. */
+    private RegisteredCommit deliveredBy(Path cloneDir, String tip, Optional<RegisteredCommit> registered) {
+        RegisteredCommit commit = registered.orElseThrow(() -> new BranchStateFileMissingException(
+                tip, TASK_JSON_PATH, UntrustedText.factory("no factory register names a commit of this task")));
+        return register.envelopeRevision(cloneDir, commit);
     }
 
     private UntrustedText show(Path cloneDir, RegisteredCommit commit, String filePath) {

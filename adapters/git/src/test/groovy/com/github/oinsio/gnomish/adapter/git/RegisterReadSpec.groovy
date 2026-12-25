@@ -49,7 +49,7 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
         then:
         RefTipSource.at(runner, cloneDir, TASK, TIP_REF).tipRelation() instanceof TipRelation.AboveRegister
         shape() == new BranchShape.Run(new RunState.InProgress())
-        store.readTaskRecord(worktree(), TASK).get().outcome() == null
+        store.readRecordedTask(worktree(), TASK).get().record().outcome() == null
         store.readRecordedState(worktree(), TASK).get().position() == new Position.AtStage('implement')
         ((branches.readState(cloneDir, TASK) as BranchStateResult.Found).report().outcome()) == null
 
@@ -74,7 +74,7 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
         then:
         shape() == new BranchShape.Run(new RunState.InProgress())
         store.readRecordedState(worktree(), TASK).get().position() == new Position.AtStage('implement')
-        store.readTaskRecord(worktree(), TASK).get().outcome() == null
+        store.readRecordedTask(worktree(), TASK).get().record().outcome() == null
     }
 
     // F135: the pin a resume binds its law from is the registered commit's (ADR 0007's "the pin is
@@ -83,13 +83,13 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
     // Scenario: git/git-task-persistence / The pin is read at the register
     def "F135: a gnome-written base pin above the register is never read"() {
         given:
-        def registered = store.readTaskRecord(worktree(), TASK).get().pin()
+        def registered = store.readRecordedTask(worktree(), TASK).get().record().pin()
 
         when:
         gnomeRewrites('task.json') { it.baseRef = 'refs/heads/attacker' }
 
         then:
-        store.readTaskRecord(worktree(), TASK).get().pin() == registered
+        store.readRecordedTask(worktree(), TASK).get().record().pin() == registered
         registered.ref() == 'HEAD'
     }
 }

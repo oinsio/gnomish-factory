@@ -188,7 +188,7 @@ class KeptGuardDenialsKillPointSpec extends Specification implements BareGitRepo
     }
 
     private List interruptedRoundDenials() {
-        support().readTaskJson().interruptedRoundDenials()
+        support().readRecordedTask().record().interruptedRoundDenials()
     }
 
     /** Everything a pass could change: both refs, the record's list, the daemon's objects. */

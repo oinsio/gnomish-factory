@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * the last observed tip and reported as movement.
  *
  * <p>Two readings, one rule. {@link #read} is for probes that may skip an observation ({@link
- * MidRoundHarvestListener}): a failed resolution is {@link Optional#empty()}, never a tip and never
+ * PendingStateLag}): a failed resolution is {@link Optional#empty()}, never a tip and never
  * a change. {@link #required} is for every resolution whose result is recorded durably or gates a
  * decision ({@link EnvironmentAttemptPersistence}, {@link EnvironmentRoundSnapshot}, {@link
  * GitAttemptPersistence}'s round baseline): a failed resolution throws with the git evidence, so the
@@ -35,6 +35,9 @@ final class VerifiedTip {
      * Nothing else a resolution prints is a tip.
      */
     private static final Pattern OBJECT_ID = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
+
+    /** What {@code git show-ref --exists} exits with for a ref the clone does not hold. */
+    private static final int REF_MISSING = 2;
 
     private VerifiedTip() {}
 
@@ -135,22 +138,33 @@ final class VerifiedTip {
     }
 
     /**
-     * The git evidence a skipped observation carries: how the read ended, and what it said. The
-     * non-throwing counterpart of {@link #unavailable}'s message, for the read-only polls that log
-     * a failed resolution instead of throwing it.
+     * The id {@link RefLookup} read for a ref the caller cannot go on without, refused when git
+     * reported the ref as missing (FR12 of fix-torn-pair-read).
      *
-     * <p>Unlike {@link #unavailable}, this one does not sanitize git's stderr, and the asymmetry is
-     * the rule rather than a gap: the refusal message escapes the untrusted-text gate structurally,
-     * so its throw site must sanitize, while this string is handed to a log call site — {@link
-     * MidRoundPollLog#failed}, which routes every reason through {@code LogText} on all four
-     * suppression edges (pinned by {@code MidRoundPollLogSpec}). Sanitizing here as well would cap
-     * and flatten the evidence twice ({@code .claude/rules/logging.md}, FR6).
-     *
-     * @param result the {@code rev-parse} invocation's outcome
-     * @return a one-line reason naming the termination, the exit status and git's own stderr
+     * @param ref the full ref name that was read, for the refusal
+     * @param read the answer of {@link RefLookup#id}
+     * @return the id
+     * @throws BranchTipUnavailableException if {@code read} is empty
      */
-    static String failureReason(GitCommandResult result) {
-        return "git rev-parse " + result.termination() + ", exit " + result.exitCode() + ": " + result.stderr();
+    static String existing(String ref, Optional<String> read) {
+        return read.orElseThrow(
+                () -> new BranchTipUnavailableException(ref, "show-ref", REF_MISSING, "the ref does not exist"));
+    }
+
+    /**
+     * The id {@link RefLookup#head} read, for a caller that cannot go on without a checked-out commit
+     * (FR12 of fix-torn-pair-read).
+     *
+     * @param read the answer of {@link RefLookup#head}
+     * @return the id
+     * @throws BranchTipUnavailableException if {@code read} is empty
+     */
+    static String checkedOut(Optional<String> read) {
+        return read.orElseThrow(() -> new BranchTipUnavailableException(
+                "HEAD",
+                "show-ref",
+                REF_MISSING,
+                "no commit is checked out, because the branch HEAD names does not exist"));
     }
 
     /**

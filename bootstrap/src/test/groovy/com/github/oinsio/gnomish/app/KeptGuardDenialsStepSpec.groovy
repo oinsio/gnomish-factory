@@ -170,7 +170,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
 
         and: 'it reached origin before the box went, and the record carries the denial with its identity'
         pushed == taskTip()
-        with(support.readTaskJson().interruptedRoundDenials()) {
+        with(support.readRecordedTask().record().interruptedRoundDenials()) {
             it*.finding()*.message() == [DENIED]
             it*.identity() == [
                 new DenialIdentity(GUARD_START, '2')
@@ -195,7 +195,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         subjectAt(lifecycle) == ServiceCommitMessages.subject(written)
         subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == lifecycle
-        support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         tipAtRemoval == taskTip()
         keptBoxRemoved()
 
@@ -233,7 +233,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         then: 'no denials commit, no line, nothing recorded again, and the box is removed'
         taskTip() == lifecycle
         lines.isEmpty()
-        support.readTaskJson().interruptedRoundDenials().isEmpty()
+        support.readRecordedTask().record().interruptedRoundDenials().isEmpty()
         keptBoxRemoved()
 
         where:
@@ -301,7 +301,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
 
         then:
         subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
-        support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         tipAtRemoval == taskTip()
         keptBoxRemoved()
     }
@@ -320,7 +320,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         then:
         pending == null
         subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
-        support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         tipAtRemoval == taskTip()
         keptBoxRemoved()
     }
@@ -356,7 +356,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         then:
         subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == before
-        support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
+        support.readRecordedTask().record().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         keptBoxRemoved()
     }
 

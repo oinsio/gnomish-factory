@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
-import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
@@ -84,8 +83,7 @@ class TakeTerminalBoundaryGateParkSpec extends Specification implements RunChain
             attemptPersistence(worktree, 'PROJ-1', _) >> persistence
         }
         def git = new TaskGit(store, branches, Mock(TaskWorktreeGit), new ClaimEpochBook())
-        def bootstrap = new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(), null, null, worktree,
-                new BranchAdoption.AlreadyLocal('PROJ-1'), 'abc123', false, BasePin.UNPINNED)
+        def bootstrap = LoadedBranchFixtures.host(LoadedBranchFixtures.documents(null), worktree)
         def execution = new TakeEngineExecution(assemblyRunning(executor), git, CLONE, dispatch(), [], new ClaimLossFlag(),
         LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
 

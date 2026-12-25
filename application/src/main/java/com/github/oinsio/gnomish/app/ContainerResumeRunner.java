@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.branch.ForeignRangeGate;
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
+import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
@@ -61,7 +62,7 @@ import org.slf4j.MDC;
  *
  * <p>Implements FR6, FR17, FR21, FR25 of add-sandbox-core; FR3, FR9 of make-run-headless; FR11 of
  * make-checkpoint-gate-durable; FR4 of fix-terminal-receipt-convergence; FR23 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR8 of fix-torn-pair-read.
  */
 final class ContainerResumeRunner {
 
@@ -129,10 +130,13 @@ final class ContainerResumeRunner {
         }
 
         var support = supportFactory.create(cloneDir, taskId, definition, List.of());
-        TaskRecord taskJson = support.readTaskJson();
+        // Both documents of one registered commit (design D7 of fix-torn-pair-read): the switch below
+        // decides on the outcome and on the position together.
+        RecordedTask recorded = support.readRecordedTask();
+        TaskRecord taskJson = recorded.record();
         String recordedTaskId = taskJson.context().taskId();
         MDC.put(taskIdMdcKey, recordedTaskId);
-        TaskState state = support.readStateOrInitial(definition);
+        TaskState state = recorded.stateOrStart(definition);
 
         RecordedOutcome outcome = taskJson.outcome();
         ResumeDecisionGuard.requireEscalatedFor(recordedTaskId, outcome, state.position(), decision);

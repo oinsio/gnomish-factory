@@ -19,7 +19,8 @@ import java.io.Serial;
  * type's fields (stage, round) describe a round-scoped {@code AttemptPersistence} failure, a
  * different seam (design D1) from this port's task-scoped lifecycle events.
  *
- * <p>Implements FR1 of add-git-workflow; FR2 of fix-untruthful-operator-reports.
+ * <p>Implements FR1 of add-git-workflow; FR2 of fix-untruthful-operator-reports; UX2 of
+ * fix-torn-pair-read.
  */
 public final class GitTaskRepositoryException extends RuntimeException {
 
@@ -46,6 +47,27 @@ public final class GitTaskRepositoryException extends RuntimeException {
     public GitTaskRepositoryException(String taskId, TaskLifecycleEvent event, String reason, UntrustedText detail) {
         super("failed to record task " + event.word() + " for taskId \"" + taskId + "\" (" + reason + "): "
                 + detail.forLog());
+    }
+
+    /**
+     * The failing write a reading of which git refused: the pair, or the tree of the registered commit. The
+     * message carries the refusal's own text, that is
+     * the git command, how it ended and its words, because the operator is shown messages and not causes
+     * (UX2 of fix-torn-pair-read).
+     *
+     * @param taskId the task whose lifecycle event could not be recorded
+     * @param event the lifecycle write that failed
+     * @param reason what failed
+     * @param unread the refusal of the read, kept as the cause
+     * @return the failure to throw
+     */
+    public static GitTaskRepositoryException unread(
+            String taskId, TaskLifecycleEvent event, String reason, BranchTipUnavailableException unread) {
+        // The refusal's message quotes git, so it is minted again as a subprocess's words.
+        UntrustedText words = UntrustedText.subprocess(String.valueOf(unread.getMessage()));
+        var failure = new GitTaskRepositoryException(taskId, event, reason, words);
+        failure.initCause(unread);
+        return failure;
     }
 
     /**

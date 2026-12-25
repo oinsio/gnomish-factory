@@ -3,8 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
-import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
@@ -38,12 +36,11 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
     TaskLifecycleStore repository = Mock(TaskLifecycleStore)
     TaskStoreGit store = Stub(TaskStoreGit)
 
-    /** What the worktree's state.json read answers; reassigned per scenario. */
+    /** The state the loaded branch records; reassigned per scenario. */
     TaskState recorded = CheckpointMechanicsFixtures.gatedAt('build')
 
     def setup() {
         store.taskRepository(CLONE) >> repository
-        store.readRecordedState(WORKTREE, _) >> { Optional.of(recorded) }
     }
 
     private HostResumeMechanics mechanics() {
@@ -52,18 +49,15 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
         def runner = new TakeResumeRunner(slotWiring([timeEquipment: {
                 -> VirtualTimeEquipment.create()
             }] as RunAssembly, git, Stub(Tracker)))
-        // The mechanics' own bound pipeline is deliberately NOT the gated one: the approval must
-        // resolve the gate against the order's pinned definition.
-        new HostResumeMechanics(runner, git, CLONE, pipeline())
+        new HostResumeMechanics(runner, git, CLONE)
     }
 
     private TakeOrder order(PipelineDefinition definition = CheckpointMechanicsFixtures.gatedPipeline()) {
         takeOrder(heldByUs(), Stub(Tracker), runOrder(definition))
     }
 
-    private static ResumeBootstrap branch() {
-        new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(), new RecordedOutcome.Paused('build'),
-                null, WORKTREE, new BranchAdoption.AlreadyLocal('PROJ-1'), 'abc123', false, BasePin.UNPINNED)
+    private ResumeBootstrap branch() {
+        LoadedBranchFixtures.host(LoadedBranchFixtures.documents(new RecordedOutcome.Paused('build'), null, recorded), WORKTREE)
     }
 
     // FR3: the approval opens the gate the tip records. One Approve names that gate and the pinned

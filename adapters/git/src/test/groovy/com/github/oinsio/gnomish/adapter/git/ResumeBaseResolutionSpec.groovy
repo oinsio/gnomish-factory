@@ -1,11 +1,15 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.OriginContact
 import com.github.oinsio.gnomish.app.port.git.ResumeBaseOutcome
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.gitobjects.RefTables
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -16,8 +20,13 @@ import spock.lang.TempDir
  * narrow-fetches the pinned ref exactly as {@link BaseRefresh} does; a clone with no {@code origin}
  * at all reads the ref's local tip instead of refusing; a ref that resolves nowhere either way is a
  * deterministic refusal; a configured origin that never answers is the infrastructure class.
+ *
+ * <p>FR12, FR14 of fix-torn-pair-read (design D11): with no {@code origin}, a pin that names a branch or
+ * a tag is read by its full ref name, the pin {@code HEAD} of a manual run is read as the clone's
+ * checkout, and a ref that cannot be read is thrown. With an {@code origin} the pin {@code HEAD} of a
+ * manual run is refused without asking it.
  */
-class ResumeBaseResolutionSpec extends Specification implements BareGitRepoFixture {
+class ResumeBaseResolutionSpec extends Specification implements BareGitRepoFixture, RefStoreDamageFixture {
 
     @TempDir
     Path tempDir
@@ -99,7 +108,12 @@ class ResumeBaseResolutionSpec extends Specification implements BareGitRepoFixtu
 
         then:
         outcome instanceof ResumeBaseOutcome.Refused
-        (outcome as ResumeBaseOutcome.Refused).report().contains('no-such-base')
+        def refusal = (outcome as ResumeBaseOutcome.Refused).refusal()
+        refusal.reason().contains('no-such-base')
+
+        and: "the refresh's own remedy is passed on"
+        refusal.remedy() == new BaseRemedy.RepairOrReplace(UntrustedText.factory(
+                        "Push a branch or a tag called 'no-such-base' to origin."))
     }
 
     // D9, D13: a configured origin that never answers releases the claim, never parks the task.
@@ -148,7 +162,10 @@ class ResumeBaseResolutionSpec extends Specification implements BareGitRepoFixtu
 
         then:
         outcome instanceof ResumeBaseOutcome.Refused
-        (outcome as ResumeBaseOutcome.Refused).report().contains('release/does-not-exist')
+        def refusal = (outcome as ResumeBaseOutcome.Refused).refusal()
+        refusal.reason().contains('release/does-not-exist')
+        refusal.remedy() == new BaseRemedy.RepairOrReplace(UntrustedText.factory(
+                        "Restore 'release/does-not-exist' in this clone, or configure an 'origin' that holds it."))
 
         and: 'no network was even attempted'
         sleeper.slept.isEmpty()
@@ -170,5 +187,222 @@ class ResumeBaseResolutionSpec extends Specification implements BareGitRepoFixtu
         and:
         !recordedSubcommands(log).contains('fetch')
         !recordedSubcommands(log).contains('ls-remote')
+    }
+
+    // FR12 of fix-torn-pair-read: git's lookup of a short name meets the tag first, so the pinned
+    //     kind decides the namespace here as it does for a clone with an origin.
+    def "FR12: with no origin a pinned #kind binds its own ref beside another of the same name"() {
+        given:
+        def branchCommit = gitOutput(clone, 'rev-parse', 'refs/remotes/origin/develop')
+        def tagCommit = gitOutput(clone, 'rev-parse', 'refs/remotes/origin/main')
+        gitOutput(clone, 'update-ref', 'refs/heads/base', branchCommit)
+        gitOutput(clone, 'tag', *tagOptions, 'base', tagCommit)
+        FixtureGitConfig.removeRemote(clone, 'origin')
+
+        expect: 'a pin with no kind stays a revision, which git resolves to the tag'
+        resolution().resolve(clone, 'base', null) == new ResumeBaseOutcome.Bound('base', tagCommit, OriginContact.CLONE_ONLY)
+
+        and:
+        resolution().resolve(clone, 'base', kind) == new ResumeBaseOutcome.Bound(
+                'base', kind == BaseRefKind.BRANCH ? branchCommit : tagCommit, OriginContact.CLONE_ONLY)
+
+        where:
+        kind | tagOptions
+        BaseRefKind.BRANCH | []
+        BaseRefKind.TAG | []
+        BaseRefKind.TAG | ['-a', '-m', 'annotated']
+    }
+
+    def "FR12: with no origin a missing #kind is refused though #other of the same name exists"() {
+        given:
+        gitOutput(clone, 'update-ref', other, 'refs/remotes/origin/develop')
+        FixtureGitConfig.removeRemote(clone, 'origin')
+
+        when:
+        def outcome = resolution().resolve(clone, 'base', kind)
+
+        then:
+        outcome instanceof ResumeBaseOutcome.Refused
+        (outcome as ResumeBaseOutcome.Refused).refusal().reason().contains("'base' does not resolve locally either")
+
+        where:
+        kind | other
+        BaseRefKind.BRANCH | 'refs/tags/base'
+        BaseRefKind.BRANCH | 'refs/tags/refs/heads/base'
+        BaseRefKind.TAG | 'refs/heads/base'
+    }
+
+    def "FR12: with no origin a pinned commit is bound as the revision it is"() {
+        given:
+        def held = gitOutput(clone, 'rev-parse', 'refs/remotes/origin/develop')
+        FixtureGitConfig.removeRemote(clone, 'origin')
+
+        expect:
+        resolution().resolve(clone, held, BaseRefKind.COMMIT)
+                == new ResumeBaseOutcome.Bound(held, held, OriginContact.CLONE_ONLY)
+    }
+
+    // FR12, FR14 of fix-torn-pair-read: neither "does not resolve", which would park the task, nor
+    //     an outage of an origin the clone does not have.
+    def "FR12: with no origin a pinned branch the clone cannot read is thrown (#damage)"() {
+        given:
+        gitOutput(clone, 'update-ref', 'HEAD', 'refs/remotes/origin/main')
+        gitOutput(clone, 'update-ref', 'refs/heads/base', 'refs/remotes/origin/develop')
+        FixtureGitConfig.removeRemote(clone, 'origin')
+        damaged.call(this)
+
+        when:
+        resolution().resolve(clone, 'base', BaseRefKind.BRANCH)
+
+        then:
+        def refused = thrown(BranchTipUnavailableException)
+        refused.message.contains('refs/heads/base')
+
+        where:
+        damage | damaged
+        'the store cannot be opened' | { it.cutRefTablesInHalf(it.clone) }
+        'the commit it names is lost' | {
+            it.loseCommitOf(it.clone, 'refs/heads/base')
+        }
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): `git rev-parse HEAD` answers the commit of a ref called
+    //     refs/tags/HEAD when the branch the clone has checked out is gone.
+    def "FR12: with no origin the pin HEAD is refused when no commit is checked out, whatever a tag HEAD names"() {
+        given:
+        def tagCommit = gitOutput(clone, 'rev-parse', 'refs/remotes/origin/develop')
+        gitOutput(clone, 'update-ref', 'refs/tags/HEAD', tagCommit)
+        gitOutput(clone, 'symbolic-ref', 'HEAD', 'refs/heads/gone')
+        FixtureGitConfig.removeRemote(clone, 'origin')
+
+        expect: 'git itself takes the tag for the checkout'
+        gitOutput(clone, 'rev-parse', 'HEAD') == tagCommit
+
+        when:
+        def outcome = resolution().resolve(clone, 'HEAD', null)
+
+        then:
+        outcome instanceof ResumeBaseOutcome.Refused
+
+        and: 'the report says what is missing and what repairs it, since a checkout is no ref to fetch'
+        def refusal = (outcome as ResumeBaseOutcome.Refused).refusal()
+        refusal.reason().contains('no commit checked out')
+        refusal.remedy() == new BaseRemedy.RepairThenReturn(UntrustedText.factory(
+                        'Check out the branch or the commit this task should be based on in this clone.'))
+    }
+
+    def "FR12: with no origin a missing tag called HEAD is refused as a ref, not as a missing checkout"() {
+        given:
+        gitOutput(clone, 'update-ref', 'HEAD', 'refs/remotes/origin/main')
+        FixtureGitConfig.removeRemote(clone, 'origin')
+
+        when:
+        def outcome = resolution().resolve(clone, 'HEAD', BaseRefKind.TAG)
+
+        then:
+        outcome instanceof ResumeBaseOutcome.Refused
+        (outcome as ResumeBaseOutcome.Refused).refusal().reason().contains("'HEAD' does not resolve locally either")
+    }
+
+    def "FR12: with no origin the pin HEAD binds the commit of #checkout beside a tag HEAD"() {
+        given:
+        def headCommit = gitOutput(clone, 'rev-parse', 'refs/remotes/origin/main')
+        gitOutput(clone, 'update-ref', 'refs/heads/base', headCommit)
+        gitOutput(clone, *checkedOut)
+        gitOutput(clone, 'update-ref', 'refs/tags/HEAD', 'refs/remotes/origin/develop')
+        FixtureGitConfig.removeRemote(clone, 'origin')
+
+        expect:
+        resolution().resolve(clone, 'HEAD', null)
+                == new ResumeBaseOutcome.Bound('HEAD', headCommit, OriginContact.CLONE_ONLY)
+
+        where:
+        checkout | checkedOut
+        'a branch' | ['checkout', 'base']
+        'a detached HEAD' | [
+            'checkout',
+            '--detach',
+            'refs/heads/base'
+        ]
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): the pin HEAD names the checkout of the clone a manual run
+    //     started in, so a ref of origin that happens to be called HEAD is never that base.
+    def "FR12: with an origin the pin HEAD is refused and origin is not asked, when origin holds #held"() {
+        given:
+        def planted = gitOutput(work, 'rev-parse', 'refs/heads/develop')
+        refs.each { ref ->
+            gitOutput(origin, 'update-ref', ref, planted)
+        }
+        Path log = tempDir.resolve('pinned-head.log')
+
+        when:
+        def outcome = resolution(new GitProcessRunner(recordingGit(log).toString())).resolve(clone, 'HEAD', null)
+
+        then: 'the commit origin holds under that name is not bound'
+        outcome instanceof ResumeBaseOutcome.Refused
+
+        and: 'the report says why no origin can answer, and how the task goes on'
+        def refusal = (outcome as ResumeBaseOutcome.Refused).refusal()
+        refusal.reason().contains('started from the commit its clone had checked out')
+        refusal.reason().contains('origin holds no such base')
+        !refusal.reason().contains('gnomish run')
+
+        and: 'the way on is a remedy of its own, since a returned task would be refused again'
+        refusal.remedy() instanceof BaseRemedy.ContinueByHand
+        refusal.remedy().action().contains('`gnomish run --dir=<clone> --resume=<task>`')
+
+        and: 'origin received no call'
+        recordedSubcommands(log).disjoint(['ls-remote', 'fetch'])
+
+        where:
+        held | refs
+        'a tag of that name' | ['refs/tags/HEAD']
+        'a branch of that name' | ['refs/heads/HEAD']
+        'neither' | []
+    }
+
+    // FR12 of fix-torn-pair-read (design D11): a pin with a kind is no checkout of a manual run, and the
+    //     refresh refuses the name all the same, since HEAD is never a branch or a tag.
+    def "FR12: with an origin the pin HEAD of kind #kind is refused and origin is not asked"() {
+        given:
+        def planted = gitOutput(work, 'rev-parse', 'refs/heads/develop')
+        gitOutput(origin, 'update-ref', ref, planted)
+        Path log = tempDir.resolve('pinned-head-kind.log')
+
+        when:
+        def outcome = resolution(new GitProcessRunner(recordingGit(log).toString())).resolve(clone, 'HEAD', kind)
+
+        then:
+        outcome instanceof ResumeBaseOutcome.Refused
+        (outcome as ResumeBaseOutcome.Refused).refusal().reason().contains('names the checkout of a clone')
+
+        and: 'origin received no call'
+        recordedSubcommands(log).disjoint(['ls-remote', 'fetch'])
+
+        where:
+        kind | ref
+        BaseRefKind.BRANCH | 'refs/heads/HEAD'
+        BaseRefKind.TAG | 'refs/tags/HEAD'
+        BaseRefKind.COMMIT | 'refs/tags/HEAD'
+    }
+
+    // FR12, FR14 of fix-torn-pair-read: a store git cannot open is no missing checkout.
+    def "FR12: with no origin the pin HEAD of a clone that cannot be read is thrown (#kind)"() {
+        given:
+        gitOutput(clone, 'update-ref', 'HEAD', 'refs/remotes/origin/main')
+        FixtureGitConfig.removeRemote(clone, 'origin')
+        damage.call(clone.resolve('.git'))
+
+        when:
+        resolution().resolve(clone, 'HEAD', null)
+
+        then:
+        thrown(BranchTipUnavailableException)
+
+        where:
+        kind | damage
+        'its store cannot be opened' | RefTables.&cutInHalf
+        'git takes its store for an empty one' | RefTables.&loseList
     }
 }

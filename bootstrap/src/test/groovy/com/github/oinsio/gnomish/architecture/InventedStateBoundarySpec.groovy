@@ -23,15 +23,13 @@ import spock.lang.Specification
 class InventedStateBoundarySpec extends Specification {
 
     private static final String APP = 'application/src/main/java/com/github/oinsio/gnomish/app/'
-    private static final String BOOT = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/'
 
     /** The files whose stage start is the truth, with the reason. */
     private static final Map<String, String> ALLOWED = [
         (APP + 'TakeFreshClaim.java'): 'a fresh claim records no round: the state the new branch is created with',
         (APP + 'TakeContainerFreshClaim.java'): 'a fresh claim records no round: the container twin of TakeFreshClaim',
         (APP + 'TaskTierLaw.java'): 'the invalid-law park, reached through bind from the two fresh claims only, before any round',
-        (APP + 'HostResumeMechanics.java'): 'the legal shape of a branch with no state yet (a pre-contract tip) resumes its first stage',
-        (BOOT + 'ContainerTipReader.java'): 'the container twin of HostResumeMechanics: an absent state file is a branch with no state yet',
+        (APP + 'port/git/RecordedTask.java'): 'the legal shape of a branch with no state yet (a pre-contract tip) resumes its first stage, on both media',
         (APP + 'AdHocTaskSynthesizer.java'): 'a new task, synthesized for run: nothing is recorded yet',
         (APP + 'take/TrackerTaskSynthesizer.java'): 'a new task, synthesized from a tracker task: nothing is recorded yet',
     ]

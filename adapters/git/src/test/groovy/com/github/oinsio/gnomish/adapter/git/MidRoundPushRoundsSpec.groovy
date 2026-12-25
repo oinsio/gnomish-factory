@@ -27,7 +27,7 @@ import spock.lang.TempDir
  * decorates the host round source so each round's listener is a fresh {@link
  * MidRoundPushListener} built from the request's own facts, every other {@code Round} method
  * passes through untouched, and the wiring itself adds no git invocations beyond the
- * listener's documented per-event {@code rev-parse}.
+ * listener's documented read of {@code HEAD} per event.
  */
 class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
 
@@ -67,7 +67,7 @@ class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture
                 stage, new DirectoryWorkspace(workspace), attempt, [])
     }
 
-    /** Points the worktree's HEAD at an unborn branch, so {@code rev-parse HEAD} cannot answer. */
+    /** Points the worktree's HEAD at an unborn branch, so no commit is checked out. */
     private void unbornHead() {
         runner.run(repo, 'checkout', '-q', '--orphan', 'unborn')
     }
@@ -130,10 +130,10 @@ class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture
         delegate.round.discarded
     }
 
-    // NFR-P1: cost per tool event is the listener's one rev-parse — the wiring adds no git
-    // invocations of its own. openRound reads the baseline once; each stationary event adds
-    // exactly one invocation.
-    def "the wiring adds no git invocations beyond the listener's per-event rev-parse"() {
+    // NFR-P1: cost per tool event is the listener's one read of HEAD, which is two git processes
+    // since FR12 of fix-torn-pair-read — the wiring adds none of its own. openRound reads the
+    // baseline once; each stationary event adds exactly one read.
+    def "the wiring adds no git invocations beyond the listener's per-event read of HEAD"() {
         given: 'a git wrapper that logs every invocation before delegating to the real binary'
         Path invocationLog = tempDir.resolve('git-invocations.log')
         def countingRunner = new GitProcessRunner(recordingGit(invocationLog).toString())
@@ -146,8 +146,9 @@ class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture
         round.roundListener().onProgress(toolEvent)
 
         then:
-        afterOpen == 1
-        invocationCount(invocationLog) == 3
+        afterOpen == 2
+        invocationCount(invocationLog) == 6
+        recordedSubcommands(invocationLog) == ['symbolic-ref', 'show-ref'] * 3
     }
 
     /** How many git invocations the recording stand-in has logged so far. */

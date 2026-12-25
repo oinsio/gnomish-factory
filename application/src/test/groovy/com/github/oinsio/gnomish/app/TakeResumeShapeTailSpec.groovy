@@ -81,7 +81,11 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         store.taskRepository(_) >> lifecycleStore
         store.attemptPersistence(_, _, _) >> { journal }
         store.readRecordedState(_, _) >> { recordedState() }
-        store.readTaskRecord(_, _) >> { Optional.ofNullable(record) }
+        store.readRecordedTask(_, _) >> {
+            Optional.ofNullable(record).map {
+                new RecordedTask(it, recordedState())
+            }
+        }
         tracker.fetchTask(_) >> heldByUs()
     }
 
@@ -89,7 +93,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
     private TakeDispositionResume chain() {
         def git = new TaskGit(store, branches, worktrees, HostGitRounds.NONE, baseRefGit, new ClaimEpochBook())
         def runner = new TakeResumeRunner(slotWiring(assemblyRunning(executor), git, tracker, registeredClone))
-        def mechanics = new HostResumeMechanics(runner, git, registeredClone, completingPipeline())
+        def mechanics = new HostResumeMechanics(runner, git, registeredClone)
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
     }
 
@@ -146,7 +150,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         executor.requests.isEmpty()
     }
 
-    // FR1, FR5 of fix-envelope-medium: the tip carries task.json, so readTaskRecord answers a
+    // FR1, FR5 of fix-envelope-medium: the tip carries task.json, so readRecordedTask answers a
     // PRESENT record and the loaded-branch table takes the uncleaned finish. The delivered
     // reconcile is what an EMPTY answer means, and the two routes are one branch apart in
     // TakeLoadedBranchRoutes — since the port stopped reporting absence as an I/O failure, the

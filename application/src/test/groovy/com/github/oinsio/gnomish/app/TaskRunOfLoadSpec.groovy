@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
@@ -11,7 +10,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
-import java.nio.file.Path
 import java.time.Instant
 import spock.lang.Specification
 
@@ -44,9 +42,9 @@ class TaskRunOfLoadSpec extends Specification {
 
     def "a resumed branch and a state are the run of the same five values, the mark #pending"() {
         given:
-        ResumedBranch branch = new ResumeBootstrap('PROJ-1', CONTEXT, PAUSED, EARLIER, Path.of('/tmp/unused'),
-                new BranchAdoption.AlreadyLocal('PROJ-1'), 'base-commit', pending, BasePin.UNPINNED)
         def state = StartStates.at('build')
+        ResumedBranch branch = LoadedBranchFixtures.host(
+                LoadedBranchFixtures.documents(PAUSED, EARLIER, state, pending, CONTEXT))
 
         expect:
         branch.run(state) == new TaskRun(CONTEXT, state, PAUSED, EARLIER, pending)

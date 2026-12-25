@@ -59,7 +59,9 @@ final class RunLaw implements OpenedLaw {
      *
      * @param binding which repository and tree this run's law is bound to
      * @return the opened law; never null
-     * @throws UsageException when the binding names a revision its repository resolves to no commit
+     * @throws UsageException when the binding names a revision or a ref that resolves to no commit
+     * @throws com.github.oinsio.gnomish.gitobjects.GitObjectsException when git could not read the ref
+     *     the binding names
      */
     static RunLaw open(LawBinding binding) {
         var gitObjects = LawSources.gitObjectsOf(binding.repositoryRoot());

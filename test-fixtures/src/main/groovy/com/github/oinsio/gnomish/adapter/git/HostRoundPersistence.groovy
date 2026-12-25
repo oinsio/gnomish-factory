@@ -52,13 +52,13 @@ final class HostRoundPersistence implements AttemptPersistence {
      */
     static CurrentRound openedAtHead(GitRunner runner, Path worktree) {
         def cell = new CurrentRound()
-        new RoundTokenMint(runner, cell).open(worktree, 'HEAD')
+        new RoundTokenMint(runner, cell).openOnHead(worktree)
         cell
     }
 
     /** Opens the next round over the worktree's current {@code HEAD}, as a run's round source would. */
     void openRound() {
-        mint.open(worktree, 'HEAD')
+        mint.openOnHead(worktree)
     }
 
     @Override

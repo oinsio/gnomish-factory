@@ -44,9 +44,10 @@ import spock.lang.TempDir
 /**
  * FR13 of add-git-workflow (task 5.4): enumerates local + remote-tracking {@code gnomish/*}
  * branches, deduplicated per task with the local tip preferred, into a compact
- * {@link TaskListRow} summary — the source for {@code gnomish status}'s list mode.
+ * {@link TaskListRow} summary — the source for {@code gnomish status}'s list mode. FR13 of
+ * fix-torn-pair-read: a branch whose pair git refused to read is a row of its own.
  */
-class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
+class TaskBranchListerSpec extends Specification implements PlumbingCommitFixture, RegisteredBranchFixture {
 
     @TempDir
     Path tempDir
@@ -353,6 +354,31 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         broken.taskId() == 'BROKEN-1'
         (broken.shape() as BranchShape.Corrupt).reason().startsWith('state.json')
         broken.stage() == null
+    }
+
+    // Scenario: cli/task-inspection / A branch whose register git refused to read is one row
+    def "FR13: a branch whose register names an object the clone does not hold is one row beside the healthy ones"() {
+        given: 'the damaged branch lists between two healthy ones'
+        createLocalTask('A-HEALTHY')
+        createLocalTask('B-DAMAGED')
+        createLocalTask('C-HEALTHY')
+        loseCommitOf(cloneDir, FactoryRegisterRefs.of('B-DAMAGED').name())
+
+        when:
+        def rows = lister.list(cloneDir)
+
+        then: 'three rows, in the order the branches list'
+        rows.size() == 3
+        rows[0].taskId() == 'A-HEALTHY'
+        rows[2].taskId() == 'C-HEALTHY'
+        [rows[0], rows[2]].every {
+            it.shape() instanceof BranchShape.Run && it.stage() == 'implement'
+        }
+
+        and: "the damaged one names its branch and carries git's refusal"
+        rows[1].branchName() == 'B-DAMAGED'
+        rows[1].refusal().message.contains('bad ref refs/gnomish-factory/B-DAMAGED')
+        rows[1].refusal().cutOff().isEmpty()
     }
 
     // FR3, FR16: a pre-contract tip carries identity without state, so there is nothing to read a

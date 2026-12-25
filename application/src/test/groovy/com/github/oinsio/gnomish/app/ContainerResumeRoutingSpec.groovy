@@ -76,8 +76,9 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         support.workspace() >> new FakeWorkspace()
         support.pieces(_, _) >> null
         support.readFinalState() >> StartStates.at('build')
-        support.readTaskJson() >> { record }
-        support.readStateOrInitial(_) >> { recordedState }
+        support.readRecordedTask() >> {
+            LoadedBranchFixtures.documents(record, recordedState)
+        }
         support.pendingVerification() >> { pending }
     }
 
@@ -165,7 +166,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
         and:
         lawBindings == [
-            new LawBinding.AtRevision(CLONE_DIR, 'refs/heads/release/1.18')
+            new LawBinding.AtRef(CLONE_DIR, 'refs/heads/release/1.18')
         ]
     }
 

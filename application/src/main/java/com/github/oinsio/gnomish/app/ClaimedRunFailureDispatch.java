@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
+import com.github.oinsio.gnomish.app.branch.BranchRecoveryFailedException;
 import com.github.oinsio.gnomish.app.condition.ProviderHoldRecorder;
 import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.BoxGitVersionRefusedException;
@@ -25,6 +26,12 @@ import org.slf4j.LoggerFactory;
  * of a post-claim failure into its one terminal path. {@link TakeClaimAndWork} holds the claim, the
  * heartbeat and the tenure around the run and hands every failure of that run here; this class owns
  * the mapping, holding the crash and quarantine arms as fields built once per slot.
+ *
+ * <p>A failure is classified by its cause, whatever the shape of the branch being resumed (FR11,
+ * design D10 of fix-torn-pair-read). The resume of a branch that is not clean wraps what escapes it
+ * in a {@link BranchRecoveryFailedException}; {@link #onFailure} takes the wrapper off, here and
+ * nowhere else, and every arm below but the last is handed the failure it carried. This is the one
+ * list of the failures that have an outcome of their own.
  *
  * <p>Six arms, checked in this order:
  *
@@ -69,15 +76,21 @@ import org.slf4j.LoggerFactory;
  *       TaskBranchLookupOutage} releases the claim plain, outside the abort accounting, exactly as a
  *       base-refresh outage is (FR9 of add-base-ref-resolution, finding F6 of
  *       tighten-spec-contract). Classified by its cause, whichever step met it — the router's
- *       classification or the resume bootstrap's own lookup — never by the step.
+ *       classification or the resume bootstrap's own lookup — never by the step. A branch origin
+ *       carries and the fetch did not deliver ({@link
+ *       com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException}) is no outage of origin and
+ *       takes the arm below (FR15 of fix-torn-pair-read).
  *   <li><b>Anything else</b> is a runner crash of a claimed run and funnels into the best-effort
  *       abort protocol via {@link TakeCrashAbort} (FR14 "Runner crash is an abort", D16 "an
- *       uncaught exception runs the abort protocol and exits 12 or 13, never a bare 1").
+ *       uncaught exception runs the abort protocol and exits 12 or 13, never a bare 1"). This arm
+ *       alone is handed the failure as it arrived, a repair's wrapper included, because the wrapper is
+ *       what puts the attempt in the recovery category (FR14 of harden-task-branch-contract).
  * </ol>
  *
  * <p>Implements FR14, D16 of add-tracker-port; FR15 of harden-task-branch-contract; FR9 of
  * add-base-ref-resolution; FR5, FR14, NFR-O3 of add-sandbox-base-image; FR23 of
- * harden-verification-integrity; FR5, FR14, NFR-R1 of add-subscription-limit-gate.
+ * harden-verification-integrity; FR5, FR14, NFR-R1 of add-subscription-limit-gate; FR11, FR15 of
+ * fix-torn-pair-read.
  */
 final class ClaimedRunFailureDispatch {
 
@@ -102,18 +115,21 @@ final class ClaimedRunFailureDispatch {
 
     /**
      * Maps the uncaught {@code failure} of the claimed run of {@code order} to its terminal result,
-     * or rethrows it after dropping the claim when it is deliberate control flow (class javadoc).
+     * or rethrows it after dropping the claim when it is deliberate control flow (class javadoc). The
+     * failure a repair's wrapper carries is what is classified and what is rethrown, so its exit code
+     * is the one it has on a clean branch.
      *
      * @param order the take order whose claimed run failed; never null
      * @param failure what the run threw; never null
      * @return the terminal result of the arm the failure classifies to
      */
     TakeResult onFailure(TakeOrder order, RuntimeException failure) {
-        Optional<DaemonConditionKind> precondition = OperatorPreconditionRefusals.kindOf(failure);
+        RuntimeException cause = failure instanceof BranchRecoveryFailedException repair ? repair.failure() : failure;
+        Optional<DaemonConditionKind> precondition = OperatorPreconditionRefusals.kindOf(cause);
         if (precondition.isPresent()) {
-            return preconditionUnmet(order, precondition.get(), failure);
+            return preconditionUnmet(order, precondition.get(), cause);
         }
-        return switch (failure) {
+        return switch (cause) {
             case ProviderHoldRefusal held -> providerHeld(order, held);
             case UsageException deliberate -> throw releaseBestEffort(order, deliberate);
             case DivergedBranchException deliberate -> throw releaseBestEffort(order, deliberate);
@@ -121,6 +137,7 @@ final class ClaimedRunFailureDispatch {
             case BoundaryViolationException violation -> quarantinePark.onViolation(order, violation);
             case BranchLocationUnavailableException outage ->
                 TaskBranchLookupOutage.release(order.tracker(), order.ref(), outage);
+            // The failure as it arrived: a repair's wrapper gives the attempt its category.
             default -> crashAbort.onCrash(order, failure);
         };
     }

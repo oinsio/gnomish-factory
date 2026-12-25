@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.base.BaseDesignatorMapping;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit;
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome;
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
@@ -157,7 +158,7 @@ final class FreshClaimBaseBinding {
         return switch (baseRefGit.refresh(cloneDir, decision.ref())) {
             case BaseRefreshOutcome.Refreshed(var ignoredRef, String commit, var kind, var _) ->
                 new Bound(LawBinding.atRevision(cloneDir, commit), new BasePin(decision.ref(), kind, decision.rule()));
-            case BaseRefreshOutcome.Refused(UntrustedText refusal) ->
+            case BaseRefreshOutcome.Refused(BaseRefusal refusal) ->
                 new Parked(FreshClaimBaseFailures.parkRefused(finalState, ref, tracker, decision.ref(), refusal));
             case BaseRefreshOutcome.Unavailable(UntrustedText reason) ->
                 new Released(FreshClaimBaseFailures.release(ref, tracker, decision.ref(), reason));

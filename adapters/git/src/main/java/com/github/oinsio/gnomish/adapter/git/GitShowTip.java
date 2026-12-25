@@ -25,7 +25,7 @@ import org.slf4j.LoggerFactory;
  * Bare} and a take forks a second branch for a task that already has one.
  *
  * <p>Implements FR1, FR5, FR6 of harden-task-branch-contract, FR4, FR6 and NFR-R2 of
- * fix-envelope-medium; FR13, NFR-S2 of tighten-spec-contract.
+ * fix-envelope-medium; FR13, NFR-S2 of tighten-spec-contract; FR8 of fix-torn-pair-read.
  */
 // Not a record: a behavior-bearing reader over the git seam, kept a plain final class for parity
 // with its siblings in this package (see LocalBranchTip).
@@ -37,6 +37,7 @@ final class GitShowTip {
 
     private final GitRunner runner;
     private final Path repo;
+    private final RegisteredCommit registered;
     private final String revision;
 
     /**
@@ -47,6 +48,7 @@ final class GitShowTip {
     GitShowTip(GitRunner runner, Path repo, RegisteredCommit registered) {
         this.runner = runner;
         this.repo = repo;
+        this.registered = registered;
         this.revision = registered.id();
     }
 
@@ -57,22 +59,55 @@ final class GitShowTip {
      * @return the file's text, still a carrier, or empty when the registered commit does not carry it
      */
     Optional<UntrustedText> readAtRegister(String path) {
-        GitCommandResult result =
-                GitReadGate.answered(revision, "show", runner.run(repo, "show", revision + ":" + path));
-        if (result.exitCode() != 0) {
-            // DEBUG, not WARN: an absent file is the normal outcome this reader classifies, but the
-            // classification is the only place git's reason for it survives (FR5 of
-            // harden-logging-observability).
-            // throwable-not-subject: git reported a status, not a thrown fault.
-            log.debug(
-                    "git show of {} at {} exited {}, reading as absent: {}",
-                    path,
-                    revision,
+        GitCommandResult result = shown(path);
+        if (result.exitCode() == 0) {
+            return Optional.of(result.stdout());
+        }
+        logAbsent(path, result);
+        return Optional.empty();
+    }
+
+    /**
+     * Reads one file as {@link #readAtRegister} does, for a caller to which "absent" is a decision:
+     * empty only when git listed the commit's tree and the file is not in it. A file that is listed
+     * and was not shown is damaged in this clone, and is refused.
+     *
+     * @param path the path relative to {@code repo}, which must be the root of the checkout
+     * @return the file's text, still a carrier, or empty when the registered commit does not carry it
+     * @throws BranchTipUnavailableException if git did not answer, or could not read a file the
+     *     commit carries
+     */
+    Optional<UntrustedText> readOrRefuse(String path) {
+        GitCommandResult result = shown(path);
+        if (result.exitCode() == 0) {
+            return Optional.of(result.stdout());
+        }
+        if (RegisterBase.carries(runner, repo, registered, path)) {
+            throw new BranchTipUnavailableException(
+                    revision + ":" + path,
+                    "show",
                     result.exitCode(),
                     result.stderr().forLog());
-            return Optional.empty();
         }
-        return Optional.of(result.stdout());
+        logAbsent(path, result);
+        return Optional.empty();
+    }
+
+    private GitCommandResult shown(String path) {
+        return RegisterBase.show(runner, repo, registered, path);
+    }
+
+    private void logAbsent(String path, GitCommandResult result) {
+        // DEBUG, not WARN: an absent file is the normal outcome this reader classifies, but the
+        // classification is the only place git's reason for it survives (FR5 of
+        // harden-logging-observability).
+        // throwable-not-subject: git reported a status, not a thrown fault.
+        log.debug(
+                "git show of {} at {} exited {}, reading as absent: {}",
+                path,
+                revision,
+                result.exitCode(),
+                result.stderr().forLog());
     }
 
     /**

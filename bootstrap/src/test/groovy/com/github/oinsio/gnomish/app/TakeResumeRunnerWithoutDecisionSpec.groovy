@@ -285,7 +285,7 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
 
     private TakeLoadedBranchRoutes<ResumeBootstrap> loadedRoutes() {
         def runner = newTakeResumeRunner()
-        def mechanics = new HostResumeMechanics(runner, taskGit, registeredClone, pipeline(AdvancementMode.MANUAL))
+        def mechanics = new HostResumeMechanics(runner, taskGit, registeredClone)
         new TakeLoadedBranchRoutes<>(mechanics, new TakeDecisionResume<>(mechanics), taskGit,
                 VirtualTimeRetries.terminalWrite())
     }

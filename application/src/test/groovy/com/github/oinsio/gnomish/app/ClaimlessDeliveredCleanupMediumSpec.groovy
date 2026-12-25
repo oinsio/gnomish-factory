@@ -69,6 +69,7 @@ class ClaimlessDeliveredCleanupMediumSpec extends ClaimlessDeliveredCleanupWorld
         location << [
             new BranchLocation.NotFound(),
             new BranchLocation.Unavailable(UntrustedText.factory('origin unreachable')),
+            new BranchLocation.Undelivered(UntrustedText.factory('not delivered')),
             new BranchLocation.Refused(UntrustedText.factory('bad object'))
         ]
     }

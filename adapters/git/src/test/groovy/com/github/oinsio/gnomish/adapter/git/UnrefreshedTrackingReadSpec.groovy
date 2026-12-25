@@ -12,7 +12,7 @@ import spock.lang.TempDir
 
 /**
  * FR20 of harden-verification-integrity (design D24), on real git and a bare origin: a task branch
- * the clone holds only as a tracking ref the touchpoint fetch could not refresh is shown by the
+ * the clone holds only as a tracking ref the touchpoint fetch did not refresh is shown by the
  * display readers ({@code status}, {@code usage}), which say the pair was not refreshed; the
  * delivery read, which decides a tracker write, refuses it as an unestablished location.
  */

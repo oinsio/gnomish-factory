@@ -115,7 +115,7 @@ class RewrittenOriginObservationSpec extends Specification implements BareGitRep
         def location = locator.locate(clone, TASK)
 
         then: "the locate answers origin's rewritten tip as observed"
-        location == new BranchLocation.RemoteTracking(TRACKING, new BranchLocation.OriginRead.Observed(rewritten))
+        location == new BranchLocation.RemoteTracking(new BranchLocation.OriginRead.Observed(rewritten, Optional.of(registered)))
         gitOutput(clone, 'rev-parse', TRACKING) == rewritten
         gitOutput(clone, 'rev-parse', REGISTER) == registered
 

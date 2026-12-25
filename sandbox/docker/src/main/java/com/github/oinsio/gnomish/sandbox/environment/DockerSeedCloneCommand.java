@@ -17,6 +17,8 @@ import org.jspecify.annotations.Nullable;
  * rendered (FR7, design D6 of own-git-transfer-argv): the seed clone runs under the same
  * deny-by-default set, protocol allowlist, and configuration isolation as every factory fetch, and
  * this class holds no flag of its own.
+ *
+ * <p>Implements FR12 of fix-torn-pair-read: a tag of the branch's name never stands in for it.
  */
 final class DockerSeedCloneCommand {
 
@@ -50,6 +52,11 @@ final class DockerSeedCloneCommand {
     // <path>/.git and refuses that exact path as dubious, so the worktree entry alone is not
     // enough on a real Linux bind mount (a macOS/Docker Desktop mount remaps ownership to the
     // container user and hides the mismatch entirely).
+    // The check after `cd` (FR12, design D11 of fix-torn-pair-read): `clone --branch` takes a tag of
+    // that name when the source has no such branch, and leaves HEAD detached. No caller's read of
+    // the branch could close that, since the branch can go between the read and the clone. `||`
+    // keeps `set -e` from ending the script on the detached HEAD before the message; -q drops git's
+    // own words for that one case, and any other failure of the command still prints its reason.
     // No reuse branch (design D12 of harden-verification-integrity): the helper only seeds the new
     // volume of a box being created, and a volume that already held a clone fails the clone, since
     // git refuses a non-empty destination — a box is never entered again, not even to re-seed it.
@@ -60,7 +67,8 @@ final class DockerSeedCloneCommand {
     /**
      * The helper's constant script for one owner value: the {@code safe.directory} file the value's
      * {@code GIT_CONFIG_GLOBAL} names, then the value itself as {@code env -u K … K=V … git <argv>}
-     * with the owner's branch placeholder emitted as the shell word {@code "$1"}. Package-private so
+     * with the owner's branch placeholder emitted as the shell word {@code "$1"}. Right after the
+     * clone the script fails unless {@code HEAD} names that branch. Package-private so
      * the spec can pin the production script against the owner's value and drive the two refusals.
      *
      * @throws IllegalArgumentException if the value names no global file, or an element of it would
@@ -78,6 +86,11 @@ final class DockerSeedCloneCommand {
                 git config --global --add safe.directory %s/.git
                 %s
                 cd %s
+                at=$(git symbolic-ref -q HEAD) || at="detached at $(git rev-parse HEAD || true)"
+                if [ "$at" != "refs/heads/$1" ]; then
+                    printf '%%s\\n' "the box has no branch refs/heads/$1: after the seed clone its HEAD is $at" >&2
+                    exit 1
+                fi
                 unset %s
                 git remote remove origin
                 git config user.name gnome

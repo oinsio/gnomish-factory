@@ -27,13 +27,14 @@ import org.slf4j.LoggerFactory;
  * <p>Across processes ({@code lock-scope.md}, "Writers from different processes"): the fetch and the
  * merge write objects only; the ref transaction is the first and only lock two importers share, and
  * the loser reads again, where the winner's trailer makes it owe nothing ({@code SalvageImportRaceSpec}).
- * Each pass reads the pair once ({@link FactoryRegisterRead#at}; design D22 of the same change): the
+ * Each pass reads the pair once ({@link WriteReading#begin}; design D22 of the same change): the
  * salvage lands only on a tip at or above its register, and judges the whole range above the register
  * as a gnome range first ({@link JudgedRange}) — a tip above the register is this box's mid-round
  * work, which the salvage stands on rather than drops; a pair diverged or with no register takes
  * nothing, and the failure names it.
  *
- * <p>Implements FR9, FR17, FR18, NFR-R6 of harden-verification-integrity.
+ * <p>Implements FR9, FR17, FR18, NFR-R6 of harden-verification-integrity; FR8, FR12 of
+ * fix-torn-pair-read; NFR-R2 of fix-envelope-medium.
  */
 public final class SalvageImport {
 
@@ -46,7 +47,6 @@ public final class SalvageImport {
     private final Path cloneDir;
     private final GnomeRangeInspection inspection;
     private final SalvageMerge merge;
-    private final FactoryRegisterRead pair;
     private final SalvageCommit commit;
 
     /**
@@ -62,7 +62,6 @@ public final class SalvageImport {
         this.cloneDir = cloneDir;
         this.inspection = new GnomeRangeInspection(runner, cloneDir);
         this.merge = new SalvageMerge(runner, cloneDir);
-        this.pair = new FactoryRegisterRead(runner);
         this.commit = new SalvageCommit(runner, cloneDir, new PairCommitWrite(gitObjects), epochs, clock);
     }
 
@@ -77,11 +76,13 @@ public final class SalvageImport {
      *     the gnome range rule (design D22 rule 2, D26); neither ref moves
      * @throws GitSalvageFailedException if git could not answer, the branch kept moving, or the pair
      *     is not at or above its register — the failure names the pair it read, and neither ref moves
+     * @throws BranchTipUnavailableException if the reading of the pair was cut off, on any pass. No
+     *     further pass is made, because a read that was cut off established nothing and is no lost
+     *     compare-and-swap ({@link WriteReading})
      */
     SalvageOutcome importHarvested(String taskId) {
         String quarantine = FactoryRegisterRefs.quarantine(taskId).name();
-        String head = VerifiedTip.required(
-                quarantine, "rev-parse", runner.run(cloneDir, "rev-parse", "--verify", "--quiet", quarantine));
+        String head = VerifiedTip.existing(quarantine, new RefLookup(runner).id(cloneDir, quarantine));
         for (int pass = 1; pass <= PASSES; pass++) {
             // One reading of the pair per pass (design D22 rule 3): the tip the salvage stands on and
             // the register it moves forward from, never a rev-parse of the branch of its own.
@@ -91,7 +92,7 @@ public final class SalvageImport {
             if (runner.run(cloneDir, "merge-base", "--is-ancestor", head, tip).succeeded()) {
                 return SalvageOutcome.OWED_NOTHING;
             }
-            String base = objectId(taskId, "merge base", runner.run(cloneDir, "merge-base", head, tip));
+            String base = mergeBase(taskId, head, tip);
             if (commit.names(taskId, head, base, tip)) {
                 return SalvageOutcome.OWED_NOTHING;
             }
@@ -144,23 +145,18 @@ public final class SalvageImport {
         };
     }
 
-    /** One reading of the pair; a read that established nothing refuses the salvage, naming the step. */
+    /** One reading of the pair, by the rule every write of the factory begins with (design D7 of fix-torn-pair-read). */
     private RegisterReading read(String taskId) {
-        try {
-            return pair.at(cloneDir, taskId, TaskBranchRefs.head(taskId));
-        } catch (BranchTipUnavailableException unread) {
-            throw failed(
-                    taskId,
-                    "task branch and register read",
-                    UntrustedText.factory(String.valueOf(unread.getMessage())));
-        }
+        return WriteReading.begin(
+                runner, cloneDir, taskId, (step, unread) -> GitSalvageFailedException.unread(taskId, step, unread));
     }
 
-    private String objectId(String taskId, String what, GitCommandResult result) {
+    private String mergeBase(String taskId, String head, String tip) {
+        GitCommandResult result = runner.run(cloneDir, "merge-base", head, tip);
         if (!result.succeeded()) {
-            throw failed(taskId, what, result.cannotVerifyDetail());
+            throw failed(taskId, "merge base", result.cannotVerifyDetail());
         }
-        return VerifiedTip.shaped(what, "salvage import", result);
+        return VerifiedTip.shaped("merge base", "merge-base", result);
     }
 
     static GitSalvageFailedException failed(String taskId, String what, UntrustedText evidence) {

@@ -33,16 +33,16 @@ class DeliveredBranchPassForwardingSpec extends DeliveredBranchPassWorld {
         ]
 
         then: 'one locate, whose touchpoint fetch lands the register in place'
-        1 * branches.locate(CLONE_DIR, 'PROJ-1') >> tracking('PROJ-1')
+        1 * branches.locate(CLONE_DIR, 'PROJ-1') >> observedAtOrigin()
 
         then: 'the tip is judged over that location, at the register it landed'
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', tracking('PROJ-1')) >> new BranchShape.Run(new RunState.CompletedUncleaned())
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', observedAtOrigin()) >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then: 'one tracker read confirms the finish'
         1 * tracker.fetchTask(new TaskRef('PROJ-1')) >> finished('PROJ-1')
 
         then: 'the branch is adopted over the same location, and the cleanup lands'
-        1 * branches.adopt(CLONE_DIR, 'PROJ-1', tracking('PROJ-1')) >> new BranchAdoption.Adopted('PROJ-1')
+        1 * branches.adopt(CLONE_DIR, 'PROJ-1', observedAtOrigin()) >> new BranchAdoption.Adopted('PROJ-1')
         1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ-1')
         1 * disposal.dispose('PROJ-1')
@@ -136,10 +136,10 @@ class DeliveredBranchPassForwardingSpec extends DeliveredBranchPassWorld {
         then:
         2 * branches.list(CLONE_DIR) >> rows
         2 * branches.locate(CLONE_DIR, 'PROJ-1') >> local('PROJ-1')
-        2 * branches.locate(CLONE_DIR, 'PROJ-2') >> tracking('PROJ-2')
+        2 * branches.locate(CLONE_DIR, 'PROJ-2') >> observedAtOrigin()
         2 * branches.classifyShape(CLONE_DIR, 'PROJ-1', local('PROJ-1')) >>
                 new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'c0ffee')
-        2 * branches.classifyShape(CLONE_DIR, 'PROJ-2', tracking('PROJ-2')) >>
+        2 * branches.classifyShape(CLONE_DIR, 'PROJ-2', observedAtOrigin()) >>
                 new BranchShape.Unregistered('refs/gnomish-factory/PROJ-2', 'beef')
         0 * branches.adopt(*_)
         0 * tracker._
@@ -155,7 +155,7 @@ class DeliveredBranchPassForwardingSpec extends DeliveredBranchPassWorld {
             it.formattedMessage.startsWith(OperatorEvent.WORKTREE_JANITOR_BRANCH_UNREGISTERED.head()) &&
             it.formattedMessage.contains('PROJ-1 (local head, not fetched)') &&
             it.formattedMessage.contains(
-            'PROJ-2 (tracking ref: origin delivered no register or could not be reached)')
+            'PROJ-2 (tracking ref: origin delivered no register)')
         }
 
         cleanup:

@@ -235,7 +235,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
 
         then: 'the branch records the outcome and says the tracker write is still owed'
-        def parked = support.readTaskJson()
+        def parked = support.readRecordedTask().record()
         parked.outcome() != null
         parked.trackerWritePending()
 
@@ -243,29 +243,12 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.confirmTerminalWrite()
 
         then: 'the same branch now reads as a settled park'
-        !support.readTaskJson().trackerWritePending()
+        !support.readRecordedTask().record().trackerWritePending()
     }
 
-    // FR3 of harden-task-branch-contract, the container half: a tip carrying no state.json at all —
-    // a branch created before the STARTED commit carried one — has no recorded state to read back,
-    // and resumes from the first stage instead of failing. The host twin is
-    // HostResumeMechanics#readFinalState's NoSuchFileException arm.
-    def "FR3: a tip carrying no state.json reads back the initial state of the first stage"() {
-        given: 'the task branch, and its register, point at a commit predating the .gnomish-task/ envelope'
-        def support = support()
-        createTask(support)
-        gitOutput(cloneDir, 'update-ref', 'refs/heads/gnomish/T-1', gitOutput(cloneDir, 'rev-parse', 'HEAD'))
-        registerTip(cloneDir, 'T-1')
-
-        expect:
-        (support.readStateOrInitial(StartStates.declaring('build')).position() as Position.AtStage).name() == 'build'
-    }
-
-    // The other half of the same distinction: "no state.json recorded yet" is a legal branch shape
-    // that degrades to the first stage, but "a state.json is recorded and will not read back" is a
-    // fault. Absorbing it would silently rewind a task with recorded rounds to its first stage and
-    // replay work the branch already holds. Mirrors the host twin
-    // HostResumeMechanics#readFinalState, which rethrows everything but NoSuchFileException.
+    // "No state.json recorded yet" is a legal branch shape that starts the first stage
+    // (ContainerRecordedTaskSpec), but "a state.json is recorded and will not read back" is a fault. Absorbing it would silently rewind a task with recorded rounds to its first stage and
+    // replay work the branch already holds.
     def "an unreadable recorded state.json propagates instead of rewinding to the first stage"() {
         given: 'a task branch whose committed state.json is truncated'
         def support = support()
@@ -273,7 +256,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitStateJson('{ "position": ')
 
         when:
-        support.readStateOrInitial(StartStates.declaring('build'))
+        support.readRecordedTask().stateOrStart(StartStates.declaring('build'))
 
         then:
         thrown(RuntimeException)
@@ -289,7 +272,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         gitOutput(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/T-1')
 
         when:
-        support.readStateOrInitial(StartStates.declaring('build'))
+        support.readRecordedTask().stateOrStart(StartStates.declaring('build'))
 
         then:
         def ex = thrown(IllegalStateException)
@@ -747,7 +730,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def support = support('T-GHOST', 't-ghost')
 
         when:
-        support.readTaskJson()
+        support.readRecordedTask().record()
 
         then:
         def e = thrown(IllegalStateException)

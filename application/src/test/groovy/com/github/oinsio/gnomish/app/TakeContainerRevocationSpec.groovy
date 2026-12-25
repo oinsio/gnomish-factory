@@ -78,7 +78,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
     // FR19 of migrate-verify-to-executor-contract (design D22): over a registered snapshot or pending
     // commit the box's stop salvages nothing — the support answers that the leftovers were kept out —
     // still pushes, and the one stop note names the discard instead of a salvage commit.
-    def "a sandboxed run revoked during a verification names the discard in its stop note, #leftovers"() {
+    def "a sandboxed run revoked during a verification names what became of the leftovers in its stop note, #leftovers"() {
         given:
         def tracker = Mock(Tracker)
         tracker.fetchTask(_) >> trackerTask(new TrackerTaskState.Gone())
@@ -108,7 +108,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
 
         where:
         leftovers || sentence
-        new RevocationLeftovers.KeptOverVerification() || 'its leftovers were discarded, no salvage commit landed'
+        new RevocationLeftovers.KeptOverVerification() || 'its leftovers were kept out of every commit, no salvage commit landed'
         new RevocationLeftovers.Salvaged() || 'Uncommitted work was salvage-committed'
         new RevocationLeftovers.StoppedAfterHarvest() || 'already harvested onto the branch and its box stopped'
     }

@@ -376,8 +376,8 @@ public enum OperatorEvent {
     // one WARN naming the task and both values.
     ORIGIN_REGISTER_BELOW_CLONE("GF194"),
     // status / usage read (harden-verification-integrity, FR20, design D24): the task branch is
-    // shown from a remote-tracking ref the touchpoint fetch could not refresh, so the pair read is
-    // the clone's earlier copy; one WARN naming the task and why origin was not observed.
+    // shown from a remote-tracking ref the touchpoint fetch did not refresh, so the pair read is
+    // the clone's earlier copy; one WARN naming the task and why the fetch did not deliver.
     TRACKING_PAIR_NOT_REFRESHED("GF195"),
     // daemon condition (harden-verification-integrity, FR14, UX3, design D17): the container
     // runtime had too little free space for a box after the daemon disposed its own unowned
@@ -516,7 +516,11 @@ public enum OperatorEvent {
     // disposal of a box an earlier process kept, left objects the runtime still lists (or could not
     // list); one WARN per box, naming the task key and the objects left. No line says the box was
     // disposed; the sweep removes what is left once it reaches its retention age.
-    BOX_DISPOSAL_LEFT_OBJECTS("GF224");
+    BOX_DISPOSAL_LEFT_OBJECTS("GF224"),
+    // git adapter (fix-torn-pair-read, FR12, design D11): the best-effort push of a host round was
+    // skipped because git could not say what HEAD of the worktree names, so nothing is known about
+    // the branch; one WARN per push, naming the task, the stage and the round, with git's reason.
+    PUSH_SKIPPED_HEAD_UNREAD("GF225");
 
     private final String code;
     private final String head;

@@ -10,11 +10,18 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * it is drawn <em>by cause, never by the step that observed it</em> (FR9). A ref origin does not
  * hold, a local tag diverging from origin's, a remote that refuses fetch-by-SHA, and a name origin
  * holds as both a branch and a tag are deterministic facts: re-asking cannot change them, so they
- * park the task with a report and cost the daemon nothing. A remote that never answered is the
+ * park the task with a report and cost the daemon nothing. A fetch that failed while origin answers is
+ * refused the same way, whether origin refused to serve it or the clone could not store it (FR15 of
+ * fix-torn-pair-read). A remote that never answered is the
  * infrastructure class: it is retried, and when it stays silent it releases the claim and opens the
  * remote outage gate without burning a stage attempt.
  *
- * <p>Implements FR6, FR9 of add-base-ref-resolution.
+ * <p>A ref the clone itself could not read is no outcome of a refresh. It is thrown as {@link
+ * BranchTipUnavailableException}, because it says nothing of the base or of origin (design D11 of
+ * fix-torn-pair-read).
+ *
+ * <p>Implements FR6, FR9 of add-base-ref-resolution; FR14, FR15 of
+ * fix-torn-pair-read.
  */
 public sealed interface BaseRefreshOutcome {
 
@@ -36,17 +43,14 @@ public sealed interface BaseRefreshOutcome {
      * A deterministic refusal: the task parks with this report, no stage attempt burned, and no
      * amount of retrying would change the answer.
      *
-     * @param report one operator-facing paragraph naming the ref and what stood in the way. Carried
-     *     rather than rendered at its composition (design D4 of type-untrusted-text): git's own
-     *     account of the refusal is quoted inside it, and the park report publishes the paragraph to
-     *     the tracker through the comment exit, where a fenced block is what tells an operator which
-     *     words were the factory's and which were the remote's
+     * @param refusal the ref and what stood in the way, with its remedy
      */
-    record Refused(UntrustedText report) implements BaseRefreshOutcome {}
+    record Refused(BaseRefusal refusal) implements BaseRefreshOutcome {}
 
     /**
      * The remote never answered, so the base's freshness could not be established. Fail-closed: no
-     * branch is created. Retried under the adapter's bounded git retry; charged to the daemon.
+     * branch is created. Retried under the adapter's bounded git retry; charged to the daemon. Only a
+     * contact with origin leads here (FR14 of fix-torn-pair-read).
      *
      * @param reason one sentence naming what the invocation did, credentials already scrubbed
      */

@@ -461,9 +461,13 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 - **Branch adoption** — making a task branch that a clone holds only as a
   remote-tracking ref (`refs/remotes/origin/gnomish/<task>`) a local branch,
   by one compare-and-swap ref create: one `git update-ref --stdin` transaction
-  creates `refs/heads/gnomish/<task>` at the tracking tip only if no such head
-  exists yet. The factory register is not touched: the touchpoint fetch that
-  located the branch already landed it. Two adopters in one clone race only at
+  creates `refs/heads/gnomish/<task>` at the tip the touchpoint fetch observed,
+  only if no such head exists yet. The factory register is not moved: the
+  touchpoint fetch that located the branch already landed it. The same
+  transaction verifies that the register is still the one the location was read
+  at, so no head is created beside a register the adoption did not see; when it
+  is refused and no head exists, the adoption locates the branch again, a bounded
+  number of times. Two adopters in one clone race only at
   that create; the loser finds the winner's head and continues on it. Nothing
   undoes an adoption. Owner: `TaskBranchAdoption`, behind the git port's
   `ensureLocalTaskBranch` and `adopt`; answer type `BranchAdoption` (`Adopted`, `AlreadyLocal`,
@@ -544,8 +548,8 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   inspection itself, which is the rule the proof records was applied.
 - **Origin observation** — what one touchpoint fetch saw of origin's pair:
   *unobserved* (the fetch did not complete, for any reason other than origin
-  holding no register; nothing in the clone's remote-tracking refs is then
-  evidence), or *observed* — the tip and the register landed from one
+  holding no register, or it completed without reporting a ref it was asked
+  for; nothing in the clone's remote-tracking refs is then evidence), or *observed* — the tip and the register landed from one
   advertisement of origin, the register absent only when origin answered that
   it holds none, in which case the fetch drops the clone's stale copy of it in
   the same step. Every decision that writes a task's branch or register from

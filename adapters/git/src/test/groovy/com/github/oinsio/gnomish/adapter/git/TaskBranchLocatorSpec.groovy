@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.BranchShapeClassifier
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -98,6 +99,97 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         gitExitCode(clone, 'rev-parse', '--verify', '--quiet', 'refs/gnomish-factory/PROJ-21') != 0
     }
 
+    // FR5 of fix-torn-pair-read (D4): the location carries origin's whole pair as the fetch reported
+    //     it, so an adoption can hold the register it observed and not only the tip.
+    def "FR5: a location observed at origin carries origin's register beside a tip that stands above it"() {
+        given: 'origin holds the branch one commit above its register, as a round still open leaves it'
+        def bare = initBareWithBranch(tempDir, 'origin-pair.git', 'gnomish/PROJ-23', 'f.txt', 'closed')
+        def seed = tempDir.resolve('origin-pair.git-seed')
+        def registered = gitOutput(seed, 'rev-parse', 'HEAD')
+        commit(seed, 'g.txt', 'above the register')
+        def tip = gitOutput(seed, 'rev-parse', 'HEAD')
+        assert runner.run(seed, 'push', 'origin', 'gnomish/PROJ-23', "${registered}:refs/gnomish-factory/PROJ-23").exitCode() == 0
+        def clone = cloneOf(bare, 'clone-pair')
+
+        when:
+        def location = locator.locate(clone, 'PROJ-23')
+
+        then:
+        tip != registered
+        location == new BranchLocation.RemoteTracking(
+                new BranchLocation.OriginRead.Observed(tip, Optional.of(registered)))
+    }
+
+    def "FR5: a location observed at an origin without a register carries an empty register"() {
+        given:
+        def bare = initBareWithBranch(tempDir, 'origin-alone.git', 'gnomish/PROJ-24', 'f.txt', 'hi')
+        def clone = cloneOf(bare, 'clone-alone')
+
+        when:
+        def location = locator.locate(clone, 'PROJ-24')
+
+        then:
+        location == new BranchLocation.RemoteTracking(
+                new BranchLocation.OriginRead.Observed(gitOutput(bare, 'rev-parse', 'refs/heads/gnomish/PROJ-24'), Optional.empty()))
+    }
+
+    // FR9 of fix-torn-pair-read (D8): the clone's register is the anchor that is left when origin lost
+    //     its own, so the location carries it and no reader has a rule of its own.
+    def "FR9: a location observed at an origin without a register carries the clone's own register"() {
+        given: 'a clone that holds a register of the task, and an origin that holds the branch alone'
+        def bare = initBareWithBranch(tempDir, 'origin-lost.git', 'gnomish/PROJ-25', 'f.txt', 'hi')
+        def clone = cloneOf(bare, 'clone-lost')
+        def own = currentHead(clone)
+        gitOutput(clone, 'update-ref', 'refs/gnomish-factory/PROJ-25', own)
+
+        when:
+        def location = locator.locate(clone, 'PROJ-25')
+
+        then:
+        location == new BranchLocation.RemoteTracking(
+                new BranchLocation.OriginRead.Observed(gitOutput(bare, 'rev-parse', 'refs/heads/gnomish/PROJ-25'), Optional.of(own)))
+    }
+
+    // FR14 of fix-torn-pair-read (D11): thrown and not Unavailable, which its readers take for an outage
+    //     of origin; origin answered here.
+    def "FR9, FR14: a clone register git did not answer for is refused, never a location without a register: #ending"() {
+        given: 'an origin that carries the branch alone'
+        def tip = 'a' * 40
+        def register = 'refs/gnomish-factory/PROJ-26'
+        def git = ScriptedGit.reftableClone()
+                .answers(['fetch'],
+                GitCommandResult.of(128, '', "fatal: couldn't find remote ref ${register}\n"),
+                ScriptedGit.fetched(('refs/remotes/origin/gnomish/PROJ-26'): tip))
+                .answer([
+                    'show-ref',
+                    '--verify',
+                    register
+                ], unread)
+                .answer([
+                    'show-ref',
+                    '--exists',
+                    register
+                ], 1, '', 'fatal: broken')
+                .misses()
+                .answer(['update-ref'], 0)
+        when:
+        new TaskBranchLocator(git, VirtualTimeGitRetries.gitInfrastructure()).locate(tempDir, 'PROJ-26')
+
+        then:
+        def refused = thrown(BranchTipUnavailableException)
+        refused.message.contains(register)
+        refused.message.contains(said)
+
+        and: 'origin is not asked a second time for an answer it gave: the two fetches are one lookup'
+        git.calls(['fetch']).size() == 2
+
+        where:
+        ending | unread | said
+        'interrupted' | GitCommandResult.of(143, '', '', Termination.INTERRUPTED) | 'INTERRUPTED'
+        'timed out' | GitCommandResult.of(143, '', '', Termination.TIMED_OUT) | 'TIMED_OUT'
+        'git could not read' | GitCommandResult.of(128, '', 'fatal: broken') | 'fatal: broken'
+    }
+
     // FR13 of tighten-spec-contract (D13, amended 2026-10-13): a tracking ref `git clone` left
     //     carries no register, so it does not end the locate — the touchpoint fetch still runs.
     // Scenario: git/git-task-persistence / A tracking ref without a local branch still fetches the register
@@ -109,14 +201,14 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         fetchFromOrigin(clone, 'refs/heads/gnomish/PROJ-22:refs/remotes/origin/gnomish/PROJ-22')
         commit(seed, 'g.txt', 'closing')
         runner.run(seed, 'push', 'origin', 'gnomish/PROJ-22', 'HEAD:refs/gnomish-factory/PROJ-22')
-        def logs = LogCaptureSupport.attach(TaskBranchLocator, Level.DEBUG)
+        def logs = LogCaptureSupport.attach(UndeliveredFetchClassifier, Level.DEBUG)
 
         when:
         def location = locator.locate(clone, 'PROJ-22')
 
         then: 'the tracking ref was refreshed and the register landed in the clone beside it'
-        location == new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-22',
-                new BranchLocation.OriginRead.Observed(gitOutput(seed, 'rev-parse', 'HEAD')))
+        location == new BranchLocation.RemoteTracking(
+                new BranchLocation.OriginRead.Observed(gitOutput(seed, 'rev-parse', 'HEAD'), Optional.of(gitOutput(seed, 'rev-parse', 'HEAD'))))
         gitOutput(clone, 'rev-parse', 'refs/remotes/origin/gnomish/PROJ-22') == gitOutput(seed, 'rev-parse', 'HEAD')
         gitOutput(clone, 'rev-parse', 'refs/gnomish-factory/PROJ-22') == gitOutput(seed, 'rev-parse', 'HEAD')
 
@@ -143,13 +235,13 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
 
         and: 'origin is then unreachable, so the touchpoint fetch cannot deliver'
         FixtureGitConfig.setRemoteUrl(clone, 'origin', tempDir.resolve('does-not-exist.git').toString())
-        def logs = LogCaptureSupport.attach(TaskBranchLocator, Level.DEBUG)
+        def logs = LogCaptureSupport.attach(UndeliveredFetchClassifier, Level.DEBUG)
 
         when:
         def location = locator.locate(clone, 'PROJ-2')
 
         then: 'the present tracking ref is the answer, unchanged, with no register invented'
-        (location as BranchLocation.RemoteTracking).ref() == 'refs/remotes/origin/gnomish/PROJ-2'
+        ((location as BranchLocation.RemoteTracking).origin() as BranchLocation.OriginRead.Unobserved).ref() == 'refs/remotes/origin/gnomish/PROJ-2'
 
         and: 'FR20 of harden-verification-integrity (D24): it is answered as not observed, with the reason'
         !(location as BranchLocation.RemoteTracking).observed()
@@ -159,7 +251,7 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
 
         and: 'read offline, the branch is Unregistered — the honest answer, never Unknown (FR10 of fix-terminal-receipt-convergence)'
         new BranchShapeClassifier().classify(new BranchTipFactsReader().read(
-                        RefTipSource.at(runner, clone, 'PROJ-2', (location as BranchLocation.RemoteTracking).ref()))) ==
+                        RefTipSource.at(runner, clone, 'PROJ-2', ((location as BranchLocation.RemoteTracking).origin() as BranchLocation.OriginRead.Unobserved).ref()))) ==
                 new BranchShape.Unregistered('refs/gnomish-factory/PROJ-2', tracked)
 
         and: 'the fallback leaves a trace naming the branch and the ref it fell back to'
@@ -178,20 +270,15 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         // a cut-off fetch must not count as delivery.
         def git = ScriptedGit.reftableClone()
                 .answer(['fetch'], GitCommandResult.of(0, '', '', Termination.TIMED_OUT))
-                .answer([
-                    'rev-parse',
-                    '--verify',
-                    '--quiet',
-                    'refs/remotes/origin/gnomish/PROJ-14'
-                ], 0, "${'2' * 40}\n")
-                .answer(['rev-parse'], 1)
-        def logs = LogCaptureSupport.attach(TaskBranchLocator, Level.DEBUG)
+                .holds('refs/remotes/origin/gnomish/PROJ-14', '2' * 40)
+                .misses()
+        def logs = LogCaptureSupport.attach(UndeliveredFetchClassifier, Level.DEBUG)
 
         when:
         def location = instantRetryLocator(git).locate(tempDir, 'PROJ-14')
 
         then: 'the fallback answered without asking origin again, and said so'
-        (location as BranchLocation.RemoteTracking).ref() == 'refs/remotes/origin/gnomish/PROJ-14'
+        ((location as BranchLocation.RemoteTracking).origin() as BranchLocation.OriginRead.Unobserved).ref() == 'refs/remotes/origin/gnomish/PROJ-14'
         !(location as BranchLocation.RemoteTracking).observed()
         git.calls(['ls-remote']).isEmpty()
         git.calls(['fetch']).size() == 1
@@ -203,7 +290,7 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         logs?.detach()
     }
 
-    def "FR8: branch only on origin is narrow-fetched and becomes readable via the returned ref"() {
+    def "FR8: branch only on origin is narrow-fetched and becomes readable through its tracking ref"() {
         given:
         def bare = initBareWithBranch(tempDir, 'origin3.git', 'gnomish/PROJ-3', 'f.txt', 'branch-content')
         def clone = cloneOf(bare, 'clone3')
@@ -213,12 +300,10 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         def location = locator.locate(clone, 'PROJ-3')
 
         then:
-        location instanceof BranchLocation.RemoteTracking
-        def ref = (location as BranchLocation.RemoteTracking).ref()
-        ref == 'refs/remotes/origin/gnomish/PROJ-3'
+        (location as BranchLocation.RemoteTracking).observed()
 
-        and: 'the resolved ref is readable end-to-end via git show'
-        def show = runner.run(clone, 'show', "${ref}:f.txt")
+        and: 'the tracking ref the fetch landed is readable end-to-end via git show'
+        def show = runner.run(clone, 'show', 'refs/remotes/origin/gnomish/PROJ-3:f.txt')
         show.exitCode() == 0
         show.stdout().forParsing().trim() == 'branch-content'
     }
@@ -278,7 +363,7 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         def clone = initWorkingRepo(tempDir, 'clone5')
         commit(clone, 'a.txt', 'first')
         addRemote(clone, 'origin', bare.toString())
-        def logs = LogCaptureSupport.attach(TaskBranchLocator, Level.DEBUG)
+        def logs = LogCaptureSupport.attach(UndeliveredFetchClassifier, Level.DEBUG)
 
         when:
         def location = locator.locate(clone, 'PROJ-5')
@@ -334,7 +419,7 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         ScriptedGit.reftableClone()
                 .answer(['fetch'], fetch)
                 .answer(['ls-remote'], 0, "${'1' * 40}\trefs/heads/gnomish/PROJ\n")
-                .answer(['rev-parse'], 1)
+                .misses()
                 .answer(['remote'], 0, 'https://example.invalid/repo.git\n')
     }
 
@@ -364,9 +449,9 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         (location as BranchLocation.Unavailable).reason().contains('origin did not answer whether gnomish/PROJ-8')
     }
 
-    // Scenario: tracker/tracker-take / Every non-confirming locate failure is infrastructure
-    // Scenario: tracker/tracker-take / Fetch failure never forks a duplicate branch
-    def "FR6: a branch origin confirms it carries but the fetch could not deliver is unavailable"() {
+    // FR15 of fix-torn-pair-read (D13): origin answered, so this is no outage of origin. The answers of
+    //     a failed fetch are listed in UndeliveredBranchLocateSpec.
+    def "FR6, FR15: a branch origin confirms it carries but the fetch could not deliver is undelivered, never absent"() {
         given: 'a git that answers the branch probe but fails every fetch'
         def git = fetchRefused()
 
@@ -374,8 +459,8 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         def location = instantRetryLocator(git).locate(tempDir, 'PROJ-9')
 
         then:
-        location instanceof BranchLocation.Unavailable
-        def reason = (location as BranchLocation.Unavailable).reason()
+        location instanceof BranchLocation.Undelivered
+        def reason = (location as BranchLocation.Undelivered).reason()
         reason.contains('origin carries gnomish/PROJ-9')
 
         and: 'the reason names what the fetch itself did, so the abort diagnoses more than "failed"'
@@ -383,20 +468,20 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         reason.contains('unable to access origin')
     }
 
-    // FR6 of harden-task-branch-contract: what the narrow fetch delivered is read off the tracking
-    //     ref, never off its exit code — a fetch that reports success without creating the ref has
-    //     delivered nothing, and answering RemoteTracking there hands the caller a ref that is not
-    //     there, which every reader then resolves against.
-    def "FR6: a fetch that exits zero without creating the ref is unavailable, never remote-tracking"() {
+    // FR6 of harden-task-branch-contract: what the narrow fetch delivered is read off its own report
+    //     (design D2 of fix-torn-pair-read), never off its exit code alone. A fetch that exits zero
+    //     without reporting the ref has delivered nothing, and answering RemoteTracking there hands the
+    //     caller a ref that is not there, which every reader then resolves against.
+    def "FR6, FR15: a fetch that exits zero without reporting the ref is undelivered, never remote-tracking"() {
         given: 'a git whose fetch succeeds silently while origin confirms it carries the branch'
         def git = originCarries(GitCommandResult.of(0, '', ''))
 
         when:
         def location = instantRetryLocator(git).locate(tempDir, 'PROJ-13')
 
-        then: 'the absent ref decides, not the zero exit'
-        location instanceof BranchLocation.Unavailable
-        (location as BranchLocation.Unavailable).reason().contains('origin carries gnomish/PROJ-13')
+        then: 'the missing report decides, not the zero exit'
+        location instanceof BranchLocation.Undelivered
+        (location as BranchLocation.Undelivered).reason().contains('origin carries gnomish/PROJ-13')
     }
 
     // Scenario: tracker/tracker-take / Fetch failure never forks a duplicate branch
@@ -426,7 +511,7 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
                     'rev-parse',
                     '--git-common-dir'
                 ], 0, '.git\n')
-                .answer(['rev-parse'], 1)
+                .misses()
                 .answer(['remote'], 128)
         def oneAttempt = new GitInfrastructureRetry(VirtualTimeEquipment.waitingOn({ Duration ignored -> } as Sleeper), 1, Duration.ofMillis(1))
 

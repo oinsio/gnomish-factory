@@ -27,6 +27,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome
@@ -83,7 +84,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
             attemptPersistence(_, _, _) >> { args ->
                 cellsHanded << args[2]; new InMemoryAttemptPersistence()
             }
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
         tracker.fetchTask(_) >> heldByUs()
         def attached = []
@@ -120,7 +121,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
             taskRepository(_) >> lifecycleStore
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
             // Scripted, not defaulted: the port returns a record, which Spock cannot invent.
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
         def executor = new ScriptedExecutor([completedRound()])
         def definition = completingPipeline()
@@ -182,7 +183,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
         def store = Stub(TaskStoreGit) {
             taskRepository(_) >> Mock(TaskLifecycleStore)
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
         def executor = new ScriptedExecutor([completedRound()])
         tracker.fetchTask(_) >> heldByUs()
@@ -210,7 +211,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
             taskRepository(_) >> lifecycleStore
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
             // Scripted, not defaulted: the port returns a record, which Spock cannot invent.
-            readTaskRecord(_, _) >> Optional.of(freshRecord())
+            readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(freshRecord(), StartStates.at('build')))
         }
 
         and:
@@ -251,7 +252,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
         def store = Stub(TaskStoreGit) {
             taskRepository(_) >> Mock(TaskLifecycleStore)
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
-            readTaskRecord(_, _) >> Optional.empty()
+            readRecordedTask(_, _) >> Optional.empty()
         }
         tracker.fetchTask(_) >> heldByUs()
         def git = new TaskGit(

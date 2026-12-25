@@ -88,9 +88,13 @@ class HarvestAdmissionPushSpec extends Specification implements BareGitRepoFixtu
     }
 
     def "FR21: the admitted push is the atomic push of the branch and the register"() {
-        given:
+        given: 'a branch that stands above its register'
+        def tip = 'a1' * 20
+        def registered = 'b2' * 20
         def git = new ScriptedGit()
                 .answer(['remote'], 0, 'https://example.invalid/repo.git\n')
+                .showsPair(tip, registered)
+                .answer(['merge-base'], 0)
                 .answer(['push'], 0)
 
         when:
@@ -105,8 +109,8 @@ class HarvestAdmissionPushSpec extends Specification implements BareGitRepoFixtu
                 '--no-recurse-submodules',
                 '--end-of-options',
                 'origin',
-                'refs/heads/gnomish/PROJ-1:refs/heads/gnomish/PROJ-1',
-                'refs/gnomish-factory/PROJ-1:refs/gnomish-factory/PROJ-1',
+                tip + ':refs/heads/gnomish/PROJ-1',
+                registered + ':refs/gnomish-factory/PROJ-1',
             ]
         ]
     }

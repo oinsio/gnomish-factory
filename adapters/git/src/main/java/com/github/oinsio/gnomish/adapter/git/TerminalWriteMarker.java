@@ -48,19 +48,23 @@ import java.nio.file.Path;
  * bytes, so recovery is idempotent and convergent.
  *
  * <p>Kept in sync with {@link GitObjectsTerminalCommits#clearPending}: both read the DTO they
- * rewrite from the tip, clear exactly the {@code trackerWritePending} field and preserve every
+ * rewrite from the registered commit, clear exactly the {@code trackerWritePending} field and preserve every
  * other envelope field verbatim, so a park reconciled in one mode reads as settled in the other —
  * and both name the write {@link TaskLifecycleEvent#WRITE_CONFIRMED}: its read, its failure and the
- * confirming commit the caller lands (design D6 of fix-untruthful-operator-reports).
+ * confirming commit the caller lands (design D6 of fix-untruthful-operator-reports); and in both the
+ * write stands on the reading it began with (design D7 of fix-torn-pair-read): the envelope is read at
+ * the registered commit of the one reading the caller took, and the confirming commit lands only while
+ * both refs still hold that reading.
  *
- * <p>Implements FR10, D10 of add-claim-heartbeat; FR5 of harden-task-branch-contract.
+ * <p>Implements FR10, D10 of add-claim-heartbeat; FR5 of harden-task-branch-contract; FR8 of
+ * fix-torn-pair-read.
  */
 final class TerminalWriteMarker {
 
     private TerminalWriteMarker() {}
 
     /**
-     * Reads {@code task.json} at {@code worktree}'s {@code HEAD}, rewrites the worktree's copy with
+     * Reads {@code task.json} at the registered commit, rewrites the worktree's copy with
      * the pending marker cleared, and leaves every other field unchanged. Does not commit — the
      * caller commits the cleared file.
      *
@@ -70,7 +74,8 @@ final class TerminalWriteMarker {
      * forward.
      *
      * @param runner the git subprocess runner the register read goes through
-     * @param worktree the task worktree whose {@code HEAD} carries {@code .gnomish-task/task.json}
+     * @param worktree the task worktree whose copy of {@code task.json} is rewritten
+     * @param registered the commit the caller's reading of the pair named
      * @param taskId the task whose pending marker is cleared; for error reporting
      * @throws GitTaskRepositoryException if the envelope cannot be read, parsed, or rewritten — a
      *     tip carrying no {@code task.json} included, reported with git's own reason for the
@@ -79,10 +84,10 @@ final class TerminalWriteMarker {
      *     envelope is still present (only a completion's cleanup removes one), so a missing file
      *     is a fault and is reported rather than skipped
      */
-    static void clearPending(GitRunner runner, Path worktree, String taskId) {
+    static void clearPending(GitRunner runner, Path worktree, RegisteredCommit registered, String taskId) {
         Path taskJson = worktree.resolve(EnvelopePaths.TASK_JSON_PATH);
         TaskJsonDto cleared = RequiredTaskJson.atRegisterOf(
-                        runner, worktree, taskId, TaskLifecycleEvent.WRITE_CONFIRMED)
+                        runner, worktree, registered, taskId, TaskLifecycleEvent.WRITE_CONFIRMED)
                 .dto()
                 .withTrackerWritePending(null);
         try {

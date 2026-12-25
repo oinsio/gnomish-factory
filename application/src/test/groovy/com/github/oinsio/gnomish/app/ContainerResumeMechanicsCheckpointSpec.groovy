@@ -3,8 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
-import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
@@ -37,7 +35,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
     TaskLifecycleStore repository = Mock(TaskLifecycleStore)
     SandboxRunSupport support = Mock(SandboxRunSupport)
 
-    /** What the bare tip's state.json read answers; reassigned per scenario. */
+    /** The state the loaded branch records; reassigned per scenario. */
     TaskState recorded = CheckpointMechanicsFixtures.gatedAt('build')
 
     private ContainerResumeMechanics mechanics() {
@@ -56,9 +54,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
     }
 
     private ContainerResumeBootstrap branch() {
-        new ContainerResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(),
-                new RecordedOutcome.Paused('build'), null, support, new BranchAdoption.AlreadyLocal('PROJ-1'), 'abc123', false,
-                BasePin.UNPINNED)
+        LoadedBranchFixtures.container(LoadedBranchFixtures.documents(new RecordedOutcome.Paused('build'), null, recorded), support)
     }
 
     // FR3: the gate read off the bare tip is opened by one approval write, with no environment
@@ -69,8 +65,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         when:
         def approved = mechanics().approveCheckpoint(order(), branch())
 
-        then: 'the tip is read first (the repository accessor alone writes nothing)'
-        1 * support.readFinalState() >> recorded
+        then: 'the gate is the loaded one: nothing is read again (the repository accessor alone writes nothing)'
         1 * support.taskRepository() >> repository
 
         then: 'one approval names the gate read off the tip and the pinned definition'
@@ -99,7 +94,6 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         given:
         def refusal = new CheckpointApprovalRefusedException('PROJ-1', new Position.AwaitingApproval('build'),
                 new Position.AtStage('test'))
-        support.readFinalState() >> recorded
         support.taskRepository() >> repository
         repository.apply(*_) >> { throw refusal }
 
@@ -114,7 +108,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
     // FR3: a tip that is not at a gate has nothing to approve — refused before the box is touched
     def "FR3: a tip that is not at a gate disposes nothing and writes nothing"() {
         given:
-        support.readFinalState() >> StartStates.at('test')
+        recorded = StartStates.at('test')
 
         when:
         mechanics().approveCheckpoint(order(), branch())

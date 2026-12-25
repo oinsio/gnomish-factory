@@ -23,12 +23,12 @@ public interface TaskSalvage {
      * salvage.
      *
      * @param taskId the task being salvaged, for error context
-     * @throws GitSalvageFailedException if staging, committing or making the leftovers durable
-     *     fails
-     * @throws BranchTipUnavailableException if a tip read this salvage depends on did not run to
-     *     its own exit, so it established nothing about what the branch carries — the host
-     *     realization guards its factory-file restore with such a read, and refuses rather than
-     *     letting the working copy stand in for the tip
+     * @throws GitSalvageFailedException if git refused a read the salvage begins with, or staging,
+     *     committing or making the leftovers durable fails
+     * @throws BranchTipUnavailableException if a read the host realization begins with, of the branch
+     *     with its register or of the registered commit, was cut off. It established nothing about what
+     *     the branch carries, and the working copy never stands in for it (NFR-R2 of
+     *     fix-envelope-medium)
      */
     void salvage(String taskId);
 }

@@ -33,4 +33,18 @@ class GitTaskRepositoryExceptionSpec extends Specification {
         failure.message == 'failed to record task interrupted-denials for taskId "T-1" (building lifecycle commit)'
         failure.cause.is(cause)
     }
+
+    def "UX2 of fix-torn-pair-read: the failure of an unread pair prints the git command, its exit and its words"() {
+        given:
+        def unread = new BranchTipUnavailableException('refs/heads/gnomish/T-1', 'show-ref', 128, 'fatal: bad config line 3')
+
+        when:
+        def failure = GitTaskRepositoryException.unread('T-1', TaskLifecycleEvent.WRITE_CONFIRMED, 'locating task branch', unread)
+
+        then:
+        failure.message == 'failed to record task write-confirmed for taskId "T-1" (locating task branch): ' + unread.message
+        failure.message.contains('git show-ref exited 128')
+        failure.message.contains('fatal: bad config line 3')
+        failure.cause.is(unread)
+    }
 }

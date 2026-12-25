@@ -3,8 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
-import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -109,8 +107,7 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
         Path worktree = Files.createDirectories(tempDir.resolve('worktree'))
         worktrees.salvage(worktree) >> Stub(WorktreeSalvager)
         worktrees.interruptedVerification(worktree, _) >> Optional.empty()
-        def bootstrap = new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(), null, null, worktree,
-                new BranchAdoption.AlreadyLocal('PROJ-1'), 'abc123', false, BasePin.UNPINNED)
+        def bootstrap = LoadedBranchFixtures.host(LoadedBranchFixtures.documents(null), worktree)
         def continuation = new GitResumeContinuation(assemblyRunningLoop(executor, io), git(), lifecycleStore, cloneDir, bootstrap,
                 new DeliveredCleanup(Stub(TaskBranchGit), lifecycleStore, { String key -> } as TaskEnvironmentDisposal))
 

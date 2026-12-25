@@ -146,7 +146,11 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       that decision's table and resumed by a fresh support (NFR-R4, task 8.4). {@code
      *       LifecycleEventWrites} too: it makes every lifecycle write through the real adapter of
      *       each medium and reads the subject and the anchor word, not a claim (FR1, FR2, task 2.5
-     *       of fix-untruthful-operator-reports).
+     *       of fix-untruthful-operator-reports). {@code ContainerTerminalReconcileSpec} too: it drives
+     *       the container run's terminal boundary over a clone whose refs cannot be read, and asserts
+     *       the skipped reconcile, not a claim (FR12 of fix-torn-pair-read). {@code ContainerRecordedTaskSpec}
+     *       too: it reads a task back as {@code run --resume} does, and asserts which commit the two
+     *       documents come from (FR8 of the same change).
      *   <li><b>The board-reader discriminator.</b> {@code BoardReaderSplitFactory} builds no git
      *       layer and hands out no tenure: it only compares the context it receives with the empty
      *       source, the one fact that tells the embedded dashboard's reader from the claiming
@@ -163,10 +167,12 @@ class ClaimlessGitBoundarySpec extends Specification {
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerContinuationMedium.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerGitModeRunnerSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerModeResumeE2ESpec.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerRecordedTaskSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerResumeSpecBase.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerRunSupportSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerRunTerminationSweepSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerTerminalDriveSpec.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerTerminalReconcileSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/KeptGuardDenialsStepSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/KeptGuardDenialsKillPointSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/GitKillResumeSalvageCompletionSpec.groovy',

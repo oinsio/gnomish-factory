@@ -32,7 +32,8 @@ import org.springframework.stereotype.Component;
  * BranchStateResult.NotFound} case prints a calm, single-line message and then signals {@link
  * TaskNotFoundException} — never a stack trace, never a WARN log — for {@link RunExitCodeMapper}
  * to settle on its own exit code (6), distinct from a clean report (0) and from the generic
- * internal-error fallback (1).
+ * internal-error fallback (1). A clone that still holds a tracking ref of the deleted branch is not
+ * this case: its earlier copy is shown, with a WARN that the fetch did not refresh it.
  *
  * <p>Every legal shape renders (FR16, UX4 of harden-task-branch-contract): a branch whose tip
  * carries no report — delivered, bare, pre-contract — prints its shape through {@link
@@ -44,6 +45,8 @@ import org.springframework.stereotype.Component;
  * established nothing about which branches exist, so {@link
  * com.github.oinsio.gnomish.app.port.git.TaskListingFailedException} propagates and the command
  * fails with the git evidence — an empty table means "verified: no tasks", never "could not look".
+ * So does {@link com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException}, which the
+ * listing throws for a clone whose ref store git took for an empty one (FR12 of fix-torn-pair-read).
  *
  * <p>Every byte this command writes goes through the {@link ConsoleIO} the composition root
  * hands it (FR5, FR6 of harden-untrusted-text-sinks): the rendered tables and reports on the
@@ -52,7 +55,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>Implements FR13, FR6, UX3 of add-git-workflow; FR16, UX4 of harden-task-branch-contract;
  * FR13 of harden-logging-observability; FR5 of harden-untrusted-text-sinks; FR3, FR9 of
- * add-project-registry; FR23 of harden-verification-integrity.
+ * add-project-registry; FR23 of harden-verification-integrity; FR12 of fix-torn-pair-read.
  */
 @Component
 final class StatusCommand {
@@ -85,6 +88,8 @@ final class StatusCommand {
      *     its diagnosis printed calmly to the operator console first
      * @throws com.github.oinsio.gnomish.app.port.git.TaskListingFailedException if list mode's ref
      *     enumeration failed; nothing is printed, since an empty table would be a false answer
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if list mode was
+     *     given no branch by a ref store git could not read, or a read was cut off; nothing is printed
      */
     void run(ApplicationArguments args) {
         RegisteredClone clone = scope.registeredClone();

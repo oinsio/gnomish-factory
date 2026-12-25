@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.ClaimlessDeliveredCleanup;
 import com.github.oinsio.gnomish.app.OperatorPreconditionRefusals;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
 import com.github.oinsio.gnomish.app.port.git.TaskListRow;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
@@ -24,35 +25,30 @@ import org.slf4j.LoggerFactory;
 /**
  * The worktree janitor's branch pass (FR4, FR11, FR12 of fix-terminal-receipt-convergence, design
  * D2, D5, D13; proposal Q1: every tick): over the clone's {@code gnomish/*} branches, as the local
- * listing classifies them, it forwards exactly the branches the domain's forwarding table marks
- * ({@code BranchShape#forwardedByBranchPass}) to the claimless cleanup owner as a task ref; the
- * owner reads each through the fetching locate before it judges, and reads the tracker only for a
- * {@code CompletedUncleaned} tip. A branch the table does not forward costs no fetch and no tracker
- * read, and is one DEBUG line naming its shape (NFR-C2, NFR-O2). No claim is written or checked.
+ * listing classifies them, it forwards exactly the branches {@code BranchShape#forwardedByBranchPass}
+ * marks to the claimless cleanup owner as a task ref; the owner reads each through the fetching
+ * locate before it judges. A branch that is not forwarded costs no fetch and no tracker read
+ * (NFR-C2, NFR-O2). No claim is written or checked.
  *
  * <p>A task occupying a slot of this instance is skipped: its own slot is finishing it, and two
  * writers on one worktree race on git's own locks rather than on the store's compare-and-swap.
  *
  * <p>A branch still {@code Unregistered} after the owner's read is written nothing and named in one
- * WARN per pass with the kind of location the locate answered — a local head, which the locate does
- * not fetch (NG5), or a tracking ref for which origin delivered no register or could not be reached
- * — never asserting which cause holds, since the locate cannot tell them apart (FR12). The next
- * tick names it again until the quarantine owner takes it.
+ * WARN per pass with the kind of location the locate answered, a local head or a tracking ref, and
+ * never a cause (FR12, NG5). The next tick names it again until the quarantine owner takes it.
  *
- * <p>A failure stops at its branch: the others are still visited, and one WARN per pass names
- * every branch that failed, with the first failure's throwable (each one is a DEBUG line with its
- * own); the next tick tries again. A listing that could not run at all fails the tick, which is the
- * supervised loop's to report.
+ * <p>A failure stops at its branch: the others are still visited, and one WARN per pass names every
+ * branch that failed, with the first failure's throwable. A listing that could not run at all fails
+ * the tick, which is the supervised loop's to report. So does a branch git refused to read, but only
+ * after every branch that was read has been visited (design D12 of fix-torn-pair-read).
  *
- * <p>An operator precondition refusal (design D21 of add-sandbox-base-image) — the clone's ref
- * format, the container runtime, the image contract, the box's git floor, met by the listing or by
- * a branch's cleanup — is no branch failure: it is reported to the daemon's conditions, whose
+ * <p>An operator precondition refusal (design D21 of add-sandbox-base-image), met by the listing or
+ * by a branch's cleanup, is no branch failure: it is reported to the daemon's conditions, whose
  * opening WARN is the operator's line, and the pass goes on. While any precondition condition is
- * open the pass waits, with one DEBUG line naming it, since every forwarded branch would meet the
- * same check again.
+ * open the pass waits, since every forwarded branch would meet the same check again.
  *
  * <p>Implements FR4, FR11, FR12, UX2, NFR-C2, NFR-O2 of fix-terminal-receipt-convergence; FR17 of
- * add-sandbox-base-image.
+ * add-sandbox-base-image; FR13 of fix-torn-pair-read.
  */
 public final class DeliveredBranchPass implements BranchPass {
 
@@ -101,10 +97,26 @@ public final class DeliveredBranchPass implements BranchPass {
             }
             throw e;
         }
+        List<TaskListRow.Read> read = new ArrayList<>();
+        List<BranchTipUnavailableException> refusals = new ArrayList<>();
+        for (TaskListRow listed : rows) {
+            switch (listed) {
+                case TaskListRow.Read row -> read.add(row);
+                case TaskListRow.Unread(var _, BranchTipUnavailableException refusal) -> refusals.add(refusal);
+            }
+        }
+        convergeAll(read, heldKeys);
+        if (!refusals.isEmpty()) {
+            throw refusals.getFirst();
+        }
+    }
+
+    /** Every branch that was read, with the one WARN for those that failed and the one for those left unregistered. */
+    private void convergeAll(List<TaskListRow.Read> rows, Set<String> heldKeys) {
         List<String> failed = new ArrayList<>();
         List<String> unregistered = new ArrayList<>();
         @Nullable RuntimeException firstFailure = null;
-        for (TaskListRow row : rows) {
+        for (TaskListRow.Read row : rows) {
             String taskId = row.taskId();
             if (!row.shape().forwardedByBranchPass()) {
                 log.debug(
@@ -135,10 +147,7 @@ public final class DeliveredBranchPass implements BranchPass {
         }
     }
 
-    /**
-     * One branch under its task's MDC scope — its failure line included; a branch still
-     * unregistered after the owner's read is added to {@code unregistered}. The failure, or null.
-     */
+    /** One branch under its task's MDC scope, its failure line included. Answers the failure, or null. */
     private @Nullable RuntimeException convergeScoped(String taskId, Set<String> heldKeys, List<String> unregistered) {
         try (var ignored = MdcAwareThread.taskScope(taskId)) {
             try {
@@ -184,6 +193,6 @@ public final class DeliveredBranchPass implements BranchPass {
         return taskId
                 + (location instanceof BranchLocation.Local
                         ? " (local head, not fetched)"
-                        : " (tracking ref: origin delivered no register or could not be reached)");
+                        : " (tracking ref: origin delivered no register)");
     }
 }

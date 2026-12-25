@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import java.nio.file.Files
 import java.nio.file.Path
@@ -36,7 +37,7 @@ class TakeResumeReplicationSpec extends HostResumeReplicationSpecBase {
     // but never got pushed.
     def "reconciles the remote at resume start"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
         branches.fenceParkDelivery(_, _) >> new ParkDeliveryVerdict.Delivered()
 
         when:
@@ -52,7 +53,7 @@ class TakeResumeReplicationSpec extends HostResumeReplicationSpecBase {
     // Scenario: git/git-task-persistence / Completed and Aborted outcomes run no fence
     def "a delivered run runs no delivery fence"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
 
         when:
         def result = resume(chain(new ScriptedExecutor([completedRound()])))
@@ -68,7 +69,7 @@ class TakeResumeReplicationSpec extends HostResumeReplicationSpecBase {
     // Scenario: git/git-task-persistence / Fence delivers before the park lands
     def "the delivery fence runs before the park's tracker write"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
 
         when:
         resume(parkingChain())

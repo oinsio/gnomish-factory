@@ -250,6 +250,24 @@ class GitAttemptPersistenceSpec extends Specification implements BareGitRepoFixt
     }
 
     // Scenario: git/git-task-persistence / Fine-grained gnome history is preserved
+    def "NFR-R1: a pair git could not read fails the persist, naming the command, and lands nothing"() {
+        given:
+        def unread = new OneStepAnswers(runner, { List a ->
+            a[0] == 'show-ref' && !a[1].startsWith('--')
+        }, GitCommandResult.of(128, '', 'fatal: boom'))
+        def persistence = HostRoundPersistence.over(unread, repo, 'PROJ-1', ClaimEpochSource.NONE)
+        def tipBefore = currentHead(repo)
+
+        when:
+        persistence.persist('PROJ-1', RoundStates.recorded(sampleTrace('implement', 0).key()), sampleTrace('implement', 0))
+
+        then:
+        def e = thrown(GitPersistFailedException)
+        e.message.contains('git show-ref refs/heads/gnomish/PROJ-1')
+        e.message.contains('fatal: boom')
+        currentHead(repo) == tipBefore
+    }
+
     def "FR12: gnome commits during the round are preserved and the round-closing commit builds on them"() {
         given:
         def persistence = HostRoundPersistence.over(runner, repo, 'PROJ-1', ClaimEpochSource.NONE)

@@ -23,7 +23,8 @@ import java.nio.file.Path;
  * to a DEBUG line. Absence itself is still a fault on this path — every transition that rewrites
  * the envelope runs on a branch that carries one.
  *
- * <p>Implements FR2 of fix-envelope-medium; FR5 of harden-logging-observability.
+ * <p>Implements FR2 of fix-envelope-medium; FR5 of harden-logging-observability; FR8 of
+ * fix-torn-pair-read.
  */
 final class RequiredTaskJson {
 
@@ -31,16 +32,18 @@ final class RequiredTaskJson {
 
     /**
      * @param runner the git subprocess runner the register read goes through
-     * @param worktree the task worktree; the register is the clone's
+     * @param worktree the task worktree; the object store is the clone's
+     * @param registered the commit the caller's reading of the pair named
      * @param taskId the task whose envelope is read; for error reporting
      * @param event the lifecycle write this read serves; for error reporting
      * @return the branch's current {@code task.json}: the committed text and its raw wire DTO
      * @throws GitTaskRepositoryException if the register read exits non-zero, carrying git's own
      *     diagnosis of why
      */
-    static CommittedTaskJson atRegisterOf(GitRunner runner, Path worktree, String taskId, TaskLifecycleEvent event) {
+    static CommittedTaskJson atRegisterOf(
+            GitRunner runner, Path worktree, RegisteredCommit registered, String taskId, TaskLifecycleEvent event) {
         return CommittedTaskJson.parse(
-                documentAtRegister(runner, worktree, taskId, event, EnvelopePaths.TASK_JSON_PATH));
+                documentAtRegister(runner, worktree, registered, taskId, event, EnvelopePaths.TASK_JSON_PATH));
     }
 
     /**
@@ -52,8 +55,13 @@ final class RequiredTaskJson {
      * @throws GitTaskRepositoryException if the register read exits non-zero, carrying git's diagnosis
      */
     static UntrustedText documentAtRegister(
-            GitRunner runner, Path worktree, String taskId, TaskLifecycleEvent event, String path) {
-        GitCommandResult result = RegisterBase.show(runner, worktree, taskId, path);
+            GitRunner runner,
+            Path worktree,
+            RegisteredCommit registered,
+            String taskId,
+            TaskLifecycleEvent event,
+            String path) {
+        GitCommandResult result = RegisterBase.show(runner, worktree, registered, path);
         if (result.exitCode() != 0) {
             throw new GitTaskRepositoryException(
                     taskId,

@@ -1,16 +1,15 @@
 package com.github.oinsio.gnomish.app.port.run;
 
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
-import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
-import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.util.List;
@@ -175,26 +174,24 @@ public interface SandboxRunSupport {
      */
     void recordPark(TaskOutcome outcome, TrackerWrite trackerWrite);
 
-    /** The last durably committed state on the task branch (FR17). */
+    /**
+     * The last durably committed state on the task branch (FR17), for the end of a run that has just
+     * committed it. A resume reads {@link #readRecordedTask} instead.
+     */
     TaskState readFinalState();
 
     /**
-     * The recorded state at the branch tip, or the start state of {@code definition} ({@link
-     * TaskState#atStart(PipelineDefinition)}, design D5 of model-task-run-aggregate) when no round
-     * ever persisted one — a task killed during its very first round has only the creation commit
-     * (FR6).
-     */
-    TaskState readStateOrInitial(PipelineDefinition definition);
-
-    /**
-     * The task record at the branch tip — context, outcome, escalation (FR17).
+     * Both documents of the task as one registered commit records them, from one reading of the
+     * register (FR17; design D7 of fix-torn-pair-read).
      *
-     * @throws com.github.oinsio.gnomish.gitobjects.MissingObjectException when the tip carries no
-     *     {@code .gnomish-task/task.json} at all: the shape a {@code Completed} cleanup commit
-     *     leaves behind (FR15 of add-git-workflow), which a resume reads as delivered-and-cleaned
-     *     rather than as a fault (design D8 of add-serve-sandbox-lifecycle)
+     * @throws com.github.oinsio.gnomish.gitobjects.MissingObjectException when the registered commit
+     *     carries no {@code .gnomish-task/task.json} at all: the shape a {@code Completed} cleanup
+     *     commit leaves behind (FR15 of add-git-workflow), which a resume reads as
+     *     delivered-and-cleaned rather than as a fault (design D8 of add-serve-sandbox-lifecycle)
+     * @throws com.github.oinsio.gnomish.gitobjects.GitObjectsException when the registered commit
+     *     carries a {@code state.json} that git could not read
      */
-    TaskRecord readTaskJson();
+    RecordedTask readRecordedTask();
 
     /**
      * Runs the tracker-take revocation salvage protocol (FR15 of add-tracker-port; FR1 of

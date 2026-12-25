@@ -15,7 +15,7 @@ import java.nio.file.Path;
  * fix-envelope-medium), and a non-zero exit reported with git's own words rather than read as
  * absence — no rule may be decided on a document that was never read.
  *
- * <p>Implements FR3 of make-checkpoint-gate-durable.
+ * <p>Implements FR3 of make-checkpoint-gate-durable; FR8 of fix-torn-pair-read.
  */
 final class RequiredTaskState {
 
@@ -23,14 +23,16 @@ final class RequiredTaskState {
 
     /**
      * @param runner the git subprocess runner the register read goes through
-     * @param worktree the task worktree; the register is the clone's
+     * @param worktree the task worktree; the object store is the clone's
+     * @param registered the commit the caller's reading of the pair named
      * @param taskId the task whose state is read; for error reporting
      * @param event the lifecycle write this read serves; for error reporting
-     * @return the state the branch tip records
+     * @return the state the registered commit records
      * @throws GitTaskRepositoryException if the register read exits non-zero, carrying git's diagnosis
      */
-    static TaskState atRegisterOf(GitRunner runner, Path worktree, String taskId, TaskLifecycleEvent event) {
-        return StateJsonMapper.fromDto(StateJsonMapper.readDto(
-                RequiredTaskJson.documentAtRegister(runner, worktree, taskId, event, EnvelopePaths.STATE_JSON_PATH)));
+    static TaskState atRegisterOf(
+            GitRunner runner, Path worktree, RegisteredCommit registered, String taskId, TaskLifecycleEvent event) {
+        return StateJsonMapper.fromDto(StateJsonMapper.readDto(RequiredTaskJson.documentAtRegister(
+                runner, worktree, registered, taskId, event, EnvelopePaths.STATE_JSON_PATH)));
     }
 }

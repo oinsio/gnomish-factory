@@ -9,9 +9,8 @@ import org.jspecify.annotations.Nullable;
  * termination existed all three read as "push failed", which is why an operator could not tell a
  * rejected push from a factory that was stopping.
  *
- * <p>Shared rather than triplicated because the wording is the requirement, not an incidental: the
- * three push points ({@link BestEffortPush}, {@link LifecyclePush}, {@link BranchPush}) differ only
- * in which action they name and which context they carry.
+ * <p>Shared by every push point, because the wording is the requirement: they differ only in which
+ * action they name and which context they carry.
  *
  * <p>Implements FR8, NFR-O2, UX3 of bound-subprocess-commands.
  */

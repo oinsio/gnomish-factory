@@ -92,6 +92,7 @@ class UsageHistoryWalkerTerminationSpec extends Specification {
                     'a' * 40 + ':.gnomish-task/state.json'
                 ], 0, STATE_JSON)
                 .answer(['log'], 0, LISTED + '\n')
+                .showsPair('a' * 40)
                 .answer(['rev-parse'], 0, 'a' * 40 + '\n')
                 .answer([], 0)
         [git: git, command: stalled]

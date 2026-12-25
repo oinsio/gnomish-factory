@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
@@ -142,7 +144,7 @@ final class UnsettledExitFaults {
         @Override
         ResumeBaseOutcome resolveForResume(Path cloneDir, String ref, BaseRefKind kind) {
             refused
-                    ? new ResumeBaseOutcome.Refused(UntrustedText.factory('the pinned ref resolves nowhere'))
+                    ? new ResumeBaseOutcome.Refused(new BaseRefusal(UntrustedText.factory('the pinned ref resolves nowhere'), new BaseRemedy.Replace()))
                     : new ResumeBaseOutcome.Unavailable(UntrustedText.factory('the remote never answered'))
         }
     }

@@ -24,9 +24,11 @@ class OriginObservationBoundarySpec extends Specification {
 
     /** The task branch's tracking name: {@code refs/remotes/origin/gnomish/<task>}. */
     private static final Map<String, String> BRANCH_TRACKING = [
-        (GIT + 'TouchpointFetch.java') : "the observation's producer: the fetch's destination, read back after a zero exit",
-        (GIT + 'TaskBranchLocator.java'): 'names the location it answers; a present ref after a failed fetch is answered'
+        (GIT + 'TouchpointFetch.java') : "the fetch's destination, never read back",
+        (GIT + 'UndeliveredFetchClassifier.java'): 'names the location it answers; a present ref after a failed fetch is answered'
         + ' unobserved, which every write path refuses',
+        (GIT + 'TaskBranchAdoption.java'): 'names the ref in the adoption\'s log line and failure message; the head is'
+        + ' created at the observed tip',
         (GIT + 'TaskBranchLister.java') : "the `list` overview and the janitor's enumeration of tasks to visit, display"
         + ' only: the janitor decides on a task after its own touchpoint locate',
     ]
@@ -35,7 +37,7 @@ class OriginObservationBoundarySpec extends Specification {
     private static final Map<String, String> REGISTER_TRACKING = [
         ('gittransfer/src/main/java/com/github/oinsio/gnomish/gittransfer/RegisterRef.java'): 'the spelling itself',
         (GIT + 'FactoryRegisterRefs.java'): "the reconcile fetch's refspec destination",
-        (GIT + 'TouchpointFetch.java') : "the observation's producer: the fetch's destination, read back after a zero exit",
+        (GIT + 'TouchpointFetch.java') : "the fetch's destination, never read back",
         (GIT + 'FactoryRegister.java') : 'deletes the copy when origin answered that it carries no register,'
         + ' the touchpoint fetch\'s own step',
     ]

@@ -12,6 +12,8 @@ import spock.lang.TempDir
  * clone failing to write the tracking ref — here a ref standing under its name — and because the
  * fetch is atomic, the forced register beside it does not land either. Without {@code --atomic}
  * git would still write the register, leaving a register newer than the branch the clone holds.
+ * Git prints the line of each ref before it gives up (design D2 of fix-torn-pair-read), so the
+ * failed fetch also shows that a report counts only after a zero exit.
  *
  * <p>Measured on both ref backends. The touchpoint fetch refuses a clone off the factory's backend
  * before it fetches ({@link FactoryCloneRefFormat}), so on the files backend the spec runs the very
@@ -70,6 +72,7 @@ class TouchpointFetchAtomicitySpec extends Specification implements BareGitRepoF
     }
 
     // Scenario: git/git-task-persistence / A rejected branch update leaves the register unmoved
+    // Scenario: git/git-task-persistence / A fetch that printed its lines and then failed observed nothing
     def "FR13, FR20: a branch update the clone cannot write leaves the tracking name and the register where they were, on both ref backends — #landing"() {
         given: 'origin holds the branch and its register at one commit, and both clones fetched the pair'
         def runner = new RecordingRunner()
@@ -96,6 +99,12 @@ class TouchpointFetchAtomicitySpec extends Specification implements BareGitRepoF
         def onReftable = (seen as OriginObservation.Unobserved).fetch()
         [onReftable, onFiles].every { result ->
             result.exitCode() != 0 && result.stderr().contains("'${UNDER_TRACKING}' exists; cannot create '${TRACKING}'")
+        }
+
+        and: 'FR3 of fix-torn-pair-read: it had printed the values it meant to write, and they were not taken'
+        [onReftable, onFiles].every { result ->
+            FetchReport.landed(TRACKING, result.stdout()) == Optional.of(second) &&
+            FetchReport.landed(landed, result.stdout()) == Optional.of(second)
         }
 
         and: 'on both backends neither ref moved: no tracking ref, the ref under its name and the register as they were'

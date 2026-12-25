@@ -2,12 +2,10 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
 import com.github.oinsio.gnomish.app.branch.BranchRecoveryFailedException;
-import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
-import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 
 /**
  * The "branch already exists" half of {@link TakeDisposition}'s {@code Ready} case (FR9, D3): the
@@ -29,7 +27,7 @@ import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
  * add-serve-sandbox-lifecycle; FR2, FR15 of harden-task-branch-contract; FR11 of
  * make-checkpoint-gate-durable (a gate loads the branch like any resumable shape; the loaded
  * routes decide approve-and-continue versus re-delivering a lost park); FR10 of
- * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity; FR4 of add-subscription-limit-gate.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity; FR11 of fix-torn-pair-read.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param retry the bounded terminal-write retry every reconciled tracker write runs under — the
@@ -46,28 +44,22 @@ record TakeDispositionResume<B extends ResumedBranch>(
      *
      * @param order the take order of the just-claimed task; never null
      * @param shape the branch tip's classification, as the caller read it once
+     * @throws BranchRecoveryFailedException whatever escaped the resume of a shape that is not clean,
+     *     carried as its cause (FR11 of fix-torn-pair-read); a clean shape's failure leaves as itself
      */
     TakeResult resumeExisting(TakeOrder order, BranchShape shape) {
         if (shape.isClean()) {
             return routeByShape(order, shape);
         }
-        // A non-clean shape is being repaired, and this is the one place that knows it: a failure
-        // below is a failed recovery, so it is named as one before it reaches the take's crash
-        // boundary, where the two categories of the unified accounting are otherwise
-        // indistinguishable (FR14). Deliberate control flow keeps its own meaning — a usage refusal
-        // still exits 2, and the two branch verdicts already carry their own classification. So does a
-        // boundary violation of the resume's lifecycle commit or salvage: the next pickup reads the
-        // same range, so it parks rather than counts (design D28 rule 4 of
-        // harden-verification-integrity); and so does a run-ending refusal — the runtime-disk
-        // refusal among them — the run's wherever it is met (D17 as amended; D3 of add-subscription-limit-gate).
+        // A non-clean shape is being repaired, and this is the one place that knows it, so whatever
+        // escapes is named a failed repair here. The name decides nothing by itself: which failures
+        // have an outcome of their own is the dispatcher's to say (ClaimedRunFailureDispatch), and it
+        // reads the cause (design D10 of fix-torn-pair-read). Only a failure it has no arm for ends
+        // as a crash, and there the name selects the recovery category of the unified accounting (FR14).
         try {
             return routeByShape(order, shape);
-        } catch (UsageException
-                | BranchQuarantineException
-                | BoundaryViolationException
-                | RunEndingRefusal
-                | BranchRecoveryFailedException classified) {
-            throw classified;
+        } catch (BranchRecoveryFailedException alreadyNamed) {
+            throw alreadyNamed;
         } catch (RuntimeException failure) {
             throw new BranchRecoveryFailedException(order.taskId(), shape, failure);
         }

@@ -225,7 +225,7 @@ class MidRoundPushListenerSpec extends Specification implements BareGitRepoFixtu
         warning.startsWith(OperatorEvent.MID_ROUND_POLL_SKIPPED.head())
         warning.contains('taskId=PROJ-1')
         warning.contains('branch=gnomish/PROJ-1')
-        warning.contains('git rev-parse')
+        warning.contains('no commit is checked out')
 
         cleanup:
         logs.detach()

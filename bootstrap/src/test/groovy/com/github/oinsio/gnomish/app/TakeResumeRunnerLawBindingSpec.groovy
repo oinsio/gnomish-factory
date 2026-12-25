@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy
 import com.github.oinsio.gnomish.app.port.git.OriginContact
 import com.github.oinsio.gnomish.app.port.git.ResumeBaseOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskGit
@@ -59,7 +61,7 @@ class TakeResumeRunnerLawBindingSpec extends TakeResumeSpecBase {
         def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def baseRefGit = Stub(BaseRefGit)
-        baseRefGit.resolveForResume(cloneDir, _ as String, _) >> new ResumeBaseOutcome.Refused(UntrustedText.subprocess('gone'))
+        baseRefGit.resolveForResume(cloneDir, _ as String, _) >> new ResumeBaseOutcome.Refused(new BaseRefusal(UntrustedText.subprocess('gone'), new BaseRemedy.Replace()))
         def runner = newTakeResumeRunner(new ByteArrayInputStream(new byte[0]), FakeAgentSupport.propertiesFor('plain-round'), [], new ClaimLossFlag(), gitWith(baseRefGit))
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 

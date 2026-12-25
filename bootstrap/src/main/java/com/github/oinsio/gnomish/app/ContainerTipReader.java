@@ -7,17 +7,17 @@ import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck;
 import com.github.oinsio.gnomish.adapter.git.TaskBranchRefs;
 import com.github.oinsio.gnomish.adapter.git.TaskStateHistory;
 import com.github.oinsio.gnomish.adapter.git.TipRecordedDenials;
-import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
+import com.github.oinsio.gnomish.gitobjects.GitObjectsException;
 import com.github.oinsio.gnomish.gitobjects.MissingObjectException;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -46,7 +46,7 @@ import org.slf4j.LoggerFactory;
  * same branch, and this one owns what that makes it responsible for: where the tip comes from, the
  * read cap every factory-authored file is read under, and — the decision that gives the split its
  * point — which read failures are legal branch shapes and which are faults. A caller of {@link
- * #readStateOrInitial} needs that policy to be one class's answer, not a {@code catch} clause
+ * #readRecordedTask} needs that policy to be one class's answer, not a {@code catch} clause
  * buried among lifecycle writes.
  */
 final class ContainerTipReader {
@@ -62,10 +62,11 @@ final class ContainerTipReader {
     private final Path cloneDir;
     private final String taskId;
 
-    ContainerTipReader(GitProcessRunner runner, Path cloneDir, String taskId, GitObjects gitObjects) {
+    ContainerTipReader(
+            FactoryRegisterRead register, SnapshotTipCheck tips, GitObjects gitObjects, Path cloneDir, String taskId) {
         this.gitObjects = gitObjects;
-        this.register = new FactoryRegisterRead(runner);
-        this.tips = new SnapshotTipCheck(runner, cloneDir);
+        this.register = register;
+        this.tips = tips;
         this.cloneDir = cloneDir;
         this.taskId = taskId;
     }
@@ -76,51 +77,63 @@ final class ContainerTipReader {
     }
 
     /**
-     * The local tip of the task branch, from this mode's native reader — the bare-object {@code
-     * resolveRef} (design D3 of fix-lifecycle-push); empty when the branch vanished from under the run.
+     * The local tip of the task branch, from this mode's native reader, the bare-object {@link
+     * GitObjects#ref} (design D3 of fix-lifecycle-push). It is empty only when git reported the branch
+     * as missing, which means that it vanished from under the run.
+     *
+     * @throws com.github.oinsio.gnomish.gitobjects.GitObjectsException if the branch could not be read
+     *     (FR12 of fix-torn-pair-read)
      */
     Optional<ObjectId> localTip() {
-        return gitObjects.resolveRef(TaskBranchRefs.head(taskId));
-    }
-
-    /** Reads the last durably committed {@code state.json} at the registered commit as bare objects (FR17). */
-    TaskState readFinalState() {
-        return StateJsonMapper.fromDto(readStateDto());
-    }
-
-    /** The registered commit's {@code state.json} as its wire DTO — the domain state plus what it omits. */
-    private StateJsonDto readStateDto() {
-        byte[] bytes = gitObjects.readBlob(registered(), EnvelopePaths.STATE_JSON_PATH, FILE_READ_CAP);
-        return StateJsonMapper.readDto(UntrustedText.branchDocument(new String(bytes, StandardCharsets.UTF_8)));
+        return gitObjects.ref(TaskBranchRefs.head(taskId));
     }
 
     /**
-     * The recorded state at the branch tip, or the start state of {@code definition} ({@link
-     * TaskState#atStart(PipelineDefinition)}, design D5 of model-task-run-aggregate) when no
-     * round ever persisted one — a task killed during its very first round has only the creation
-     * commit's {@code task.json} on the branch (FR6).
+     * Both documents of the task at one registered commit (FR17; design D7 of fix-torn-pair-read): the
+     * register is found once, so a closing commit that lands meanwhile changes neither. A commit with
+     * no {@code task.json} throws {@link MissingObjectException}, the shape of a delivered branch.
      *
-     * <p>Only an ABSENT state file degrades ({@link MissingObjectException}); one that exists but
-     * will not read back — malformed JSON, a blob past the read cap, a branch that vanished
-     * mid-run — propagates. "No rounds recorded yet" is a legal branch shape, while "rounds
-     * recorded but unreadable" is a fault, and absorbing the fault would silently rewind a task
-     * with recorded progress to its first stage and replay work the branch already holds. The host
-     * twin {@code HostResumeMechanics#readFinalState} narrows the same way, on {@code
-     * NoSuchFileException}, and likewise logs nothing on its legal arm.
+     * <p>A commit with no {@code state.json} answers no state: a legal branch shape (FR6). One that
+     * carries the file and will not give it back is a fault, whatever is wrong with it: a lost object, a
+     * blob past the read cap, malformed JSON. Absorbing the fault would silently rewind a task with
+     * recorded progress to its first stage and replay work the branch already holds. The host twin is
+     * {@code GitTaskStore#readRecordedTask}.
+     *
+     * @throws GitObjectsException if git could not read a {@code state.json} the commit carries
      */
-    TaskState readStateOrInitial(PipelineDefinition definition) {
+    RecordedTask readRecordedTask() {
+        ObjectId registered = registered();
+        TaskRecord record =
+                TaskJsonMapper.fromDto(TaskJsonMapper.readDto(document(registered, EnvelopePaths.TASK_JSON_PATH)));
+        return new RecordedTask(record, stateOf(registered));
+    }
+
+    private Optional<TaskState> stateOf(ObjectId registered) {
         try {
-            return readFinalState();
-        } catch (MissingObjectException absent) {
-            return TaskState.atStart(definition);
+            return Optional.of(stateAt(registered));
+        } catch (MissingObjectException unread) {
+            boolean carried = gitObjects.listTree(registered, EnvelopePaths.DIR_NAME).stream()
+                    .anyMatch(entry -> entry.name().equals(EnvelopePaths.STATE_FILE));
+            if (carried) {
+                // Never the missing-object type: a resume reads that one as a delivered branch.
+                throw new GitObjectsException("the registered commit carries a state git cannot read", unread);
+            }
+            return Optional.empty();
         }
     }
 
-    /** Reads the registered commit's {@code task.json} as bare objects — context, outcome, escalation (FR17). */
-    TaskRecord readTaskJson() {
-        byte[] bytes = gitObjects.readBlob(registered(), EnvelopePaths.TASK_JSON_PATH, FILE_READ_CAP);
-        return TaskJsonMapper.fromDto(
-                TaskJsonMapper.readDto(UntrustedText.branchDocument(new String(bytes, StandardCharsets.UTF_8))));
+    /** The last durably committed {@code state.json} alone, for the end of a run that has just committed it (FR17). */
+    TaskState readFinalState() {
+        return stateAt(registered());
+    }
+
+    private TaskState stateAt(ObjectId registered) {
+        return StateJsonMapper.fromDto(StateJsonMapper.readDto(document(registered, EnvelopePaths.STATE_JSON_PATH)));
+    }
+
+    private UntrustedText document(ObjectId registered, String path) {
+        byte[] bytes = gitObjects.readBlob(registered, path, FILE_READ_CAP);
+        return UntrustedText.branchDocument(new String(bytes, StandardCharsets.UTF_8));
     }
 
     /**

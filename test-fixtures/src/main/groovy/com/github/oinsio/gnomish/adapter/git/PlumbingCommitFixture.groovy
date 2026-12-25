@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -43,6 +44,20 @@ trait PlumbingCommitFixture implements BareGitRepoFixture {
         String commit = plumbCommit(repo, gitOutput(repo, 'rev-parse', ref), message)
         gitOutput(repo, 'update-ref', ref, commit)
         commit
+    }
+
+    /**
+     * Points {@code ref} at a new commit and deletes that commit's object file, so the ref names an
+     * object {@code repo} does not hold: every later fetch that brings new objects then fails with
+     * {@code fatal: bad object <ref>}, whatever it was asked for.
+     *
+     * @return the lost commit's hash; never null
+     */
+    String loseCommitOf(Path repo, String ref) {
+        String lost = plumbCommit(repo, gitOutput(repo, 'rev-parse', 'HEAD'), 'lost')
+        gitOutput(repo, 'update-ref', ref, lost)
+        Files.delete(repo.resolve('.git/objects').resolve(lost.take(2)).resolve(lost.drop(2)))
+        lost
     }
 
     /**

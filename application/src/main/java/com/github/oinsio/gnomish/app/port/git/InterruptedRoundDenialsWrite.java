@@ -31,8 +31,10 @@ public interface InterruptedRoundDenialsWrite {
      * @param denials what the guard held that no record reports, as the settlement's merge kept them
      * @return {@code true} when the commit landed; {@code false} when nothing was written — the list
      *     is empty, the registered commit holds no envelope, or every entry is already held
-     * @throws GitTaskRepositoryException if the pair could not be read or judged, or the commit could
-     *     not land (a lost compare-and-swap included); nothing moved then
+     * @throws GitTaskRepositoryException if git refused to read the pair, or the pair could not be
+     *     judged, or the commit could not land (a lost compare-and-swap included); nothing moved then
+     * @throws BranchTipUnavailableException if the read of the pair was cut off, by a deadline or a
+     *     stop; nothing moved then
      * @throws BoundaryViolationException if a commit of the range above the register breaks the gnome
      *     range rule
      */

@@ -35,6 +35,40 @@ class LawBindingSpec extends Specification {
         binding == new LawBinding.AtRevision(REPO, 'release/1.18')
     }
 
+    // FR12 of fix-torn-pair-read (design D11): a ref the factory names itself is read by its full
+    //     name, so a short one is refused however the binding is built.
+    def "FR12: a ref binding carries the full ref name verbatim"() {
+        when:
+        def binding = LawBinding.atRef(REPO, 'refs/heads/release/1.18')
+
+        then:
+        binding == new LawBinding.AtRef(REPO, 'refs/heads/release/1.18')
+        (binding as LawBinding.AtRef).refName() == 'refs/heads/release/1.18'
+    }
+
+    def "FR12: a ref binding refuses '#refName', which is no full ref name"() {
+        when:
+        build(refName)
+
+        then:
+        def refused = thrown(IllegalArgumentException)
+        refused.message == 'not a full ref name: ' + refName
+
+        where:
+        [refName, build] << [
+            [
+                'release/1.18',
+                'HEAD',
+                'heads/refs/x',
+                ''
+            ],
+            [
+                { LawBinding.atRef(REPO, it) },
+                { new LawBinding.AtRef(REPO, it) }
+            ]
+        ].combinations()
+    }
+
     // FR15, D12 (revised 2026-09-10): after the one peel a binding holds the commit itself, so
     //     re-opening the law resolves nothing and no name survives for a second lookup.
     def "FR15: a commit binding carries the peeled commit verbatim"() {
@@ -57,6 +91,7 @@ class LawBindingSpec extends Specification {
         'working tree' | LawBinding.workingTree(REPO)
         'revision' | LawBinding.atRevision(REPO, 'v1.2.3')
         'clone checkout' | LawBinding.atRevision(REPO, GitObjects.HEAD)
+        'ref' | LawBinding.atRef(REPO, 'refs/tags/v1.2.3')
         'commit' | LawBinding.atCommit(REPO, ObjectId.of('0123456789abcdef0123456789abcdef01234567'))
     }
 

@@ -60,6 +60,7 @@ class HostSnapshotMediumSpec extends Specification implements HostSnapshotRound 
         step << [
             'restore of the factory-owned paths',
             'git add -A',
+            'git show-ref refs/heads/gnomish/',
             'git commit-tree'
         ]
         matches << [
@@ -70,6 +71,9 @@ class HostSnapshotMediumSpec extends Specification implements HostSnapshotRound 
                 a[0] == 'add'
             },
             { List a ->
+                a[0] == 'show-ref' && !a[1].startsWith('--')
+            },
+            { List a ->
                 a[0] == 'commit-tree'
             }
         ]
@@ -77,12 +81,16 @@ class HostSnapshotMediumSpec extends Specification implements HostSnapshotRound 
 
     // FR13 of harden-logging-observability; FR19 (design D22): a HEAD read that established no tip is
     // cannot-verify — the snapshot is declined, never judged on a blank base
-    def "FR19: a HEAD that resolves to no object id declines the snapshot"() {
+    def "FR19: a HEAD that names no ref declines the snapshot"() {
         given:
         def registered = registeredId(cloneDir, TASK)
         def garbled = new OneStepAnswers(runner, { List a ->
-            a == ['rev-parse', 'HEAD']
-        }, GitCommandResult.of(0, 'not-a-commit\n', ''))
+            a == [
+                'symbolic-ref',
+                '--quiet',
+                'HEAD'
+            ]
+        }, GitCommandResult.of(0, 'not-a-ref\n', ''))
 
         when:
         runRound(completed(), garbled) { gnomeWorks() }
@@ -111,12 +119,20 @@ class HostSnapshotMediumSpec extends Specification implements HostSnapshotRound 
         } || 'Violated'
         'an unreadable HEAD as cannot-verify' | { s -> } | { s ->
             new OneStepAnswers(s.runner, { List a ->
-                a == ['rev-parse', 'HEAD']
+                a == [
+                    'symbolic-ref',
+                    '--quiet',
+                    'HEAD'
+                ]
             }, GitCommandResult.of(128, '', 'fatal: bad\n'))
         } || 'CannotVerify'
-        'a HEAD printing no id as cannot-verify' | { s -> } | { s ->
+        'a HEAD naming no ref as cannot-verify' | { s -> } | { s ->
             new OneStepAnswers(s.runner, { List a ->
-                a == ['rev-parse', 'HEAD']
+                a == [
+                    'symbolic-ref',
+                    '--quiet',
+                    'HEAD'
+                ]
             }, GitCommandResult.of(0, 'garbled\n', ''))
         } || 'CannotVerify'
         'an envelope edit as violated' | { s ->

@@ -56,7 +56,7 @@ import org.slf4j.LoggerFactory;
  * MidRoundPushListener}. The baseline is the tip the round opened on.
  *
  * <p>Kept in sync with {@link MidRoundPushListener}: both must poll the tip once per progress
- * event through {@link VerifiedTip} (a failed resolution skips the observation, never reduces to
+ * event through {@link RefLookup} (a failed resolution skips the observation, never reduces to
  * a blank), report the failure streak edge-only through {@link MidRoundPollLog}, live one
  * instance per round, and push only behind a precondition that proves the pushed range — the
  * admission here, the {@link BestEffortPush} ancestry pre-check there.

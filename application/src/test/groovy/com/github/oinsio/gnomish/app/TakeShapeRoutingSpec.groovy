@@ -31,9 +31,9 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
                 .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), shape)
     }
 
-    // All four shapes are non-clean, so each verdict is raised inside the repair boundary of
-    // resumeExisting: the assertion below is also FR15's "a quarantine keeps its own
-    // classification" — it is a decision about the branch, never a failed repair to be retried.
+    // All four shapes are non-clean, so each verdict leaves the repair boundary of resumeExisting as
+    // the failure a repair carries (design D10 of fix-torn-pair-read). That it still ends as the
+    // quarantine it is, never as a failed repair to be retried, is RepairFailureOutcomeSpec's.
     // Scenario: git/git-task-persistence / Unknown version refuses resume
     // Scenario: tracker/tracker-take / Corrupt branch parks once, not per pickup
     // Scenario: tracker/tracker-take / Unsupported version is a shape, not a crash
@@ -42,7 +42,9 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         route(shape)
 
         then:
-        def ex = thrown(BranchQuarantineException)
+        def repair = thrown(BranchRecoveryFailedException)
+        repair.shape() == shape
+        def ex = repair.failure() as BranchQuarantineException
         ex.message.contains('PROJ-1')
         ex.message.contains(fragment)
 
@@ -58,9 +60,9 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
 
     // FR23 of harden-verification-integrity (design D28 rule 2): the pickup's first read decides
     //     nothing for a foreign range — it is taken before the reconcile — so the shape is routed
-    //     into the resume like Parked, and the gate's refusal after the reconcile leaves the repair
-    //     boundary as the quarantine it is, never as a failed recovery.
-    def "FR23: a ForeignRange is routed into the resume, and the gate's refusal stays a quarantine"() {
+    //     into the resume like Parked, and the gate's refusal after the reconcile is the
+    //     quarantine the repair carries out.
+    def "FR23: a ForeignRange is routed into the resume, which carries out the gate's refusal"() {
         given:
         def foreign = new BranchShape.ForeignRange('a' * 40, 'b' * 40)
         def mechanics = Mock(ResumeMechanics)
@@ -76,8 +78,8 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         }
 
         and:
-        def refused = thrown(BranchQuarantineException)
-        refused.shape() == foreign
+        def repair = thrown(BranchRecoveryFailedException)
+        (repair.failure() as BranchQuarantineException).shape() == foreign
     }
 
     // FR14 of harden-task-branch-contract: a failure while repairing a non-clean shape is named as
@@ -103,49 +105,49 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         failed.message.contains('PROJ-1')
     }
 
-    // FR23 of harden-verification-integrity (design D28 rule 4): a boundary violation raised by the
-    //     resume's lifecycle commit or its salvage is as deterministic as a shape, so it leaves the
-    //     repair boundary as itself — for the quarantine arm — never as a failed recovery counted
-    //     against the unified accounting.
-    def "FR23: a boundary violation repairing a non-clean shape leaves the repair boundary unwrapped"() {
-        given:
-        def violation = SampleBoundaryViolation.mergeFromOrigin('PROJ-1', 'c' * 40)
-        def mechanics = Stub(ResumeMechanics) {
-            loadBranch(_, _) >> {
-                throw violation
-            }
-        }
-        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
-
+    // FR11 of fix-torn-pair-read (design D10): the boundary keeps no list of the failures that have an
+    //     outcome of their own. It wraps them like any other, unchanged inside, and the dispatcher
+    //     classifies what the wrapper carries.
+    def "FR11: a #description repairing a non-clean shape is carried by the wrapper, unchanged"() {
         when:
-        new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
-                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Run(new RunState.Parked()))
+        routeParkedFailingWith(failure)
 
         then:
-        def refused = thrown(SampleBoundaryViolation)
-        refused.is(violation)
+        def repair = thrown(BranchRecoveryFailedException)
+        repair.failure().is(failure)
+        repair.cause.is(failure)
+
+        where:
+        description | failure
+        'usage refusal' | new UsageException('no image')
+        'boundary violation' | SampleBoundaryViolation.mergeFromOrigin('PROJ-1', 'c' * 40)
+        'runtime-disk refusal' | new RuntimeDiskRefusedException(new DiskHeadroom(1, 100, 1, 100, DiskThresholds.DEFAULTS))
     }
 
-    // FR14 of harden-verification-integrity (design D17 as amended): the runtime-disk refusal is the
-    //     run's operator precondition wherever a box is created, so a resume repairing a non-clean
-    //     shape lets it leave as itself, for the precondition arm, never as a failed recovery.
-    def "FR14: a runtime-disk refusal repairing a non-clean shape leaves the repair boundary unwrapped"() {
+    // FR11 of fix-torn-pair-read: a repair is named once, by the shape it was met on.
+    def "FR11: a failure already named a failed recovery is not wrapped again"() {
         given:
-        def refusal = new RuntimeDiskRefusedException(new DiskHeadroom(1, 100, 1, 100, DiskThresholds.DEFAULTS))
+        def named = new BranchRecoveryFailedException(
+                'PROJ-1', new BranchShape.Run(new RunState.Aborted()), new IllegalStateException('inner'))
+
+        when:
+        routeParkedFailingWith(named)
+
+        then:
+        def failed = thrown(BranchRecoveryFailedException)
+        failed.is(named)
+    }
+
+    /** Resumes a parked branch whose load dies of {@code failure}. */
+    private void routeParkedFailingWith(RuntimeException failure) {
         def mechanics = Stub(ResumeMechanics) {
             loadBranch(_, _) >> {
-                throw refusal
+                throw failure
             }
         }
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
-
-        when:
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
                 .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Run(new RunState.Parked()))
-
-        then:
-        def refused = thrown(RuntimeDiskRefusedException)
-        refused.is(refusal)
     }
 
     // FR11 of make-checkpoint-gate-durable: a gate loads the branch like any resumable shape — the
@@ -176,6 +178,7 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         route(new BranchShape.Bare())
 
         then:
-        thrown(BranchQuarantineException)
+        def repair = thrown(BranchRecoveryFailedException)
+        repair.failure() instanceof BranchQuarantineException
     }
 }

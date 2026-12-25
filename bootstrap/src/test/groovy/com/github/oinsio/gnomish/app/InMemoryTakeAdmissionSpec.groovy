@@ -103,7 +103,7 @@ class InMemoryTakeAdmissionSpec extends Specification implements TwoInstanceTake
         def admission = gitOutput(projectDir, 'rev-parse', BRANCH)
         console.printed == [
             "admitted task PROJ-1: the range ${register}..${foreign} is closed by the factory's commit"
-            + " ${admission}, which the branch and the register name; origin holds the pair\n".toString()
+            + " ${admission}, written to the branch and the register together; origin holds the pair\n".toString()
         ]
         gitOutput(projectDir, 'rev-list', '--parents', '-n', '1', admission) == "${admission} ${foreign}"
         gitOutput(projectDir, 'log', '-1', '--format=%(trailers:key=Gnomish-Admitted-Range,valueonly)', admission) ==
@@ -127,6 +127,7 @@ class InMemoryTakeAdmissionSpec extends Specification implements TwoInstanceTake
     //     admission's ref transaction is the one lock they share; whichever reads the pair after the
     //     other's write acts on what it reads — the take parks the range it still sees, or resumes
     //     over the admission it finds.
+    // Scenario: git/git-task-persistence / A sound task is not quarantined by a concurrent closing commit
     @AllowsUnexpectedLogEvents(reason = 'the race decides whether the take parks or resumes; both paths are pinned elsewhere')
     def "FR22: an admission beside a take of the same task: one lands, the other acts on the pair it reads again (run #run)"() {
         given: 'a parked task with a foreign range the clone already holds, returned to work'

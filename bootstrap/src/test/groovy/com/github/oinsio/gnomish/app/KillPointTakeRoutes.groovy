@@ -65,7 +65,7 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
     Entries host(
             RegisteredClone clone, TaskGit git, Tracker tracker, PipelineDefinition definition, FactoryProperties agent) {
         def wiring = wiring(clone, git, tracker, agent, ContainerTakeSupportFixture.hostOnly())
-        entries(new HostResumeMechanics(new TakeResumeRunner(wiring), git, clone, definition), wiring)
+        entries(new HostResumeMechanics(new TakeResumeRunner(wiring), git, clone), wiring)
     }
 
     /**
@@ -115,7 +115,7 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
             // state as recorded, and the run the loaded branch builds over it (D19 of
             // model-task-run-aggregate). No route runs, so nothing past the load is written.
             B branch = mechanics.loadBranch(order.run().cloneDir(), order.taskId())
-            branch == null ? null : branch.run(mechanics.readFinalState(branch))
+            branch == null ? null : branch.run(branch.recorded().stateOrStart(order.run().definition()))
         })
     }
 

@@ -90,7 +90,7 @@ class EnvelopeRegisterOwnerSpec extends Specification {
     }
 
     // FR13: the escape hatch is the type — a registered commit has one producer, and the reader
-    //     that takes it is constructed only by the register readers; the register base only by writers.
+    //     that takes it is constructed only by the register readers; the register base only by writers and by that reader.
     def "FR13: '#token' appears in exactly its owners"() {
         expect:
         holders(token) == owners.collect { GIT + it }.toSet()
@@ -108,6 +108,7 @@ class EnvelopeRegisterOwnerSpec extends Specification {
         ]
         'RegisterBase.' | [
             'EnvelopeRestore.java',
+            'GitShowTip.java',
             'RequiredTaskJson.java',
         ]
         'WorktreeHeadBase' | []

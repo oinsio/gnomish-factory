@@ -41,7 +41,7 @@ audit's report, so an entry can be traced to its report in the branch history.
 - Found: 2026-12-21, by the audit of `model-task-run-aggregate` (at `application/src/main/java/com/github/oinsio/gnomish/app/TakeLoadedBranchRoutes.java:112`).
 - Sign: 2, a group that travels.
 - Evidence: `(TakeOrder order, B branch, TaskState finalState)` at `TakeLoadedBranchRoutes.java:112` (`deliverOwedPark`), `:140` (`finishUncleaned`), `:158` (`resumeParked`), `:181` (`resumeAtGate`); `TakeDecisionResume.java:75` (`resume`), `:113` (`resumeReturned`), `:137` (`ackAndResume`); `ResumeMechanics.java:73` (`resumeWithoutDecision`). The change added the first three; five stood before it.
-- Cost: The state is read from the branch (`mechanics.readFinalState(branch)`, `TakeLoadedBranchRoutes.java:72`) and then passed beside it, so nothing holds "this branch with the state it records". Each new fact of a loaded take widens eight signatures, two of them on the `ResumeMechanics` port with its two implementations.
+- Cost: The state is read from the branch (`branch.recorded().stateOrStart(...)`, `TakeLoadedBranchRoutes.java:72`) and then passed beside it, so nothing holds "this branch with the state it records". Each new fact of a loaded take widens eight signatures, two of them on the `ResumeMechanics` port with its two implementations.
 - Direction: The loaded branch carries the state it records, or the task run that `ResumedBranch.run` builds from it, so the routes and `TakeDecisionResume` take `(order, branch)`. This changes the `ResumeMechanics` port and the signatures D8 records.
 - Pickup: The change that adds a parameter to one of these signatures or a method to `ResumeMechanics`, or that takes up NG2 of this proposal.
 

@@ -45,7 +45,7 @@ abstract class DeliveredBranchPassWorld extends Specification {
     TrackerTaskFixtures.oneStagePipeline(), conditions)
 
     protected static TaskListRow row(String taskId, BranchShape shape) {
-        new TaskListRow(taskId, null, 0, null, shape)
+        new TaskListRow.Read(taskId, null, 0, null, shape)
     }
 
     protected static def finished(String taskId) {
@@ -56,7 +56,7 @@ abstract class DeliveredBranchPassWorld extends Specification {
         new BranchLocation.Local("refs/heads/gnomish/${taskId}")
     }
 
-    protected static BranchLocation tracking(String taskId) {
-        new BranchLocation.RemoteTracking("refs/remotes/origin/gnomish/${taskId}", new BranchLocation.OriginRead.Observed('a' * 40))
+    protected static BranchLocation observedAtOrigin() {
+        new BranchLocation.RemoteTracking(new BranchLocation.OriginRead.Observed('a' * 40, Optional.of('a' * 40)))
     }
 }

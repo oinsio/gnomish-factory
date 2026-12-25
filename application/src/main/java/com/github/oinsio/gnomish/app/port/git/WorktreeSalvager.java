@@ -22,6 +22,10 @@ public interface WorktreeSalvager extends TaskSalvage {
      */
     boolean hasLeftovers();
 
-    /** Resets the working copy to its last commit, discarding uncommitted leftovers. */
+    /**
+     * Resets the working copy to its last commit, discarding uncommitted leftovers. Best effort: a
+     * discard that failed, or that did not run because no commit is checked out, is logged and answers
+     * nothing, so no caller may report the leftovers as gone (FR12 of fix-torn-pair-read).
+     */
     void discard();
 }

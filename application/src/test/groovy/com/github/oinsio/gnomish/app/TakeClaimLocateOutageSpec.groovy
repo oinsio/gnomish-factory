@@ -35,7 +35,7 @@ import spock.lang.Specification
  * TakeResult.InfrastructureUnavailable} — never through the crash-abort protocol, whose counted
  * abort charged the daemon's outage to the task. Classified by cause (the lookup's own
  * unavailable exception), so the router's classification and the resume bootstrap's second lookup
- * take the same arm.
+ * take the same arm, on a clean branch and on a parked one alike (FR11 of fix-torn-pair-read).
  */
 class TakeClaimLocateOutageSpec extends Specification implements RunChainFakes {
 
@@ -93,13 +93,16 @@ class TakeClaimLocateOutageSpec extends Specification implements RunChainFakes {
     // F6: the resume bootstrap's own lookup meets the outage after the classification passed; the
     // cause, not the step that observed it, decides the arm.
     // Scenario: tracker/tracker-take / Fetch failure never forks a duplicate branch
-    def "F6, FR6: an outage met by the resume bootstrap's lookup releases the same way instead of claiming fresh"() {
+    // FR11 of fix-torn-pair-read (design D10): nor does the shape decide it — a parked task's resume
+    // is a repair, and the outage inside it is still the outage.
+    // Scenario: tracker/tracker-take / An origin outage while a parked task is resumed releases the claim
+    def "F6, FR6, FR11: an outage met by the lookup of a resumed #state task releases the same way instead of claiming fresh"() {
         given:
         def tracker = Mock(Tracker)
         def store = Mock(TaskStoreGit)
         def worktrees = Mock(TaskWorktreeGit)
         def branches = Stub(TaskBranchGit) {
-            classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
+            classifyShape(_, _) >> new BranchShape.Run(runState)
             locate(_, _) >> new BranchLocation.Unavailable(UntrustedText.factory(CAUSE))
             // The adoption owner keeps "origin could not be asked" apart from absence (FR8 of
             // fix-terminal-receipt-convergence): over an unestablished location it throws.
@@ -116,11 +119,19 @@ class TakeClaimLocateOutageSpec extends Specification implements RunChainFakes {
         1 * tracker.claim(_, _) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         1 * tracker.release(REF)
         0 * tracker.recordAbort(*_)
+        0 * tracker.park(*_)
         result instanceof TakeResult.InfrastructureUnavailable
 
         and: 'neither route ran: no branch was created and no worktree was materialized'
         0 * store.taskRepository(_)
         0 * worktrees.ensureWorktree(_, _)
+
+        where:
+        runState << [
+            new RunState.InProgress(),
+            new RunState.Parked()
+        ]
+        state = runState.label()
     }
 
     // F6, NFR-R2 of add-tracker-port: a release that itself fails is logged and swallowed — the

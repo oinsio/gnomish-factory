@@ -76,12 +76,19 @@ import java.util.List;
  * task.json} alone for an outcome, and no commit for an answer that lands nothing; and both stamp
  * the task file's {@code createdAt} from the injected {@link java.time.InstantSource}, never from a
  * clock of their own, so the two media cannot disagree on when a task started (FR20, design D14 of
- * supervise-daemon-loops-and-embed-dashboard).
+ * supervise-daemon-loops-and-embed-dashboard); and in both a write stands on the reading it began with
+ * (design D7 of fix-torn-pair-read): the pair is read once, before anything is read at the register,
+ * both documents come from the registered commit that reading named, and the commit lands only while
+ * both refs still hold the reading ({@link PairCommitWrite} here, {@link WorktreeClosingCommit} there).
+ * A task's first commit differs by medium: here the transaction expects both refs absent, and there it lands
+ * under the reading taken after the branch was created.
  *
  * <p>Strict port: any failure to durably record a lifecycle event is thrown as {@link
- * GitTaskRepositoryException}, matching {@link GitTaskRepository}. Implements FR25 of
+ * GitTaskRepositoryException}, matching {@link GitTaskRepository}, but a reading of the pair that was cut
+ * off, which leaves as the bare refusal on both media ({@link WriteReading}). Implements FR25 of
  * add-sandbox-core; FR10 of make-run-headless; FR3, FR7, FR9, FR14 of make-checkpoint-gate-durable;
- * FR20 of supervise-daemon-loops-and-embed-dashboard; FR10 of fix-egress-denial-channel.
+ * FR20 of supervise-daemon-loops-and-embed-dashboard; FR10 of fix-egress-denial-channel; FR12 of
+ * fix-torn-pair-read.
  */
 public final class GitObjectsTaskRepository implements TaskLifecycleStore, InterruptedRoundDenialsWrite {
 
@@ -130,11 +137,18 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
         this.range = new LifecycleRange(runner, cloneDir);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws com.github.oinsio.gnomish.gitobjects.GitObjectsException if the clone's refs could not
+     *     be read, which is neither a taken nor a free branch name and no mistake in the task id or
+     *     the base (FR12 of fix-torn-pair-read)
+     */
     @Override
     public void createTask(TaskContext context, ObjectId lawCommit, BasePin pin, TaskState initialState) {
         String taskId = context.taskId();
         String ref = TaskBranchRefs.head(taskId);
-        if (gitObjects.resolveRef(ref).isPresent()) {
+        if (gitObjects.ref(ref).isPresent()) {
             throw new GitTaskRepositoryException(
                     taskId,
                     TaskLifecycleEvent.STARTED,
@@ -155,7 +169,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
         var writer = new TaskLifecycleCommitWriter(gitObjects, identity, now, epochs);
         TaskJsonDto dto =
                 TaskJsonMapper.birth(new TaskRecord(context, base.hex(), now, null, null, false, pin, List.of()));
-        writer.create(
+        var _ = writer.create(
                 taskId,
                 base,
                 writer.putTaskAndState(taskId, dto, initialState, TaskLifecycleEvent.STARTED),
@@ -186,7 +200,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
         return switch (write.decide()) {
             case LifecycleWrite.Decided.Keep keep -> keep.change();
             case LifecycleWrite.Decided.Land land -> {
-                writer.commit(taskId, edits(writer, taskId, registered, land, event), event, closing);
+                var _ = writer.commit(taskId, edits(writer, taskId, registered, land, event), event, closing);
                 write.logLanded(land.change());
                 yield land.change();
             }

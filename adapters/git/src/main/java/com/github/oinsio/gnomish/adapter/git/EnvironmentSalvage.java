@@ -66,7 +66,11 @@ import org.slf4j.LoggerFactory;
  * through {@link WorktreeClosingCommit}, this end through the pair's owner ({@link PairCommitWrite}),
  * the factory writing it from the box's content on the tip, over the range above the register it
  * judged first ({@link SalvageImport}, design D21, D22 of harden-verification-integrity). A salvage that owes nothing registers nothing at either end, so a
- * tip the gnome wrote is never registered in its place. Where each script runs and how its commit
+ * tip the gnome wrote is never registered in its place. And in both the salvage stands on the reading it
+ * began with (design D7 of fix-torn-pair-read): the pair is read once before anything is decided by it,
+ * and a pair that moved since takes no commit made for the older reading. This end then reads the pair
+ * again and makes the merge anew, a bounded number of times ({@link SalvageImport}); the host end
+ * fails. Where each script runs and how its commit
  * lands are not part of the pair: there in the task worktree on the host, whose {@code HEAD} is the
  * branch tip by construction, so its commit already stands on the register; here in the environment
  * handed in — a salvage helper on a resume (design D20), the live box on a revocation — whose
@@ -156,6 +160,8 @@ public record EnvironmentSalvage(TaskExecutionEnvironment environment, ClaimEpoc
      * @throws RoundBoundaryViolationException if the box's range changed a factory-owned path
      * @throws GitSalvageFailedException if the script's commit failed, or git could not judge the
      *     import
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the import's
+     *     reading of the pair was cut off, so it established nothing, as at the host end
      */
     public SalvageOutcome salvageHarvested(String taskId) {
         try {

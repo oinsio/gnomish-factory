@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.baseref.AllowedBases;
 import com.github.oinsio.gnomish.baseref.BaseDefinition;
 import com.github.oinsio.gnomish.baseref.BasePattern;
 import com.github.oinsio.gnomish.baseref.BranchRole;
+import com.github.oinsio.gnomish.baseref.CheckoutName;
 import com.github.oinsio.gnomish.baseref.RefNameSyntax;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import java.util.ArrayList;
@@ -29,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * bases only when they themselves graded clean, since a partially-compiled list would fail a
  * default that is actually fine.
  *
- * <p>Implements FR1, UX1 of add-base-ref-resolution.
+ * <p>Implements FR1, UX1 of add-base-ref-resolution; FR12 of fix-torn-pair-read.
  */
 final class BaseConfigMapper {
 
@@ -151,13 +152,18 @@ final class BaseConfigMapper {
      * refresh fetch of every task, so a malformed one must be a located load error (NFR-S3, task
      * 12.2). With allowed bases declared, a malformed default fails the match as well, but the
      * grammar error is the one an author can act on.
+     *
+     * <p>{@code HEAD} passes the grammar and is refused by {@link CheckoutName}, because the refresh of
+     * every task would refuse it (design D11 of fix-torn-pair-read).
      */
     private static void checkDefault(
             @Nullable String declared, AllowedBases allowedBases, boolean allowedBasesClean, List<ConfigError> errors) {
         if (declared == null) {
             return;
         }
-        String violation = RefNameSyntax.refNameViolation(declared).orElse(null);
+        String violation = CheckoutName.violation(declared)
+                .or(() -> RefNameSyntax.refNameViolation(declared))
+                .orElse(null);
         if (violation != null) {
             errors.add(new ConfigError(
                     FILE, "task-branch.base.default", "invalid default '%s': %s".formatted(declared, violation)));

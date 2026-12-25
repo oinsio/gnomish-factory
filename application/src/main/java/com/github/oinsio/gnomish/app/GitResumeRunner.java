@@ -153,7 +153,7 @@ final class GitResumeRunner {
     /**
      * Switches on {@code bootstrap.outcome()} (FR8, design D9) and drives the matching
      * continuation, delegated to {@link GitResumeContinuation}: {@code null} continues the engine
-     * loop directly from {@code state.json}'s recorded position; {@code escalated} resolves the
+     * loop directly from the position the loaded {@code state.json} records; {@code escalated} resolves the
      * decision first; {@code paused} continues; {@code completed} cleans a delivered tip still
      * carrying its envelope, reports and returns without another engine run. A decision over any
      * other outcome is refused here, before any arm writes.
@@ -161,8 +161,9 @@ final class GitResumeRunner {
     private void continueFrom(RunOrder order, ResumeBootstrap bootstrap, @Nullable String decision) {
         Path cloneDir = order.cloneDir();
         var taskRepository = git.store().taskRepository(clone);
-        TaskState finalState = git.store()
-                .readRecordedState(bootstrap.worktreePath(), bootstrap.taskId())
+        TaskState finalState = bootstrap
+                .recorded()
+                .state()
                 .orElseThrow(() -> AbsentEnvelope.state(bootstrap.taskId(), bootstrap.worktreePath()));
 
         RecordedOutcome outcome = bootstrap.outcome();

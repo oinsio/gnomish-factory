@@ -119,7 +119,11 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
             cellsHanded << args[2]; persistence
         }
         store.readRecordedState(_, _) >> { stateRead.call() }
-        store.readTaskRecord(_, _) >> { Optional.ofNullable(record) }
+        store.readRecordedTask(_, _) >> {
+            Optional.ofNullable(record).map {
+                new RecordedTask(it, stateRead.call())
+            }
+        }
         branches.readDelivered(_, _) >> { deliveredRead.call() }
     }
 
@@ -189,8 +193,8 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
     // FR7, FR12, D13 of add-base-ref-resolution: a manual resume binds the law from the LOCAL tip
     // of the ref its branch is pinned to — the clone's own checkout plays no part, so a task
     // pinned to release/1.18 keeps reading release/1.18's law in a clone sitting on main. The pin
-    // records the namespace (D7, revised 2026-09-10), so the revision is fully qualified and a
-    // local tag planted over the branch name cannot win git's bare-name lookup here either.
+    // records the namespace (D7, revised 2026-09-10), so the law is bound to the ref of that full
+    // name and a local tag planted over the branch name cannot win git's lookup here either.
     def "binds the resumed law from the task's pinned base ref, not from the clone's checkout"() {
         given:
         record = recordPinnedTo('release/1.18')
@@ -200,7 +204,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
 
         then:
         lawBindings == [
-            new LawBinding.AtRevision(cloneDir, 'refs/heads/release/1.18')
+            new LawBinding.AtRef(cloneDir, 'refs/heads/release/1.18')
         ]
     }
 

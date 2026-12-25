@@ -13,11 +13,11 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * 2026-09-19).
  *
  * <p>The last sentence names the decision {@code NoSalvageOverVerification} took ({@link
- * RevocationLeftovers}): a salvage commit; over a registered snapshot or pending commit, the discard
- * (design D22 of migrate-verify-to-executor-contract); no salvage, the round box having been stopped
- * after its closing harvest (design D13 as amended of harden-verification-integrity); or a salvage
- * the gnome range rule refused,
- * quoting the violation's sentence through the comment plane's inline exit, since it is one field of
+ * RevocationLeftovers}): a salvage commit; over a registered snapshot or pending commit, that
+ * nothing was committed (design D22 of migrate-verify-to-executor-contract), and not that the leftovers
+ * are gone, because the host's discard is best effort and the box keeps them; no salvage, the round
+ * box having been stopped after its closing harvest (design D13 as amended of
+ * harden-verification-integrity); or a salvage the gnome range rule refused, quoting the violation's sentence through the comment plane's inline exit, since it is one field of
  * a line the factory wrote (design D28 rule 4 of harden-verification-integrity, the revocation-stop
  * exception). One owner of the text, so the two media cannot report the same stop differently.
  *
@@ -42,9 +42,9 @@ public final class RevocationStopNote {
                         "\nUncommitted work was salvage-committed and the branch left in place for whoever resumes"
                                 + " this task.";
                     case RevocationLeftovers.KeptOverVerification ignored ->
-                        "\nA verification was interrupted above the registered snapshot: its leftovers were discarded, no"
-                                + " salvage commit landed, and the branch was left in place for whoever resumes this task to"
-                                + " verify the round again.";
+                        "\nA verification was interrupted above the registered snapshot: its leftovers were kept out"
+                                + " of every commit, no salvage commit landed, and the branch was left in place for"
+                                + " whoever resumes this task to verify the round again.";
                     case RevocationLeftovers.StoppedAfterHarvest ignored ->
                         "\nThe round's work was already harvested onto the branch and its box stopped, so nothing was"
                                 + " salvaged: the branch was left in place and the box kept for whoever resumes this task.";

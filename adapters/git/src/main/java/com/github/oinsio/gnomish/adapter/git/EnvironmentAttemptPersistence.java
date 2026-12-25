@@ -61,7 +61,11 @@ import java.util.List;
  * after a check's, through the one {@link PendingStateLag#afterLanding} (here the box's working copy,
  * there the worktree). The denial identity and the round's decision carve-out are environment-side
  * only: the host has no denial source, and its request never enters the working copy; neither
- * medium writes a denial read position (FR10 of fix-egress-denial-channel).
+ * medium writes a denial read position (FR10 of fix-egress-denial-channel). On both media the write
+ * stands on the reading it began with (design D7 of fix-torn-pair-read), so a commit another writer
+ * landed since fails the round commit and stays the tip: here the round's last registered commit from
+ * the run's cell, which the transaction expects both refs to name ({@link RegisteredCommitWrite});
+ * there one reading of the pair, taken before the owned paths are restored.
  *
  * <p>Kill windows (crash-consistency rule; design D9 of harden-verification-integrity). The objects
  * of the state commit are written with no lock; its durable step is the ref transaction, the push

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult;
+import com.github.oinsio.gnomish.app.port.git.BranchUndeliveredException;
 import com.github.oinsio.gnomish.app.port.git.DeliveredRecord;
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
@@ -35,10 +36,16 @@ import java.util.function.Supplier;
  * the post-close interval reset only a contacted base refresh may spend (design D3 of
  * signal-outage-gate-on-origin-contact). Every other operation passes through untouched.
  *
+ * <p>A ref the clone could not read is thrown by the delegate and leaves here unchanged, with no signal:
+ * it says nothing of origin, and no probe of origin could close a gate it opened (FR14 of
+ * fix-torn-pair-read). Neither does a branch origin carries and the fetch did not deliver: {@link
+ * BranchLocation.Undelivered} and {@link BranchLocation.OriginRead.Undelivered} are returned, and {@link
+ * BranchUndeliveredException} is thrown, with no signal (FR15 of fix-torn-pair-read).
+ *
  * <p><b>Locking.</b> The gate is signalled after the delegate's read has returned; nothing is held
  * across the read ({@code lock-scope.md}).
  *
- * <p>Implements FR14 of add-base-ref-resolution.
+ * <p>Implements FR14 of add-base-ref-resolution; FR14, FR15 of fix-torn-pair-read.
  *
  * @param delegate the real task-branch capability every call is forwarded to; never null
  * @param gate the gate the slot's lookups report to — the SAME instance the feed consults; never
@@ -57,12 +64,14 @@ record RemoteOutageSignalingTaskBranchGit(TaskBranchGit delegate, DaemonConditio
     }
 
     /**
-     * Passes through: the adoption asks no remote of its own — the caller's {@link #locate}, which
-     * already signalled an outage it met, is the only lookup behind the location it is handed.
+     * Wrapped like the other lookups: an adoption whose create was refused locates the branch again
+     * (design D4 of fix-torn-pair-read), so it can meet an outage of its own. For an outage the
+     * caller's {@link #locate} already signalled, a second signal while the gate is open is the
+     * gate's own no-op.
      */
     @Override
     public BranchAdoption adopt(Path cloneDir, String taskId, BranchLocation location) {
-        return delegate.adopt(cloneDir, taskId, location);
+        return signalingOutage(() -> delegate.adopt(cloneDir, taskId, location));
     }
 
     @Override

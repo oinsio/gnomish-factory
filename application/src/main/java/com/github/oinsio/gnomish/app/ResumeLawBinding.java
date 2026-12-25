@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit;
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind;
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal;
+import com.github.oinsio.gnomish.app.port.git.BaseRefusalReader;
 import com.github.oinsio.gnomish.app.port.git.ResumeBaseOutcome;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
@@ -43,7 +45,7 @@ import org.slf4j.LoggerFactory;
  * BaseRefGit#resolveForResume} input, and a {@link BaseRefKind#COMMIT} by construction) only for a
  * legacy branch created before the structured pin existed, whose {@code task.json} carries no ref
  * at all. That pin is read at the task's registered commit, never at the branch tip (design D13 of
- * tighten-spec-contract): both loaders read the record there ({@code TaskStoreGit#readTaskRecord},
+ * tighten-spec-contract): both loaders read the record there ({@code TaskStoreGit#readRecordedTask},
  * the container tip reader), so a pin the gnome rewrites above the register is never what a resume
  * binds its law from, and ADR 0007's "the pin is final" holds by construction.
  *
@@ -101,6 +103,9 @@ final class ResumeLawBinding {
      * @param ref the task's tracker identity; never null
      * @param tracker the tracker port for the best-effort park/release; never null
      * @return the bound law, the park result, or the release result; never null
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the clone could
+     *     not read the pinned ref, which the claimed run's failure dispatch counts as a crash (FR14 of
+     *     fix-torn-pair-read)
      */
     static Outcome bind(
             BaseRefGit baseRefGit,
@@ -116,7 +121,7 @@ final class ResumeLawBinding {
         return switch (baseRefGit.resolveForResume(cloneDir, name, pinnedRef.kind())) {
             case ResumeBaseOutcome.Bound(var ignoredRef, String commit, var _) ->
                 new Bound(LawBinding.atRevision(cloneDir, commit));
-            case ResumeBaseOutcome.Refused(UntrustedText refusal) ->
+            case ResumeBaseOutcome.Refused(BaseRefusal refusal) ->
                 new Parked(park(finalState, ref, tracker, name, refusal));
             case ResumeBaseOutcome.Unavailable(UntrustedText reason) ->
                 new Released(release(ref, tracker, name, reason));
@@ -172,14 +177,14 @@ final class ResumeLawBinding {
     }
 
     private static TakeResult park(
-            TaskState finalState, TaskRef ref, Tracker tracker, String pinnedRef, UntrustedText refusal) {
+            TaskState finalState, TaskRef ref, Tracker tracker, String pinnedRef, BaseRefusal refusal) {
         String fullReport = ResumeBaseReport.unresolved(ref.id(), pinnedRef, refusal);
         log.error(
                 OperatorEvent.RESUME_PINNED_REF_UNRESOLVED.head()
-                        + "parking task {}: its pinned base ref '{}' no longer resolves: {}",
+                        + "parking task {}: the current commit of its pinned base '{}' could not be established: {}",
                 ref.id(),
                 pinnedRef,
-                refusal.forLog());
+                BaseRefusalReader.PINNED_TASK.reasonAndInstruction(refusal).forLog());
         parkBestEffort(tracker, ref, fullReport);
         return new TakeResult.AwaitingHuman(finalState, ParkReason.INFRA, fullReport);
     }
@@ -190,7 +195,7 @@ final class ResumeLawBinding {
         } catch (RuntimeException unparked) {
             log.error(
                     OperatorEvent.RESUME_BASE_PARK_FAILED.head()
-                            + "park(INFRA) failed for task {} whose pinned base ref no longer resolves; stopping"
+                            + "park(INFRA) failed for task {} whose pinned base could not be bound; stopping"
                             + " for a human anyway",
                     ref.id(),
                     unparked);

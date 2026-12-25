@@ -134,7 +134,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
 
         then:
         shape() == new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', gitOutput(cloneDir, 'rev-parse', TIP_REF))
-        store.readTaskRecord(worktree(), TASK).isEmpty()
+        store.readRecordedTask(worktree(), TASK).isEmpty()
         store.readRecordedState(worktree(), TASK).isEmpty()
     }
 
@@ -174,7 +174,8 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         commitAll(worktree(), 'wip: drop the envelope')
         def gnomeTip = gitOutput(cloneDir, 'rev-parse', TIP_REF)
         new BestEffortPush(runner).pushBestEffort(TASK, 'implement', 1, worktree(), 'gnomish/PROJ-1',
-                new HostBranchProbe(runner, worktree(), 'gnomish/PROJ-1'), registeredId(cloneDir, TASK))
+                new HostBranchProbe(runner, worktree(), 'PROJ-1'),
+                new TipAdvance(registeredId(cloneDir, TASK), gnomeTip))
         assert gitOutput(bare, 'rev-parse', TIP_REF) == gnomeTip
 
         and: 'a peer clone that never saw the task'

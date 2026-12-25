@@ -6,7 +6,8 @@ package com.github.oinsio.gnomish.adapter.git;
  * the branch already existing, or a start-point commit this repository does not hold. Modeled as a
  * sealed interface rather than a thrown exception because all three are expected,
  * caller-decidable outcomes (re-running a task, a clone that never received the object), not
- * defects.
+ * defects. A creation git refused for any other reason is none of the three and is thrown (FR12 of
+ * fix-torn-pair-read).
  *
  * <p>Implements FR2, FR7 of add-git-workflow (design D7).
  */
@@ -21,7 +22,8 @@ public sealed interface BranchCreationResult {
     record Created(String branchName, String baseCommit) implements BranchCreationResult {}
 
     /**
-     * A branch with this name already existed; nothing was created or overwritten.
+     * A branch with this name already existed; nothing was created or overwritten. Answered only
+     * when git reported that the branch exists, never from the refused creation alone.
      *
      * @param branchName the branch name that was already taken
      */

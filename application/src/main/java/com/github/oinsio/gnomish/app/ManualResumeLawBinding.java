@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import java.nio.file.Path;
+import java.util.Optional;
 
 /**
  * The law binding of a manual {@code gnomish run --resume} in git mode (design D13 of
@@ -18,16 +19,21 @@ import java.nio.file.Path;
  * manual run started without {@code --base} pinned the literal {@code HEAD} ref, so its resume
  * still binds the clone's checkout exactly as before this class existed.
  *
- * <p>Implements FR7, FR12, D13 of add-base-ref-resolution.
+ * <p>Implements FR7, FR12, D13 of add-base-ref-resolution; FR12 of fix-torn-pair-read.
  */
 final class ManualResumeLawBinding {
 
     private ManualResumeLawBinding() {}
 
     /**
-     * The binding for one manual resume.
+     * The binding for one manual resume. Where the pin records the namespace (D7 of
+     * add-base-ref-resolution, revised 2026-09-10) the law is bound to the ref of that full name,
+     * so no tag can answer for the pinned branch, neither one of the branch's short name nor one of
+     * its full name (design D11 of fix-torn-pair-read). A pin with no kind (a manual run's own pin,
+     * or one written before the kind existed) and a pinned commit are bound as revisions, so
+     * nothing about the pre-kind manual flow changes.
      *
-     * <p>Implements FR7, FR12, D13 of add-base-ref-resolution.
+     * <p>Implements FR7, FR12, D13 of add-base-ref-resolution; FR12 of fix-torn-pair-read.
      *
      * @param cloneDir the {@code --dir} project clone the pinned ref is resolved in
      * @param pin the branch's durable pin, {@link BasePin#UNPINNED} for a legacy branch
@@ -36,25 +42,9 @@ final class ManualResumeLawBinding {
      */
     static LawBinding of(Path cloneDir, BasePin pin, String baseCommit) {
         ResumeLawBinding.PinnedBase pinned = ResumeLawBinding.pinnedRef(pin, baseCommit);
-        return LawBinding.atRevision(cloneDir, qualified(pinned));
-    }
-
-    /**
-     * The pinned base as a revision this clone resolves unambiguously. Where the pin records the
-     * namespace (D7 of add-base-ref-resolution, revised 2026-09-10) the revision is fully qualified,
-     * so git's bare-name lookup order cannot answer with a local tag planted over the pinned branch
-     * name — the same ambiguity the autonomous refresh closes by fetching one namespace only. A pin
-     * with no kind (a manual run's own pin, or one written before the kind existed) keeps the bare
-     * name, so nothing about the pre-kind manual flow changes.
-     */
-    private static String qualified(ResumeLawBinding.PinnedBase pinned) {
-        if (pinned.kind() == null) {
-            return pinned.ref();
-        }
-        return switch (pinned.kind()) {
-            case BRANCH -> "refs/heads/" + pinned.ref();
-            case TAG -> "refs/tags/" + pinned.ref();
-            case COMMIT -> pinned.ref();
-        };
+        return Optional.ofNullable(pinned.kind())
+                .flatMap(kind -> kind.fullRefName(pinned.ref()))
+                .map(refName -> LawBinding.atRef(cloneDir, refName))
+                .orElseGet(() -> LawBinding.atRevision(cloneDir, pinned.ref()));
     }
 }

@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.app.serve
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.TrackerTaskFixtures
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
+import com.github.oinsio.gnomish.app.port.git.TaskListRow
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
@@ -128,6 +130,46 @@ class DeliveredBranchPassSpec extends DeliveredBranchPassWorld {
         cleanup:
         logs.detach()
     }
+    // FR13 of fix-torn-pair-read (design D12): a branch git refused to read holds no other branch back,
+    //     and the first refusal still ends the pass, so the loop reports it
+    def "FR13: a delivered branch listed after unread ones is cleaned, and then the first refusal is thrown"() {
+        given:
+        def first = refused('PROJ-1')
+
+        when:
+        pass.run(Set.of())
+
+        then:
+        1 * branches.list(CLONE_DIR) >> [
+            new TaskListRow.Unread('PROJ-1', first),
+            row('PROJ-2', new BranchShape.Run(new RunState.CompletedUncleaned())),
+            new TaskListRow.Unread('PROJ-3', refused('PROJ-3')),
+            row('PROJ-4', new BranchShape.Run(new RunState.CompletedUncleaned()))
+        ]
+        2 * branches.locate(CLONE_DIR, _) >> { Path dir, String taskId ->
+            local(taskId)
+        }
+        4 * branches.classifyShape(*_) >> new BranchShape.Run(new RunState.CompletedUncleaned())
+        2 * tracker.fetchTask(_) >> { TaskRef ref ->
+            finished(ref.id())
+        }
+        2 * branches.adopt(CLONE_DIR, _, _) >> { Path dir, String taskId, location ->
+            new BranchAdoption.AlreadyLocal(taskId)
+        }
+        1 * store.finishCleanup('PROJ-2')
+        1 * disposal.dispose('PROJ-2')
+        1 * store.finishCleanup('PROJ-4')
+        1 * disposal.dispose('PROJ-4')
+
+        and:
+        def ended = thrown(BranchTipUnavailableException)
+        ended.is(first)
+    }
+
+    private static BranchTipUnavailableException refused(String taskId) {
+        new BranchTipUnavailableException("refs/heads/gnomish/${taskId}", 'show-ref', 128, 'fatal: bad ref')
+    }
+
     // FR4, NFR-O2: a healthy pass over delivered branches logs nothing above DEBUG
     def "FR4: a pass with no failure logs no WARN"() {
         given:

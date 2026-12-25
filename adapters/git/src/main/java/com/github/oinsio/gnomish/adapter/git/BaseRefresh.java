@@ -2,6 +2,9 @@ package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind;
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome;
+import com.github.oinsio.gnomish.app.port.git.BaseRefusal;
+import com.github.oinsio.gnomish.app.port.git.BaseRemedy;
+import com.github.oinsio.gnomish.baseref.CheckoutName;
 import com.github.oinsio.gnomish.gittransfer.GitTransfer;
 import com.github.oinsio.gnomish.gittransfer.Refspec;
 import com.github.oinsio.gnomish.gittransfer.TransferSource;
@@ -20,6 +23,10 @@ import org.jspecify.annotations.Nullable;
  * namespaces at once parks the task rather than picking one (design D11a), and every kind reads its
  * commit back from the destination, never from {@code FETCH_HEAD}.
  *
+ * <p>The name {@code HEAD} is refused for every kind before any git command runs ({@link CheckoutName}).
+ * Origin may hold a branch or a tag of that name, chosen by whoever pushed it, and the fetch of such a
+ * branch would move the tracking ref of the default branch (design D11 of fix-torn-pair-read).
+ *
  * <p>What this may change in the operator's clone is exactly the one {@code refs/remotes/origin/<n>}
  * or the one previously-absent {@code refs/tags/<n>} it names, plus the object database. The working
  * tree, the index, {@code HEAD}, every {@code refs/heads/*} and every pre-existing tag are
@@ -28,9 +35,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Only the unanswered-remote arm is re-asked under {@link GitInfrastructureRetry}: every refusal
  * here is a deterministic fact about the repository, and spending an infrastructure budget on it
- * would only delay the operator's report.
+ * would only delay the operator's report. A ref the clone could not read ends the refresh at once as a
+ * thrown refusal, since it is no answer about origin (design D11 of fix-torn-pair-read).
  *
- * <p>Implements FR6, FR8, FR9, NFR-P1, NFR-R1 of add-base-ref-resolution.
+ * <p>Implements FR6, FR8, FR9, NFR-P1, NFR-R1 of add-base-ref-resolution; FR12, FR14 of fix-torn-pair-read.
  */
 public final class BaseRefresh {
 
@@ -76,8 +84,14 @@ public final class BaseRefresh {
      * @param ref the base ref — a branch name, a tag name, or a commit SHA
      * @param pinnedKind the namespace to read, or {@code null} to classify {@code ref}
      * @return the commit the task branch may start from, or which failure class stopped it
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the clone could not
+     *     read the base's ref
      */
     public BaseRefreshOutcome refresh(Path cloneDir, String ref, @Nullable BaseRefKind pinnedKind) {
+        Optional<String> violation = CheckoutName.violation(ref);
+        if (violation.isPresent()) {
+            return new BaseRefreshOutcome.Refused(checkoutReport(ref, violation.get()));
+        }
         return retry.until(
                 () -> attempt(cloneDir, ref, pinnedKind),
                 outcome -> !(outcome instanceof BaseRefreshOutcome.Unavailable));
@@ -89,7 +103,7 @@ public final class BaseRefresh {
             // by SHA. Falling through to the ref namespaces would re-open the very ambiguity the
             // pin closed.
             return commits.fetch(cloneDir, ref)
-                    .orElseGet(() -> new BaseRefreshOutcome.Refused(UntrustedText.factory(unheldCommitReport(ref))));
+                    .orElseGet(() -> new BaseRefreshOutcome.Refused(unheldCommitReport(ref)));
         }
         if (pinnedKind == null && CommitBaseFetch.looksLikeCommit(ref)) {
             Optional<BaseRefreshOutcome> asCommit = commits.fetch(cloneDir, ref);
@@ -105,11 +119,9 @@ public final class BaseRefresh {
             case RemoteBaseRef.Held.Branch _ -> fetchBranch(cloneDir, ref);
             case RemoteBaseRef.Held.Tag(String commit) -> tags.fetch(cloneDir, ref, commit);
             case RemoteBaseRef.Held.Both(String branchCommit, String tagCommit) ->
-                new BaseRefreshOutcome.Refused(UntrustedText.factory(collisionReport(ref, branchCommit, tagCommit)));
-            case RemoteBaseRef.Held.Absent _ ->
-                new BaseRefreshOutcome.Refused(UntrustedText.factory(absentReport(ref)));
-            case RemoteBaseRef.Held.NoRemote _ ->
-                new BaseRefreshOutcome.Refused(UntrustedText.factory(noRemoteReport(ref)));
+                new BaseRefreshOutcome.Refused(collisionReport(ref, branchCommit, tagCommit));
+            case RemoteBaseRef.Held.Absent _ -> new BaseRefreshOutcome.Refused(absentReport(ref, pinnedKind));
+            case RemoteBaseRef.Held.NoRemote _ -> new BaseRefreshOutcome.Refused(noRemoteReport(ref));
             case RemoteBaseRef.Held.Unanswered(UntrustedText reason) -> new BaseRefreshOutcome.Unavailable(reason);
         };
     }
@@ -118,31 +130,62 @@ public final class BaseRefresh {
         String tracking = "refs/remotes/origin/" + name;
         GitCommandResult fetch = runner.run(
                 cloneDir,
-                GitTransfer.fetch(TransferSource.ORIGIN, new Refspec("+refs/heads/" + name + ":" + tracking)));
+                GitTransfer.fetch(TransferSource.ORIGIN, new Refspec("+" + branchRef(name) + ":" + tracking)));
         return RefreshedTip.of(runner, cloneDir, fetch, tracking, name, BaseRefKind.BRANCH);
     }
 
-    private static String collisionReport(String ref, String branchCommit, String tagCommit) {
-        return "The base '" + ref + "' names both a branch and a tag on origin, so it names no single commit: "
-                + "refs/heads/" + ref + " is " + branchCommit + ", refs/tags/" + ref + " is " + tagCommit
-                + ". Git would silently prefer the tag; the factory refuses instead, because a tag pushed over "
-                + "a branch name would otherwise redirect this task's base. Rename one of them, or name a base "
-                + "that exists in one namespace only.";
+    private static String branchRef(String name) {
+        return BaseRefKind.BRANCH.fullRefName(name).orElseThrow();
     }
 
-    private static String unheldCommitReport(String ref) {
-        return "The base commit " + ref + " this task is pinned to is not a commit this clone holds, and it is "
-                + "too short a name to fetch by. Correct the base this task's pin names.";
+    private static String tagRef(String name) {
+        return BaseRefKind.TAG.fullRefName(name).orElseThrow();
     }
 
-    private static String absentReport(String ref) {
-        return "Origin holds no base named '" + ref + "': neither refs/heads/" + ref + " nor refs/tags/" + ref
-                + " exists there. Push the base, or correct the base this task names.";
+    private static BaseRefusal checkoutReport(String ref, String violation) {
+        return new BaseRefusal(
+                UntrustedText.factory("The base '" + ref
+                        + "' cannot be refreshed, and origin was not asked for it: a base " + violation + "."),
+                new BaseRemedy.Replace());
     }
 
-    private static String noRemoteReport(String ref) {
-        return "The base '" + ref + "' cannot be refreshed: this clone has no 'origin' remote to fetch from. "
-                + "An autonomous run needs one — only a manual 'gnomish run' may branch from a clone's local "
-                + "state.";
+    private static BaseRefusal collisionReport(String ref, String branchCommit, String tagCommit) {
+        return BaseRefusal.replaceable(
+                "The base '" + ref + "' names both a branch and a tag on origin, so it names no single commit: "
+                        + branchRef(ref) + " is " + branchCommit + ", " + tagRef(ref) + " is " + tagCommit
+                        + ". Git would silently prefer the tag; the factory refuses instead, because a tag pushed over "
+                        + "a branch name would otherwise redirect the base.",
+                "On origin, rename the branch or the tag, whichever is not the base.");
+    }
+
+    private static BaseRefusal unheldCommitReport(String ref) {
+        // A branch or a tag of the clone that carries this name hides the commit (CommitBaseFetch).
+        return BaseRefusal.replaceable(
+                "The base commit " + ref + " this task is pinned to cannot be found in this clone under that name, and "
+                        + "the name is too short to fetch by.",
+                "If this clone has a branch or a tag called '" + ref + "', delete or rename it. Otherwise fetch into "
+                        + "this clone a branch of origin that holds the commit.");
+    }
+
+    /** Names only the namespace that was read, because a pinned branch may be gone beside a tag of its name. */
+    private static BaseRefusal absentReport(String ref, @Nullable BaseRefKind pinnedKind) {
+        if (pinnedKind != null) {
+            String label = RefreshedTip.label(pinnedKind);
+            return BaseRefusal.replaceable(
+                    "Origin holds no " + label + " named '" + ref + "', which this task is pinned to.",
+                    "Restore the " + label + " '" + ref + "' on origin.");
+        }
+        return BaseRefusal.replaceable(
+                "Origin holds no base named '" + ref + "': neither " + branchRef(ref) + " nor " + tagRef(ref)
+                        + " exists there.",
+                "Push a branch or a tag called '" + ref + "' to origin.");
+    }
+
+    private static BaseRefusal noRemoteReport(String ref) {
+        return BaseRefusal.repairable(
+                "The base '" + ref + "' cannot be refreshed: this clone has no 'origin' remote to fetch from. "
+                        + "An autonomous run needs one, and only a manual 'gnomish run' may branch from a clone's "
+                        + "local state.",
+                "Configure 'origin' in this clone.");
     }
 }

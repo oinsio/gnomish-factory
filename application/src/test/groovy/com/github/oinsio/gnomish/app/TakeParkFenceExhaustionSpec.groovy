@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import java.nio.file.Files
 import java.nio.file.Path
@@ -37,7 +38,7 @@ class TakeParkFenceExhaustionSpec extends HostResumeReplicationSpecBase {
     // Scenario: git/git-task-persistence / Fence exhaustion leaves the marker to the confirm protocol
     def "an exhausted fence parks anyway, with the origin-behind note in the report"() {
         given:
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(null, null, false), StartStates.at('build')))
 
         when:
         def result = resume(parkingChain())
@@ -68,7 +69,7 @@ class TakeParkFenceExhaustionSpec extends HostResumeReplicationSpecBase {
     def "a deferred park's re-post carries the fence's origin-behind note"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, true))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(new RecordedOutcome.Escalated(report), report, true), StartStates.at('build')))
         def executor = new ScriptedExecutor([completedRound()])
 
         when:
@@ -90,7 +91,7 @@ class TakeParkFenceExhaustionSpec extends HostResumeReplicationSpecBase {
     def "a deferred park whose fence reports delivered carries no note"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        store.readTaskRecord(_, _) >> Optional.of(recordWith(new RecordedOutcome.Escalated(report), report, true))
+        store.readRecordedTask(_, _) >> Optional.of(LoadedBranchFixtures.documents(recordWith(new RecordedOutcome.Escalated(report), report, true), StartStates.at('build')))
 
         when:
         resume(chain(new ScriptedExecutor([completedRound()])))

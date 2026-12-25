@@ -1,8 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
-import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
@@ -16,7 +14,6 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.CheckRef
-import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
@@ -27,7 +24,6 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.RunRefusal
 import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.StageVisit
-import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -36,7 +32,6 @@ import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
-import java.nio.file.Path
 import java.time.Instant
 import spock.lang.Specification
 
@@ -62,8 +57,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     Tracker tracker = Mock(Tracker)
 
     private TakeResult route(ResumeBootstrap branch, TaskState recorded, TrackerTask fetched = heldByUs()) {
-        mechanics.loadBranch(_, 'PROJ-1') >> branch
-        mechanics.readFinalState(branch) >> recorded
+        mechanics.loadBranch(_, 'PROJ-1') >> at(branch, recorded)
         tracker.fetchTask(_) >> fetched
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit) {
             fenceParkDelivery(_, _) >> new ParkDeliveryVerdict.Delivered()
@@ -92,16 +86,12 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     }
 
     private static ResumeBootstrap bootstrap(RecordedOutcome outcome, boolean pending) {
-        new ResumeBootstrap(
-                'PROJ-1',
-                new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                outcome,
-                null,
-                Path.of('/tmp/unused'),
-                new BranchAdoption.AlreadyLocal('PROJ-1'),
-                'base-commit',
-                pending,
-                BasePin.UNPINNED)
+        LoadedBranchFixtures.host(LoadedBranchFixtures.documents(outcome, null, StartStates.at('build'), pending))
+    }
+
+    /** {@code branch} with {@code recorded} as the state of its commit. */
+    private static ResumeBootstrap at(ResumeBootstrap branch, TaskState recorded) {
+        LoadedBranchFixtures.host(LoadedBranchFixtures.documents(branch.recorded().record(), recorded))
     }
 
     /** The first step a route takes, thrown by the mocked mechanics so the route is named and nothing else runs. */
@@ -223,9 +213,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     def "a returned #type.simpleName park enters the decision dialog exactly when its park reason is ESCALATION"() {
         given: 'a sample of the kind, recorded as the outcome of a returned task and as its last escalation'
         assert report != null
-        def branch = new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(),
-                new RecordedOutcome.Escalated(report), report, Path.of('/tmp/unused'), new BranchAdoption.AlreadyLocal('PROJ-1'),
-                'base-commit', false, BasePin.UNPINNED)
+        def branch = LoadedBranchFixtures.host(
+                LoadedBranchFixtures.documents(new RecordedOutcome.Escalated(report), report, exhaustedAt('build')))
         def exhausted = exhaustedAt('build')
         def collected = 0
         tracker.collectDecisions(REF) >> {
@@ -323,9 +312,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         def exhausted = exhaustedAt('build')
         def report = new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('tests')),
                 UntrustedText.subprocess('down'), UntrustedText.subprocess(''))
-        def branch = new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(),
-                new RecordedOutcome.Escalated(report), report, Path.of('/tmp/unused'), new BranchAdoption.AlreadyLocal('PROJ-1'),
-                'base-commit', false, BasePin.UNPINNED)
+        def branch = LoadedBranchFixtures.host(
+                LoadedBranchFixtures.documents(new RecordedOutcome.Escalated(report), report, exhaustedAt('build')))
         def calls = []
 
         when:
@@ -348,7 +336,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     def "FR7: an aborted visit is consumed with its recorded state, then continued"() {
         given:
         def recorded = exhaustedAt('build')
-        def branch = bootstrap(new RecordedOutcome.Aborted('build#0', UntrustedText.subprocess('box died')), false)
+        def branch = at(bootstrap(new RecordedOutcome.Aborted('build#0', UntrustedText.subprocess('box died')), false), recorded)
         def calls = []
 
         when:
@@ -371,9 +359,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     def "FR7: a bare AttemptsExhausted return writes the reset before resuming"() {
         given:
         def exhausted = exhaustedAt('build')
-        def branch = new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(), escalated(),
-                new EscalationReport.AttemptsExhausted(3), Path.of('/tmp/unused'), new BranchAdoption.AlreadyLocal('PROJ-1'),
-                'base-commit', false, BasePin.UNPINNED)
+        def branch = LoadedBranchFixtures.host(LoadedBranchFixtures.documents(escalated(),
+                new EscalationReport.AttemptsExhausted(3), exhausted, false))
         def calls = []
 
         when:
@@ -443,9 +430,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     def "FR2: a pending escalation park whose tenure boundary is PARK clears the marker and continues with the reply"() {
         given:
         def exhausted = exhaustedAt('build')
-        def branch = new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(), escalated(),
-                new EscalationReport.AttemptsExhausted(3), Path.of('/tmp/unused'), new BranchAdoption.AlreadyLocal('PROJ-1'),
-                'base-commit', true, BasePin.UNPINNED)
+        def branch = LoadedBranchFixtures.host(LoadedBranchFixtures.documents(escalated(),
+                new EscalationReport.AttemptsExhausted(3), exhausted, true))
         def calls = []
 
         when:
@@ -497,9 +483,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     }
 
     private static ResumeBootstrap parkedOn(EscalationReport report) {
-        new ResumeBootstrap('PROJ-1', CheckpointMechanicsFixtures.context(),
-                report == null ? escalated() : new RecordedOutcome.Escalated(report), report, Path.of('/tmp/unused'),
-                new BranchAdoption.AlreadyLocal('PROJ-1'), 'base-commit', false, BasePin.UNPINNED)
+        LoadedBranchFixtures.host(LoadedBranchFixtures.documents(
+                        report == null ? escalated() : new RecordedOutcome.Escalated(report), report))
     }
 
     private static final TaskRun ANY_RUN = new TaskRun(CheckpointMechanicsFixtures.context(), StartStates.at('build'), null, null, false)

@@ -27,7 +27,8 @@ import org.jspecify.annotations.Nullable;
 public interface ResumeMechanics<B extends ResumedBranch> {
 
     /**
-     * Locates the task branch for {@code taskId} and loads its {@code task.json}.
+     * Locates the task branch for {@code taskId} and loads its {@code task.json} and {@code
+     * state.json}, both of one registered commit (design D7 of fix-torn-pair-read).
      *
      * <p>Returns {@code null} — and only ever for this one reason — when the branch tip carries no
      * {@code .gnomish-task/} at all: the shape a {@code Completed} cleanup commit leaves behind
@@ -40,9 +41,6 @@ public interface ResumeMechanics<B extends ResumedBranch> {
      */
     @Nullable
     B loadBranch(Path cloneDir, String taskId);
-
-    /** The last durably recorded {@code state.json} of {@code branch}. */
-    TaskState readFinalState(B branch);
 
     /**
      * Clears the branch's durable "tracker-write pending" marker once a deferred park's tracker
@@ -88,8 +86,8 @@ public interface ResumeMechanics<B extends ResumedBranch> {
 
     /**
      * Opens the gate the branch tip is held at — the <em>approval</em>, the pivot write a returned
-     * checkpoint is continued through (FR3, design D2, D6 of make-checkpoint-gate-durable). Reads
-     * the tip's state and applies the approval of the gate read off it, with the order's pinned
+     * checkpoint is continued through (FR3, design D2, D6 of make-checkpoint-gate-durable). Applies
+     * the approval of the gate the loaded branch records, with the order's pinned
      * definition, through {@link CheckpointApproval#approve}. The task run decides the state past
      * the gate inside the write (design D17 of model-task-run-aggregate). That is one commit,
      * landed before any environment is materialized. In container mode the kept box survives the

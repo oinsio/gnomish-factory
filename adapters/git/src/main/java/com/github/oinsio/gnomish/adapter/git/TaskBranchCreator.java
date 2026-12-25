@@ -1,8 +1,12 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
+import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.InvalidTaskIdException;
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
+import com.github.oinsio.gnomish.subprocess.Termination;
 import java.nio.file.Path;
 
 /**
@@ -25,14 +29,22 @@ import java.nio.file.Path;
  * "already exists" (re-run with the same taskId) and "the clone holds no such commit" without
  * wrapping this call in try/catch.
  *
- * <p>Implements FR2, FR7 of add-git-workflow (design D7); FR15 of add-base-ref-resolution.
+ * <p><b>A refused {@code git branch} is not yet "already exists"</b> (FR12, design D11 of
+ * fix-torn-pair-read). Git exits non-zero alike for a taken name, for a store it cannot open, for a
+ * lock and for a ref that stands in the way. So {@link RefLookup} is asked whether the branch
+ * exists, and every other refusal is thrown with git's own words.
+ *
+ * <p>Implements FR2, FR7 of add-git-workflow (design D7); FR15 of add-base-ref-resolution; FR12 of
+ * fix-torn-pair-read.
  */
 public final class TaskBranchCreator {
 
     private final GitRunner runner;
+    private final RefLookup refs;
 
     public TaskBranchCreator(GitRunner runner) {
         this.runner = runner;
+        this.refs = new RefLookup(runner);
     }
 
     /**
@@ -46,6 +58,10 @@ public final class TaskBranchCreator {
      * @return the outcome: the created branch's start commit, "already exists", or "the clone holds
      *     no such commit"
      * @throws InvalidTaskIdException if {@code taskId} cannot be sanitized into a safe branch name
+     * @throws GitTaskRepositoryException if git refused to create a branch that does not exist, or
+     *     {@code git branch} was cut off, which leaves open whether it made the branch
+     * @throws BranchTipUnavailableException if git refused the creation and could not say whether the
+     *     branch exists, as in a ref store it cannot open
      */
     public BranchCreationResult createBranch(Path cloneDir, String taskId, ObjectId lawCommit) {
         String branchName = TaskIdSanitizer.branchName(taskId);
@@ -59,10 +75,14 @@ public final class TaskBranchCreator {
         }
 
         GitCommandResult branch = runner.run(cloneDir, "branch", branchName, baseCommit);
-        if (branch.exitCode() != 0) {
+        if (branch.succeeded()) {
+            return new BranchCreationResult.Created(branchName, baseCommit);
+        }
+        // A creation that was cut off may have made the branch itself, so its presence proves nothing.
+        if (branch.termination() == Termination.EXITED && refs.present(cloneDir, TaskBranchRefs.head(taskId))) {
             return new BranchCreationResult.AlreadyExists(branchName);
         }
-
-        return new BranchCreationResult.Created(branchName, baseCommit);
+        throw new GitTaskRepositoryException(
+                taskId, TaskLifecycleEvent.STARTED, "creating branch", branch.failureDetail("git branch"));
     }
 }

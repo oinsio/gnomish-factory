@@ -54,7 +54,7 @@ record GitCommandResult(int exitCode, UntrustedText stdout, UntrustedText stderr
      * (FR10 of fix-envelope-medium). Deliberately well under {@link TextSafety#DEFAULT_CAP_CHARS},
      * and that is the whole point: every caller quotes these
      * sentences inside prose of its own — {@link CommitBaseFetch} and {@link RefreshedTip} add the
-     * refusal's explanation, {@link TaskBranchLocator} names what origin said, {@link
+     * refusal's explanation, {@link UndeliveredFetchClassifier} names what origin said, {@link
      * GitPersistFailedException} names the round it failed to persist — and the log exit's cap
      * keeps the <em>tail</em>. A detail sized to the log cap therefore fills it by itself, and the
      * exit then drops exactly the head: the caller's prose and this sentence's own "the fetch
@@ -115,7 +115,7 @@ record GitCommandResult(int exitCode, UntrustedText stdout, UntrustedText stderr
      * to its own exit. {@code what} names the invocation in the caller's vocabulary ("narrow fetch",
      * "refs read"), so one sentence shape serves every network call site.
      *
-     * <p>Extracted when the base refresh became the third caller of what {@link TaskBranchLocator}
+     * <p>Extracted when the base refresh became the third caller of what {@link UndeliveredFetchClassifier}
      * and {@link RemoteDefaultBranch} both needed (rule of three, {@code manual-sync-pairs.md}).
      * git's stderr is subprocess output that reaches logs, {@code task.json} and escalation
      * reports; it leaves the carrier here through the log exit, which {@link UntrustedText}'s own

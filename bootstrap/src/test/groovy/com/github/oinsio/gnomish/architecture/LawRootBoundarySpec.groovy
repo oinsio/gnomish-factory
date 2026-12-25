@@ -61,7 +61,7 @@ class LawRootBoundarySpec extends Specification {
         expect: 'the scan really reached those files'
         sources.size() >= LAW_AND_PIN_WIRING.size()
 
-        and: 'none of them spells the revision; GitObjects.HEAD is named where the checkout is meant'
+        and: 'none of them spells it; GitObjects.head() is asked where the checkout is meant'
         sources.findAll { RepoSourceTree.code(it).contains('"HEAD"') }
         .collect { RepoSourceTree.relative(it) }
         .isEmpty()

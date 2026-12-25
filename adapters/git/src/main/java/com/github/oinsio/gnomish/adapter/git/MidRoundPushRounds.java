@@ -99,7 +99,7 @@ public final class MidRoundPushRounds implements RoundEnvironmentSource {
         // A git-mode host round's identity (FR21 of define-executor-contract): the worktree's HEAD as
         // the round opens — a failed resolution fails the round's open rather than recording a round
         // under nothing.
-        RoundToken openedOn = mint.open(workspace.root(), "HEAD");
+        RoundToken openedOn = mint.openOnHead(workspace.root());
         return hold.hold(new PushRound(host.openRound(request), listener(request, openedOn)));
     }
 

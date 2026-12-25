@@ -72,6 +72,31 @@ class GitFreshTaskSupportSpec extends Specification {
         ex.message.contains('--resume')
     }
 
+    // FR12 of fix-torn-pair-read: the port's one failure type also carries a git step that was
+    // refused, where another task id or another base helps nobody. Each piece of advice names the
+    // reason it answers, so none of them is untrue for the failure it follows.
+    def "ties each piece of advice to the reason it answers"() {
+        given:
+        def taskRepository = Stub(TaskRepository) {
+            createTask(_, _, _, _) >> {
+                throw new GitTaskRepositoryException('PROJ-1', TaskLifecycleEvent.STARTED, 'creating branch',
+                UntrustedText.subprocess('the git branch exited 128: fatal: no space left'))
+            }
+        }
+
+        when:
+        GitFreshTaskSupport.createTask(
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
+
+        then:
+        def ex = thrown(UsageException)
+        ex.message == 'could not start git-mode task "PROJ-1": failed to record task started for taskId "PROJ-1"' +
+                ' (creating branch): the git branch exited 128: fatal: no space left. This is a fresh run, not --resume.' +
+                ' If the branch already exists, pick a different --task-id or resume the existing task.' +
+                ' If the base commit is not in this clone, fix --base.' +
+                ' For any other reason another --task-id or --base does not help: repair what the reason names.'
+    }
+
     // FR5, design D5 of type-untrusted-text: a `getMessage()` fold is a mint site. The lower
     // exception's message may quote what git said, and this one is built from it and printed to
     // the operator, so the quote re-enters a carrier at the fold instead of travelling as the

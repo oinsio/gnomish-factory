@@ -7,9 +7,10 @@ import java.nio.file.Path;
  * Which tree one invocation's pipeline law is bound to (design D12 of add-base-ref-resolution):
  * the working tree of a repository, or the git objects of one commit — the <em>law commit</em>.
  * A run assembles from exactly one binding, chosen by fact rather than by mode: any path that
- * resolved a ref binds {@link AtRevision} (take, serve, container, resume, manual {@code run
- * --base}), while the git-less in-place mode and manual {@code run} without {@code --base} bind
- * {@link WorkingTree}, where an uncommitted edit is meant to be law.
+ * resolved a ref binds {@link AtRevision} (take, serve, container, manual {@code run --base}), a
+ * manual resume whose pin names a branch or a tag binds {@link AtRef}, while the git-less in-place
+ * mode and manual {@code run} without {@code --base} bind {@link WorkingTree}, where an uncommitted
+ * edit is meant to be law.
  *
  * <p><b>The one owner of the law-root rule.</b> The law root is the {@code .gnomish} directory —
  * of the working tree, or of the law commit's own tree — which is also the root the loader
@@ -26,13 +27,13 @@ import java.nio.file.Path;
  * the in-place mode the "repository" root may not be a repository at all; the pin guard then
  * degrades fail-closed, which is the binding's caller's documented contract, not a defect here.
  *
- * <p><b>A revision, not yet a commit.</b> A binding is a value the use-case layer states; peeling
- * a revision to its commit needs git, which lives an adapter down. The revision is therefore
- * resolved exactly once, where the law source is opened, and the same commit is handed to the law
- * reader and to the pin guard — so law and pin come from one SHA by construction, which the
- * pre-D12 {@code "HEAD"} pin could not promise.
+ * <p><b>A revision or a ref, not yet a commit.</b> A binding is a value the use-case layer states;
+ * peeling either to its commit needs git, which lives an adapter down. It is therefore resolved
+ * exactly once, where the law source is opened, and the same commit is handed to the law reader and
+ * to the pin guard — so law and pin come from one SHA by construction, which the pre-D12 {@code
+ * "HEAD"} pin could not promise.
  *
- * <p>Implements FR11, FR12, M5 of add-base-ref-resolution.
+ * <p>Implements FR11, FR12, M5 of add-base-ref-resolution; FR12 of fix-torn-pair-read.
  */
 public sealed interface LawBinding {
 
@@ -64,12 +65,27 @@ public sealed interface LawBinding {
      * factory clone's working tree, index and {@code HEAD} then play no part in the law.
      *
      * @param repositoryRoot the factory clone the revision is resolved in
-     * @param revision any revision that clone resolves — a base branch, a tag, or the pinned SHA
-     *     of a task
+     * @param revision a commit id, or a revision as an operator wrote it, which git searches for in
+     *     several namespaces; a ref the factory names itself is bound by {@link #atRef}
      * @return the git-objects binding; never null
      */
     static LawBinding atRevision(Path repositoryRoot, String revision) {
         return new AtRevision(repositoryRoot, revision);
+    }
+
+    /**
+     * Binds law to the {@code .gnomish/} tree of the commit the ref {@code refName} peels to, read
+     * from exactly that ref: a tag called {@code refs/heads/x} never answers for a missing {@code
+     * refs/heads/x}, as it would for a revision of the same text (design D11 of
+     * fix-torn-pair-read).
+     *
+     * @param repositoryRoot the factory clone the ref is read in
+     * @param refName the full ref name, such as {@code refs/heads/main}
+     * @return the git-objects binding; never null
+     * @throws IllegalArgumentException if {@code refName} does not start with {@code refs/}
+     */
+    static LawBinding atRef(Path repositoryRoot, String refName) {
+        return new AtRef(repositoryRoot, refName);
     }
 
     /**
@@ -109,6 +125,24 @@ public sealed interface LawBinding {
      * @param revision the revision the law commit is read from
      */
     record AtRevision(Path repositoryRoot, String revision) implements LawBinding {}
+
+    /**
+     * Law from git objects at one ref, read by its full name.
+     *
+     * @param repositoryRoot the repository the ref is read in
+     * @param refName the full name of the ref the law commit is read from; a name outside {@code
+     *     refs/} is refused, because git would search for it
+     */
+    record AtRef(Path repositoryRoot, String refName) implements LawBinding {
+
+        private static final String NAMESPACE = "refs/";
+
+        public AtRef {
+            if (!refName.startsWith(NAMESPACE)) {
+                throw new IllegalArgumentException("not a full ref name: " + refName);
+            }
+        }
+    }
 
     /**
      * Law from git objects at an already-peeled commit.

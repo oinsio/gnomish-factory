@@ -361,19 +361,16 @@ class ReplicaPairReconcilerSpec extends Specification implements BareGitRepoFixt
     private static final String LOCK_INDEX = 'fatal: could not lock the index'
 
     /**
-     * A git over two unrelated tips — the local one all {@code a}, origin's tracking ref all
-     * {@code b}, no common ancestor — whose fetch succeeds; the rows after it decide the swap.
+     * A git over two unrelated tips with no common ancestor. The local one is all {@code a}, and
+     * origin's, as the fetch reports it, is all {@code b}. The rows after it decide the swap.
      */
     private static ScriptedGit diverged(ScriptedGit git = ScriptedGit.reftableClone()) {
-        git.answer(['fetch'], 0)
+        git.answer(['fetch'], ScriptedGit.fetched(
+                'refs/remotes/origin/gnomish/PROJ-1': 'b' * 40,
+                'refs/remotes/origin/gnomish-factory/PROJ-1': 'b' * 40))
         .answer(['merge-base'], 1)
-        .answer([
-            'rev-parse',
-            '--verify',
-            '--quiet',
-            'refs/remotes/*'
-        ], 0, 'b' * 40 + '\n')
-        .answer(['rev-parse'], 0, 'a' * 40 + '\n')
+        .answer(['show-ref', '--exists'], 0)
+        .answer(['show-ref'], 0, "${'a' * 40} refs/gnomish-factory/PROJ-1\n${'a' * 40} refs/heads/gnomish/PROJ-1\n")
     }
 
     // Scenario: git/git-task-persistence / A moved tip fails the CAS reset

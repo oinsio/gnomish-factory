@@ -137,7 +137,7 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
 
         then:
         1 * branches.list(CLONE.clonePath()) >> [
-            new TaskListRow('PROJ-1', null, 0, null, new BranchShape.Run(new RunState.CompletedUncleaned()))
+            new TaskListRow.Read('PROJ-1', null, 0, null, new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
         1 * servedTracker.fetchTask(new TaskRef('PROJ-1')) >>
                 TrackerTaskFixtures.taskWith(new TaskRef('PROJ-1'),

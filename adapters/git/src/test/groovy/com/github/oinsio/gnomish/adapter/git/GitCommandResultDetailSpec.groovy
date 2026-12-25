@@ -79,8 +79,8 @@ class GitCommandResultDetailSpec extends Specification {
     }
 
     // FR5, FR9 of add-base-ref-resolution: both details below are quoted inside a caller's own
-    // prose -- CommitBaseFetch and RefreshedTip explain the refusal, TaskBranchLocator names what
-    // origin said, GitPersistFailedException names the round. The log exit keeps the tail, so a
+    // prose -- CommitBaseFetch and RefreshedTip explain the refusal, UndeliveredFetchClassifier
+    // names what origin said, GitPersistFailedException names the round. The log exit keeps the tail, so a
     // detail that filled the log cap by itself would push every one of those openings, and its
     // own, out of the record and leave nothing but git's words.
     private static final String LONG_STDERR = 'x' * 20_000

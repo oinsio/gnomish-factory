@@ -7,9 +7,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The production runner, holding its caller once the pair read is complete (the race spec of the
- * denials commit, {@code InterruptedDenialsRaceSpec}): the read's last
- * step resolves the register, and with the tip at the register nothing reads the pair again
- * before the ref transaction, so the writer is held between its reading and its only lock.
+ * denials commit, {@code InterruptedDenialsRaceSpec}): one {@code show-ref} reads the branch and the
+ * register, and with the tip at the register nothing reads the pair again before the ref
+ * transaction, so the writer is held between its reading and its only lock.
  */
 final class HeldAfterPairRead implements GitRunner {
     private final GitRunner real
@@ -33,7 +33,7 @@ final class HeldAfterPairRead implements GitRunner {
     @Override
     GitCommandResult run(Path cwd, String... args) {
         def result = real.run(cwd, args)
-        if (read.count> 0 && args.length> 0 && args[-1] == register + '^{commit}') {
+        if (read.count> 0 && args.length> 0 && args[0] == 'show-ref' && args[-1] == register) {
             read.countDown()
             assert go.await(30, TimeUnit.SECONDS)
         }

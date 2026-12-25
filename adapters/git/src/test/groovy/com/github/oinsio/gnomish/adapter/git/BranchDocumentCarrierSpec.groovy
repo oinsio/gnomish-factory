@@ -48,7 +48,7 @@ class BranchDocumentCarrierSpec extends Specification implements BareGitRepoFixt
     def "FR10: the tip reader yields the document as the carrier git's output arrived in, and is no parser"() {
         when:
         Optional<UntrustedText> document =
-                RefTipSource.at(new GitProcessRunner(), cloneDir, 'PROJ-1', 'gnomish/PROJ-1').readAtRegister(EnvelopePaths.TASK_JSON_PATH)
+                RefTipSource.at(new GitProcessRunner(), cloneDir, 'PROJ-1', TaskBranchRefs.head('PROJ-1')).readAtRegister(EnvelopePaths.TASK_JSON_PATH)
 
         then: 'the content travels on as a carrier, under the family it was captured in'
         document.isPresent()
@@ -65,7 +65,7 @@ class BranchDocumentCarrierSpec extends Specification implements BareGitRepoFixt
     // Scenario: core/untrusted-text / Reading a branch document is not parsing
     def "FR3: only the document reader, an exit, takes the raw text out, minting branch-document fields"() {
         given:
-        def document = RefTipSource.at(new GitProcessRunner(), cloneDir, 'PROJ-1', 'gnomish/PROJ-1')
+        def document = RefTipSource.at(new GitProcessRunner(), cloneDir, 'PROJ-1', TaskBranchRefs.head('PROJ-1'))
                 .readAtRegister(EnvelopePaths.TASK_JSON_PATH).get()
 
         when:

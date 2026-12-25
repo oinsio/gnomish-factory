@@ -33,10 +33,9 @@ class TaskBranchRefsGateSpec extends Specification {
     /** Every file that may spell a branch-ref prefix in a string literal, each with why. */
     private static final Map<String, String> PREFIX_SPELLERS = [
         (GIT + 'TaskBranchRefs.java') : 'the owner: the one spelling of a task branch\'s head and tracking ref',
-        (GIT + 'RemoteBaseRef.java') : 'the base ref, not a task branch: asks origin for refs/heads/<base> beside refs/tags/<base>',
-        (GIT + 'BaseRefresh.java') : 'the base ref, not a task branch: fetches refs/heads/<base> and names both namespaces in its refusal',
+        (GIT + 'BaseRefresh.java') : 'the base ref, not a task branch: fetches a branch base into its refs/remotes/origin/ ref',
         (GIT + 'RemoteDefaultBranch.java') : 'origin\'s default branch, not a task branch: parses ls-remote --symref\'s "ref: refs/heads/"',
-        (APP + 'ManualResumeLawBinding.java') : 'the base ref, not a task branch: binds a manual resume\'s law to refs/heads/<pinned base>',
+        (APP + 'port/git/BaseRefKind.java') : 'the owner of a base\'s full ref name, not a task branch (design D11 of fix-torn-pair-read)',
     ]
 
     /** A string literal holding either prefix, wherever in the literal it starts. */
@@ -61,6 +60,22 @@ class TaskBranchRefsGateSpec extends Specification {
         }
         .collect { RepoSourceTree.relative(it) }
         .sort() == PREFIX_SPELLERS.keySet().toSorted()
+    }
+
+    // FR12 of fix-torn-pair-read, design D11: the factory reads a tag only as a task's base, so the
+    //     namespace is spelled by the owner of a base's full ref name and nowhere else.
+    def "FR12: the tag namespace is spelled in the three layers by BaseRefKind alone"() {
+        expect:
+        RepoSourceTree.productionSources { path ->
+            path.startsWith('adapters/git/src/main/') || path.startsWith('application/src/main/') ||
+            path.startsWith('bootstrap/src/main/')
+        }
+        .findAll { RepoSourceTree.code(it) =~ /"[^"\n]*refs\/tags\// }
+        .collect {
+            RepoSourceTree.relative(it)
+        } == [
+            APP + 'port/git/BaseRefKind.java'
+        ]
     }
 
     // The detector is the gate: each prefix in every literal shape must be found, and the register

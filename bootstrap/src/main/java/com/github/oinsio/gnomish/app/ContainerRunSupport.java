@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.git.BestEffortClosingPush;
 import com.github.oinsio.gnomish.adapter.git.EnvironmentSalvage;
+import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead;
 import com.github.oinsio.gnomish.adapter.git.GitInfrastructureRetry;
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository;
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner;
@@ -9,11 +10,12 @@ import com.github.oinsio.gnomish.adapter.git.OriginReconciliation;
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortTaskLifecycleStore;
 import com.github.oinsio.gnomish.adapter.git.RoundBox;
 import com.github.oinsio.gnomish.adapter.git.SalvageImport;
+import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
-import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
@@ -24,7 +26,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
-import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
@@ -76,7 +77,8 @@ final class ContainerRunSupport implements SandboxRunSupport {
                 time, GitInfrastructureRetry.DEFAULT_ATTEMPTS, GitInfrastructureRetry.DEFAULT_INITIAL_BACKOFF);
         this.taskRepository = new PushBestEffortTaskLifecycleStore(repository, runner, cloneDir, retry, time.clock());
         this.rounds = new ContainerRounds(runner, cloneDir, taskId, environments, gitObjects, epochs, push);
-        this.reader = new ContainerTipReader(runner, cloneDir, taskId, gitObjects);
+        var tips = new SnapshotTipCheck(runner, cloneDir);
+        this.reader = new ContainerTipReader(new FactoryRegisterRead(runner), tips, gitObjects, cloneDir, taskId);
         var landing = new SalvageImport(runner, cloneDir, gitObjects, epochs, time.clock());
         this.salvage = new ContainerSalvage(rounds.box(), epochs, landing);
         // The denials commit goes through the undecorated writer: the step pushes it itself (D16).
@@ -184,13 +186,8 @@ final class ContainerRunSupport implements SandboxRunSupport {
     }
 
     @Override
-    public TaskState readStateOrInitial(PipelineDefinition definition) {
-        return reader.readStateOrInitial(definition);
-    }
-
-    @Override
-    public TaskRecord readTaskJson() {
-        return reader.readTaskJson();
+    public RecordedTask readRecordedTask() {
+        return reader.readRecordedTask();
     }
 
     @Override

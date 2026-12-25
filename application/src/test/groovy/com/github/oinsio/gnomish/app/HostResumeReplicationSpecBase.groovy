@@ -83,7 +83,7 @@ abstract class HostResumeReplicationSpecBase extends Specification implements Ru
     TakeDispositionResume chain(ScriptedExecutor executor, Verdict verdict = new Verdict.Pass(null, [])) {
         def git = git()
         def runner = new TakeResumeRunner(slotWiring(assemblyRunning(executor, verdict), git, tracker, registeredClone))
-        def mechanics = new HostResumeMechanics(runner, git, registeredClone, completingPipeline())
+        def mechanics = new HostResumeMechanics(runner, git, registeredClone)
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
     }
 

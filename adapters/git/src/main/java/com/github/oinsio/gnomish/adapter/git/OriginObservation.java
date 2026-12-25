@@ -25,7 +25,8 @@ sealed interface OriginObservation {
 
     /**
      * The transfer did not run to a zero exit for any reason other than origin carrying no
-     * register: nothing in the clone's tracking names is evidence of origin's pair.
+     * register, or it exited zero without reporting each ref it was asked for (design D2 of
+     * fix-torn-pair-read): nothing in the clone's tracking names is evidence of origin's pair.
      *
      * @param fetch the last fetch that ran, for the caller's own classification of the failure
      */
