@@ -38,7 +38,7 @@ A reading of a task's branch and its factory register SHALL return two values th
 ### Requirement: A ref is absent only when git reports it missing
 A read of one ref of the clone SHALL answer one of three things: the ref is present, the ref is absent, or the read is unavailable. It SHALL answer "absent" only after git reported the ref as missing. Every other failure SHALL be unavailability, and no caller SHALL derive absence from it.
 
-**Implements**: FR2, FR12, FR14, FR15 of fix-torn-pair-read.
+**Implements**: FR2, FR12, FR14, FR15 of fix-torn-pair-read
 **Notes**: Git documents the three answers for `git show-ref --exists` alone (design D11).
 
 #### Scenario: A missing ref is absent
