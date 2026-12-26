@@ -76,7 +76,7 @@ exactly one of: a decision is recorded, the task resumes with no reply, the task
 its state kept, the question is still open, or the return is refused. No caller SHALL choose a
 visit-opening transition itself.
 **Implements**: FR9, G5 of model-task-run-aggregate; FR7, FR11 of add-signal-transitions
-**Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION`, which is the tracker protocol's rule and not this one.
+**Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION` or `CHECKPOINT`, which is the tracker protocol's rule and not this one.
 **Notes**: A reply at a gate is read since add-signal-transitions (its design D12), which narrows the refusal of model-task-run-aggregate's note of 2026-12-19 to rows 21 to 23 of its state table.
 
 #### Scenario: A reply on an escalation opens a decided visit
@@ -84,7 +84,7 @@ visit-opening transition itself.
 - **THEN** the rule answers that a decision is recorded, with the attempt counter at zero in the next visit, opened `decided`
 
 #### Scenario: A bare return of an escalation that asks no question resumes
-- **WHEN** a task parked by an escalation other than a question is returned with no reply
+- **WHEN** a task parked by an escalation that requires no reply is returned with no reply
 - **THEN** the rule answers that the task resumes, with the attempt counter at zero in the next visit, opened `resumed`
 
 #### Scenario: A bare return of a question leaves the question open
@@ -96,7 +96,7 @@ visit-opening transition itself.
 - **THEN** the rule answers that the task continues from the state as recorded, in the same visit
 
 #### Scenario: A reply on an outcome that is no escalation is refused
-- **WHEN** a task whose recorded outcome is aborted, paused or completed is returned with a reply
+- **WHEN** a task whose recorded outcome is aborted, paused away from a gate, or completed is returned with a reply
 - **THEN** the rule refuses the return
 
 #### Scenario: A reply at a gate is refused

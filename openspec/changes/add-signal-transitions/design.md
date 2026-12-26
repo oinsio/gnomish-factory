@@ -189,7 +189,16 @@ note's ground: the admission of a reply at a gate is decided in `TaskRun.returnW
 `:domain`, and `ResumeDecisionGuard` follows it, so `run --resume --decision` at a gate is read and
 no longer a usage error. The stable scenarios "A reply at a gate is refused"
 (`pipeline/stage-engine`) and "Decision without a question is a usage error" (`cli/manual-run`)
-are narrowed by this change's MODIFIED blocks. *Alternative rejected:* a target field on the gate
+are narrowed by this change's MODIFIED blocks. On `take`, a gate parks as `CHECKPOINT`, and
+today only `TakeDecisionResume.resume` collects a reply, for an `ESCALATION` park. The return of a
+`CHECKPOINT` park therefore collects the decisions posted after the last ack in
+`TakeLoadedBranchRoutes.resumeAtGate`, through `order.tracker().collectDecisions`, posts the
+"acting on decision" ack before acting, and passes the last reply to
+`ResumeMechanics.approveCheckpoint`; with no reply the approval is bare, as today. `resumeAtGate`
+already holds the order, so its signature is unchanged (NG10). The stable requirement "Decision
+consumption always leaves an ack" of `tracker/tracker-take` covers this ack as written, and its
+scenario "The routing of a returned park reads the park reason from its one owner" concerns the
+kinds of escalation, which a gate is not, so neither needs a MODIFIED block. *Alternative rejected:* a target field on the gate
 position. The position would then carry a fact about a
 signal, and the status contract's position tokens would change.
 
@@ -228,7 +237,9 @@ could be prepared once; the graph checks run once per law load.
   gate holds, is unchanged). The mirrored edit is the reply argument at all four callers, in one
   task: `GitResumeContinuation` ↔ `ContainerResumeOutcomes` (the `run --resume` pair, through
   `continuePause`) and `HostResumeMechanics` ↔ `ContainerResumeMechanics` (the `take` pair,
-  through the port method `ResumeMechanics.approveCheckpoint`).
+  through the port method `ResumeMechanics.approveCheckpoint`). On `take` the reply passed there
+  is collected and acknowledged at the `CHECKPOINT` return in `TakeLoadedBranchRoutes.resumeAtGate`
+  (D12); on `run --resume` it is the `--decision` text.
 - New parallel implementation: none.
 
 **D16. Single-owner mechanisms.**

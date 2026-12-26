@@ -144,7 +144,8 @@ when none is pending. A reply at a gate SHALL be recorded as a decision; a first
 ### Requirement: A stage entered by a signal is told why
 The briefing of every round of a visit opened by a signal SHALL carry the signal, its source, the
 stage it came from, the decision's text when the source is the arbiter or a human, and the
-findings the signal carried. The briefing SHALL read them from the visit record.
+findings the signal carried. The briefing SHALL carry what the visit record holds, handed to it by the
+engine in the executor request.
 **Implements**: FR12 of add-signal-transitions
 
 #### Scenario: The author stage reads the review's findings

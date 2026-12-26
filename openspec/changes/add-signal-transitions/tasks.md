@@ -141,12 +141,17 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
       task: `A/app/GitResumeContinuation` ↔ `A/app/ContainerResumeOutcomes` (the `run --resume`
       pair, through `continuePause`) and `A/app/HostResumeMechanics` ↔
       `A/app/ContainerResumeMechanics` (the `take` pair, through the port method
-      `A/app/ResumeMechanics.approveCheckpoint`). Grep the callers of `CheckpointApproval.approve`
+      `A/app/ResumeMechanics.approveCheckpoint`). On `take`, the reply is collected at the
+      `CHECKPOINT` return in `A/app/TakeLoadedBranchRoutes.resumeAtGate` through
+      `order.tracker().collectDecisions`, acknowledged ("acting on decision") before acting, and
+      its last entry passed to `approveCheckpoint`; the signature of `resumeAtGate` is unchanged
+      (NG10). Grep the callers of `CheckpointApproval.approve`
       and `CheckpointApproval.continuePause` first; the list is as of `7c7332e5` (D12, D15; FR11).
       Verify: the last four scenarios of the same requirement; the scenarios "A reply at a gate is
       refused" and "A reply at a gate approves it as a decision" of `pipeline/stage-engine`;
       "Decision without a question is a usage error" and "A decision at a gate is read" of
-      `cli/manual-run`.
+      `cli/manual-run`; "Ack precedes acting" and "Reply consumed on resume" of
+      `tracker/tracker-take`, for a returned checkpoint.
 - [ ] 7.6 Reset the working counts on a reply, a bare return and an approval (D6; FR8). Verify: the
       three scenarios of "A human act resets the working counts".
 - [ ] 7.7 Copy the entry reason of the current visit into `StageExecutor.Request` and render the
