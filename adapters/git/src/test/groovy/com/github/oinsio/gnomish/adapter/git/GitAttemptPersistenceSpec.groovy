@@ -131,7 +131,7 @@ class GitAttemptPersistenceSpec extends Specification implements BareGitRepoFixt
         and: 'it records the next stage, visit 4 opened by the advance, and the round under visit 3'
         def written = stateAt('HEAD')
         written.position() == new StatePositionDto.AtStage('atStage', 'implement')
-        written.visit() == new StateVisitDto(4, 'advanced')
+        written.visit() == new StateVisitDto(4, 'advanced', null)
         written.attempts()*.visit() == [3]
     }
 
@@ -151,7 +151,7 @@ class GitAttemptPersistenceSpec extends Specification implements BareGitRepoFixt
         persistence.persist('PROJ-1', second, sampleTrace('implement', 1))
 
         then:
-        stateAt('HEAD~1').visit() == new StateVisitDto(2, 'resumed')
+        stateAt('HEAD~1').visit() == new StateVisitDto(2, 'resumed', null)
         stateAt('HEAD').visit() == stateAt('HEAD~1').visit()
         stateAt('HEAD').attempts()*.visit() == [2, 2]
     }

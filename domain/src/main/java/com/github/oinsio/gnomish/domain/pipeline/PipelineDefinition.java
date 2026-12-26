@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR1 of load-pipeline-config; FR17 of add-tracker-port (the
  * {@code tracker} field); FR9 of define-executor-contract (the {@code executors} field); FR2 of
- * harden-verification-integrity (the {@code protectedGlobs} field).
+ * harden-verification-integrity (the {@code protectedGlobs} field); FR2 of add-signal-transitions
+ * (the {@code sideStages} field); FR7 of add-signal-transitions (the {@code transitionLimits} field).
  *
  * @param schemaVersion the version declared in {@code config.yaml} for the
  *     whole {@code .gnomish/} tree (FR9); supported-ness validated by task
@@ -44,6 +45,14 @@ import org.jspecify.annotations.Nullable;
  *     empty when the law declares none (FR2 of harden-verification-integrity); each one read by
  *     the factory's one glob grammar ({@link ProtectedGlob#parse}, design D8), so the model cannot
  *     hold a glob the grammar refused; the law-tree refusal is judged at load, not here
+ * @param sideStages the stages of {@code pipeline.yaml}'s {@code side:} list, in declaration order,
+ *     entered only by a transition rule and never by a pass of the stage before them; empty when
+ *     the law declares none (FR2 of add-signal-transitions); that no name stands in both lists is
+ *     judged at load, not here
+ * @param transitionLimits the rule and task limits of {@code config.yaml}'s {@code autonomy}
+ *     block, each defaulted when absent (FR7 of add-signal-transitions); a rule's own limit is
+ *     resolved against them by {@link TransitionLimits#ruleLimitFor}; that each is at least 1 is
+ *     judged at load, not here
  */
 public record PipelineDefinition(
         String schemaVersion,
@@ -51,12 +60,56 @@ public record PipelineDefinition(
         List<StageDefinition> stages,
         @Nullable TrackerConfig tracker,
         List<ExecutorDeclaration> executors,
-        List<ProtectedGlob> protectedGlobs) {
+        List<ProtectedGlob> protectedGlobs,
+        List<StageDefinition> sideStages,
+        TransitionLimits transitionLimits) {
 
     public PipelineDefinition {
         stages = List.copyOf(stages);
         executors = List.copyOf(executors);
         protectedGlobs = List.copyOf(protectedGlobs);
+        sideStages = List.copyOf(sideStages);
+    }
+
+    /**
+     * Convenience constructor for callers whose law configures no transition limit, with {@link
+     * #transitionLimits()} defaulting to {@link TransitionLimits#DEFAULTS}.
+     *
+     * <p>Implements FR7 of add-signal-transitions.
+     */
+    public PipelineDefinition(
+            String schemaVersion,
+            AutonomyLimits defaultLimits,
+            List<StageDefinition> stages,
+            @Nullable TrackerConfig tracker,
+            List<ExecutorDeclaration> executors,
+            List<ProtectedGlob> protectedGlobs,
+            List<StageDefinition> sideStages) {
+        this(
+                schemaVersion,
+                defaultLimits,
+                stages,
+                tracker,
+                executors,
+                protectedGlobs,
+                sideStages,
+                TransitionLimits.DEFAULTS);
+    }
+
+    /**
+     * Convenience constructor for callers whose law declares no {@code side:} list, with {@link
+     * #sideStages()} defaulting to empty.
+     *
+     * <p>Implements FR2 of add-signal-transitions.
+     */
+    public PipelineDefinition(
+            String schemaVersion,
+            AutonomyLimits defaultLimits,
+            List<StageDefinition> stages,
+            @Nullable TrackerConfig tracker,
+            List<ExecutorDeclaration> executors,
+            List<ProtectedGlob> protectedGlobs) {
+        this(schemaVersion, defaultLimits, stages, tracker, executors, protectedGlobs, List.of());
     }
 
     /**
@@ -101,9 +154,11 @@ public record PipelineDefinition(
     }
 
     /**
-     * Looks {@code stageName} up in {@link #stages()}'s declaration order, returning it or
-     * {@code null} when the pipeline declares no stage with that name. The single lookup shared by
-     * every caller that needs to resolve a stage name back to its {@link StageDefinition}.
+     * Looks {@code stageName} up on the main line, {@link #stages()}, then among the {@link
+     * #sideStages()}, returning it or {@code null} when the pipeline declares no stage with that
+     * name. The single lookup shared by every caller that needs to resolve a stage name back to its
+     * {@link StageDefinition}: a rule's target and a recorded position may name a side stage (FR2 of
+     * add-signal-transitions).
      *
      * <p>PIT M4 documented exception (build.gradle has the full rationale):
      * {@code @DoNotMutate} because PIT's Gregor engine crashes its own minion JVM on this method's
@@ -115,7 +170,7 @@ public record PipelineDefinition(
      */
     @DoNotMutate
     public @Nullable StageDefinition findStage(String stageName) {
-        for (StageDefinition stage : stages) {
+        for (StageDefinition stage : PipelineStages.all(this)) {
             if (stage.name().equals(stageName)) {
                 return stage;
             }

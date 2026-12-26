@@ -2,9 +2,11 @@ package com.github.oinsio.gnomish.adapter.git.state
 
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.EntryReason
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -12,6 +14,8 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -28,20 +32,33 @@ import spock.lang.Specification
  * since no {@link StageVisit} without one exists, and a document without either field, or with a
  * visit number that is not positive, is refused on read with an error naming the file and the field.
  *
- * <p>FR1, FR2 of model-task-run-aggregate (task 4.1); FR4 (task 11.1).
+ * <p>A visit opened {@code signalled} carries its reason through the round trip (design D7 of
+ * add-signal-transitions; {@code StateTransitionsWireSpec} pins the reason's own wire).
+ *
+ * <p>FR1, FR2 of model-task-run-aggregate (task 4.1); FR4 (task 11.1); FR6 of add-signal-transitions
+ * (task 4.1).
  */
 class StateVisitWireSpec extends Specification {
 
     private static final Instant STARTED_AT = Instant.parse('2026-12-18T10:00:00Z')
 
-    /** The words the state file spells the openings with; the five of the spec, by hand. */
+    /** The words the state file spells the openings with; the six of the spec, by hand. */
     private static final Map<VisitOpening, String> WORDS = [
         (VisitOpening.STARTED) : 'started',
         (VisitOpening.ADVANCED): 'advanced',
         (VisitOpening.APPROVED): 'approved',
         (VisitOpening.DECIDED) : 'decided',
         (VisitOpening.RESUMED) : 'resumed',
+        (VisitOpening.SIGNALLED): 'signalled',
     ]
+
+    /** The reason a visit opened {@code signalled} carries (design D7 of add-signal-transitions). */
+    private static final EntryReason SIGNALLED_BY = new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE)
+
+    /** A visit numbered {@code number} opened by {@code opening}, a signalled one with its reason. */
+    private static StageVisit visit(int number, VisitOpening opening) {
+        opening == VisitOpening.SIGNALLED ? new StageVisit(number, opening, SIGNALLED_BY) : new StageVisit(number, opening)
+    }
 
     private static AttemptRecord round(int n, AttemptRecord.Result result) {
         AttemptRecords.of(n, result, STARTED_AT, [], ExecutorUsage.none(), [], Stop.none())
@@ -77,11 +94,12 @@ class StateVisitWireSpec extends Specification {
     // Scenario: git/git-task-persistence / Every opening word survives the wire
     def "a state whose visit was opened #opening survives the state.json write and read"() {
         given:
-        def state = inVisit(new StageVisit(3, opening))
+        def state = inVisit(visit(3, opening))
 
         expect:
         read(write(state)) == state
         read(write(state)).visit().opening() == opening
+        read(write(state)).visit().reason() == state.visit().reason()
 
         where:
         opening << VisitOpening.values().toList()
@@ -91,7 +109,7 @@ class StateVisitWireSpec extends Specification {
     // Scenario: git/git-task-persistence / Every opening word survives the wire
     def "the opening #opening is written as the word '#word' beside the visit number"() {
         when:
-        def json = tree(write(inVisit(new StageVisit(3, opening))))
+        def json = tree(write(inVisit(visit(3, opening))))
 
         then:
         json.get('visit').get('number').intValue() == 3
@@ -102,11 +120,11 @@ class StateVisitWireSpec extends Specification {
         word = WORDS[opening]
     }
 
-    // FR1: the table above names every opening, the five of the spec and no other
+    // FR1: the table above names every opening, the six of the spec and no other
     def "the word table covers every opening a transition can name"() {
         expect:
         WORDS.keySet() == (VisitOpening.values() as Set)
-        VisitOpening.values().length == 5
+        VisitOpening.values().length == 6
     }
 
     // FR1, D3: an unknown word is refused as a malformed state file naming the field

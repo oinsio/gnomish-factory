@@ -8,7 +8,9 @@ import com.github.oinsio.gnomish.domain.pipeline.MechanismFieldErrors;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.StageExit;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
+import com.github.oinsio.gnomish.domain.pipeline.TransitionLimits;
 import com.github.oinsio.gnomish.domain.verification.ProtectedGlob;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,7 +75,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR7, FR11, D2, D5a of load-pipeline-config; FR12, FR13 of add-sandbox-core (sandbox
  * mapping); FR9 of define-executor-contract; FR2 of harden-verification-integrity; FR1 of
- * add-decision-arbiter (a stage's {@code decisions:} section, through {@link StageDefinitionMapper}).
+ * add-decision-arbiter (a stage's {@code decisions:} section, through {@link StageDefinitionMapper});
+ * FR1, FR2, FR7 of add-signal-transitions (a stage's {@code on:} rules, the side stages with their
+ * {@code exit:}, and the two transition limits resolved beside the attempt limit).
  */
 public final class PipelineMapper {
 
@@ -129,16 +133,42 @@ public final class PipelineMapper {
      *     (FR17, design D16 of migrate-verify-to-executor-contract); never null
      */
     public static Result map(ConfigDto config, List<StageEntry> entries, ConnectionAdmission connections) {
+        return map(config, entries, List.of(), connections);
+    }
+
+    /**
+     * The form with side stages (FR2 of add-signal-transitions): identical, except that {@code
+     * sideEntries}, the stages of {@code pipeline.yaml}'s {@code side:} list, are mapped into
+     * {@link PipelineDefinition#sideStages()}. A side stage declares its {@code exit:}; a main-line
+     * stage declares none. The two transition limits resolve from {@code config.yaml}'s {@code
+     * autonomy} block, each below 1 a located error naming its key (FR7).
+     *
+     * @param entries the main-line stage entries, in {@code pipeline.yaml} order
+     * @param sideEntries the side stage entries, in {@code side:} order
+     */
+    public static Result map(
+            ConfigDto config, List<StageEntry> entries, List<StageEntry> sideEntries, ConnectionAdmission connections) {
         int defaultLimit = attemptDefault(config);
         List<ConfigError> errors = new ArrayList<>();
-        // The declarations' errors (executors, then protected globs, in config.yaml order) keep
-        // their place after the stages' and tracker's.
+        // The declarations' errors (autonomy limits, executors, then protected globs, in config.yaml
+        // order) keep their place after the stages' and tracker's.
         List<ConfigError> declarationErrors = new ArrayList<>();
+        TransitionLimits transitionLimits = transitionLimits(config.autonomy(), declarationErrors);
         List<ExecutorDeclaration> executors = ExecutorDeclarations.map(config.executors(), declarationErrors);
         List<ProtectedGlob> protectedGlobs = ProtectedDeclarations.globs(config.protectedGlobs(), declarationErrors);
         List<StageDefinition> stages = new ArrayList<>();
         for (StageEntry entry : entries) {
-            stages.add(mapStage(entry, defaultLimit, errors));
+            String manifest = manifest(entry);
+            StageExit exit = StageDefinitionMapper.mainLineExit(
+                    manifest, entry.name(), entry.dto().exit(), errors);
+            stages.add(mapStage(entry, defaultLimit, exit, errors));
+        }
+        List<StageDefinition> sideStages = new ArrayList<>();
+        for (StageEntry entry : sideEntries) {
+            String manifest = manifest(entry);
+            StageExit exit = StageDefinitionMapper.sideExit(
+                    manifest, entry.name(), entry.dto().exit(), errors);
+            sideStages.add(mapStage(entry, defaultLimit, exit, errors));
         }
         TrackerConfig tracker = TrackerConfigMapper.map(config.tracker(), connections, errors);
         errors.addAll(declarationErrors);
@@ -151,8 +181,36 @@ public final class PipelineMapper {
                 stages,
                 tracker,
                 executors,
-                protectedGlobs);
+                protectedGlobs,
+                sideStages,
+                transitionLimits);
         return new Result(definition, List.of());
+    }
+
+    /**
+     * The two transition limits of {@code config.yaml}, each defaulted when absent (FR7 of
+     * add-signal-transitions); a declared one below 1 is a located error naming its key.
+     */
+    private static TransitionLimits transitionLimits(@Nullable AutonomyDto autonomy, List<ConfigError> errors) {
+        if (autonomy == null) {
+            return TransitionLimits.DEFAULTS;
+        }
+        TransitionLimits limits =
+                TransitionLimits.resolve(autonomy.transitionRuleLimit(), autonomy.transitionTaskLimit());
+        requirePositive("transitionRuleLimit", "transition rule limit", limits.ruleLimit(), errors);
+        requirePositive("transitionTaskLimit", "transition task limit", limits.taskLimit(), errors);
+        return limits;
+    }
+
+    private static void requirePositive(String key, String limit, int value, List<ConfigError> errors) {
+        if (value < 1) {
+            errors.add(
+                    new ConfigError("config.yaml", "autonomy." + key, StageDefinitionMapper.nonPositive(limit, value)));
+        }
+    }
+
+    private static String manifest(StageEntry entry) {
+        return "stages/%s/stage.yaml".formatted(entry.name());
     }
 
     /** The config attempt-limit default; absent (no {@code autonomy}/limit) maps to 0 (FR7). */
@@ -164,8 +222,9 @@ public final class PipelineMapper {
         return autonomy.attemptLimit();
     }
 
-    private static StageDefinition mapStage(StageEntry entry, int defaultLimit, List<ConfigError> errors) {
-        String manifest = "stages/%s/stage.yaml".formatted(entry.name());
+    private static StageDefinition mapStage(
+            StageEntry entry, int defaultLimit, @Nullable StageExit exit, List<ConfigError> errors) {
+        String manifest = manifest(entry);
         StageDto dto = entry.dto();
         return new StageDefinition(
                 entry.name(),
@@ -178,7 +237,9 @@ public final class PipelineMapper {
                 StageDefinitionMapper.resolveLimits(defaultLimit, dto.autonomy()),
                 StageDefinitionMapper.mapAdvancement(dto.advancement()),
                 Boolean.TRUE.equals(dto.allowsProtected()),
-                StageDefinitionMapper.mapDecisions(manifest, dto.decisions(), errors));
+                StageDefinitionMapper.mapDecisions(manifest, dto.decisions(), errors),
+                StageDefinitionMapper.mapTransitionRules(manifest, dto.on(), errors),
+                exit);
     }
 
     /** A {@code null} wire string becomes blank, so a domain rule (task 4.x) reports it, not an NPE. */

@@ -26,6 +26,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -103,7 +104,7 @@ class StateDirectoryWritersSpec extends Specification implements BareGitRepoFixt
                     UntrustedText.agent('a'),
                     UntrustedText.agent('b')
                 ]))), TrackerWrite.OWED))
-        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('a', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('a', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         round(gate, 1, 1)
         repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gate, FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         repository.apply(TASK, new RunCommand.Approve(new Position.AwaitingApproval('implement'), gated))

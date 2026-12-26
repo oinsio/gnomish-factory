@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -103,7 +104,7 @@ class LifecycleEventWrites implements BareGitRepoFixture {
     }
 
     void returnWithReply() {
-        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
     }
 
     void approve() {

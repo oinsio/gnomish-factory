@@ -39,6 +39,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -111,7 +112,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         def failed = escalatedAfterFailure()
 
         when: 'the decision resets the stage, and the stage restarts at round 0 under a new token'
-        git.store().taskRepository(registered).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK)))
+        git.store().taskRepository(registered).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         persist(registered, failed.decided()
                 .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), implement(), PIPELINE, ExecutorVersions.none()))
 
@@ -145,7 +146,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
 
         when: 'a second instance picks it up, records the human decision, resets the stage and passes it'
         TaskState reset = pickedUpByOther().decided()
-        git.store().taskRepository(other).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK)))
+        git.store().taskRepository(other).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         persist(other, reset.recordPassAndAdvance(round('review', 0, AttemptRecord.Result.PASSED),
                 PIPELINE.findStage('review'), PIPELINE, ExecutorVersions.none()))
 

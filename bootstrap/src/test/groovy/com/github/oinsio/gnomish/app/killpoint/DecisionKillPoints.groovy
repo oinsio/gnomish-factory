@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 
@@ -104,7 +105,7 @@ final class DecisionKillPoints {
         if (index == 0) {
             // the decision transition of the parked state, as TakeDecisionResume lands it (D6 of
             // model-task-run-aggregate): the commit opens the next visit, decided
-            world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK)))
+            world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         } else {
             world.tracker.acknowledgeDecision(world.ref, REPLY)
         }

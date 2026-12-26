@@ -1,0 +1,102 @@
+package com.github.oinsio.gnomish.domain.engine
+
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
+import spock.lang.Specification
+
+/**
+ * The transition-stopped report (design D11 of add-signal-transitions): the record {@link
+ * EscalationReport.TransitionStopped} and its one factory from a refusal, {@link
+ * TransitionStoppedReport#of}, which task 6.2 calls where a refused transition stops the run.
+ *
+ * <p>Implements FR7 of add-signal-transitions (task 3.3).
+ */
+class TransitionStoppedReportSpec extends Specification {
+
+    static final RuleRef REVIEW_REVISION = new RuleRef('review', new Signal('needs-revision'))
+    static final RuleRef REVIEW_REPLAN = new RuleRef('review', new Signal('replan'))
+
+    static StageVisit opened(int number, RuleRef rule, SignalSource source) {
+        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(rule, source))
+    }
+
+    static TaskState at(TransitionCounts counts) {
+        new TaskState(new Position.AtStage('review'), new StageVisit(8, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.STAGE)),
+                0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, counts)
+    }
+
+    static final List<StageVisit> THREE = [
+        opened(3, REVIEW_REVISION, SignalSource.STAGE),
+        opened(5, REVIEW_REPLAN, SignalSource.ARBITER),
+        opened(8, REVIEW_REVISION, SignalSource.STAGE)
+    ]
+
+    // Scenario: pipeline/stage-transitions / The report lists the transitions
+    def "a refusal of the #limit limit after three transitions reports the rule, #reason, the limit and the three transitions"() {
+        given:
+        def state = at(TransitionCounts.recorded(THREE, 9))
+
+        when:
+        def report = TransitionStoppedReport.of(new PositionChoice.Refused(REVIEW_REVISION, limit, value), state)
+
+        then:
+        report == new EscalationReport.TransitionStopped(REVIEW_REVISION, reason, value, THREE)
+        report.rule() == REVIEW_REVISION
+        report.reason() == reason
+        report.limit() == value
+        report.transitions()*.number() == [3, 5, 8]
+        report.transitions()*.reason()*.rule() == [
+            REVIEW_REVISION,
+            REVIEW_REPLAN,
+            REVIEW_REVISION
+        ]
+        report.transitions()*.reason()*.source() == [
+            SignalSource.STAGE,
+            SignalSource.ARBITER,
+            SignalSource.STAGE
+        ]
+
+        where:
+        limit | value || reason
+        PositionChoice.Limit.RULE | 2 || EscalationReport.TransitionStopped.Reason.RULE_LIMIT
+        PositionChoice.Limit.TASK | 3 || EscalationReport.TransitionStopped.Reason.TASK_LIMIT
+    }
+
+    def "a refusal with no transition since the last human act lists none"() {
+        expect:
+        TransitionStoppedReport.of(new PositionChoice.Refused(REVIEW_REVISION, PositionChoice.Limit.TASK, 0), at(TransitionCounts.none())) ==
+                new EscalationReport.TransitionStopped(REVIEW_REVISION, EscalationReport.TransitionStopped.Reason.TASK_LIMIT, 0, [])
+    }
+
+    def "the report's transitions are copied and unmodifiable"() {
+        given:
+        def source = new ArrayList<StageVisit>(THREE)
+        def report = new EscalationReport.TransitionStopped(REVIEW_REVISION, EscalationReport.TransitionStopped.Reason.NO_PROGRESS, 3, source)
+
+        when:
+        source.clear()
+
+        then:
+        report.transitions() == THREE
+
+        when:
+        report.transitions().add(opened(9, REVIEW_REPLAN, SignalSource.ARBITER))
+
+        then:
+        thrown(UnsupportedOperationException)
+    }
+
+    def "a negative limit is refused, naming the component"() {
+        when:
+        new EscalationReport.TransitionStopped(REVIEW_REVISION, EscalationReport.TransitionStopped.Reason.RULE_LIMIT, -1, [])
+
+        then:
+        def failure = thrown(IllegalArgumentException)
+        failure.message == 'EscalationReport.TransitionStopped.limit must not be negative, got -1'
+    }
+
+    def "a limit of zero is kept as given"() {
+        expect:
+        new EscalationReport.TransitionStopped(REVIEW_REVISION, EscalationReport.TransitionStopped.Reason.TASK_LIMIT, 0, []).limit() == 0
+    }
+}

@@ -43,9 +43,9 @@ import java.util.Set;
  *       not parse contributes one located error and short-circuits <em>only its
  *       own</em> downstream shape/mapping checks, other files proceed (Risks);</li>
  *   <li><b>structural</b> — {@link StructuralValidation} on the parsed-OK DTOs;</li>
- *   <li><b>consistency</b> — {@link StageConsistency}: {@code pipeline.yaml} order
- *       vs the discovered stage directories (needs only the parsed pipeline names
- *       and the raw stages);</li>
+ *   <li><b>consistency</b> — {@link StageConsistency}: {@code pipeline.yaml}'s
+ *       {@code stages} and {@code side} names vs the discovered stage directories (needs
+ *       only the parsed pipeline names and the raw stages);</li>
  *   <li><b>map</b> — {@link PipelineMapper}: run only when {@code config.yaml} and
  *       {@code pipeline.yaml} parsed and every pipeline-named stage has a
  *       structurally-clean parsed DTO, since a domain model cannot be built from a
@@ -226,7 +226,7 @@ public final class PipelineLoader {
                 trusted.trackerType(), trusted.designatorKinds(connections, designatorKinds), base));
 
         tree.checkShape(errors);
-        errors.addAll(StageConsistency.check(tree.pipelineStageNames(), raw.stages()));
+        errors.addAll(StageConsistency.check(tree.pipelineStageNames(), tree.sideStageNames(), raw.stages()));
 
         PipelineDefinition model = PipelineModelBuilder.mapAndValidate(
                 law, tree, trackerValidators, checkProviders, agentSettings, connections, errors);

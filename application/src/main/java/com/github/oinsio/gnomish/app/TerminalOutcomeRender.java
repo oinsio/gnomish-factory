@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.status.DecisionLines;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import java.nio.file.Path;
@@ -46,6 +47,44 @@ public final class TerminalOutcomeRender {
     public static String escalated(EscalationReport report, @Nullable ReturnPath returnPath) {
         String rendered = renderEscalation(report, ReportPlane.CONSOLE);
         return returnPath == null ? rendered : rendered + "\n" + returnPath.line(true);
+    }
+
+    /**
+     * The stop render of an escalation a returned task still has no answer to: {@link
+     * #escalated(EscalationReport, ReturnPath)}, with — for a stopped transition — the {@code
+     * Signal:} lines a human may give at its stage, read from {@code definition}, between the
+     * report and the return-path line (design D11 of add-signal-transitions). A question the gnome
+     * asked renders as {@link #escalated(EscalationReport, ReturnPath)} does.
+     *
+     * <p>Implements FR7 of add-signal-transitions.
+     *
+     * @param report the escalation that asks; never null
+     * @param definition the task's pipeline, whose rules name the signals; never null
+     * @param returnPath where the task resumes from, or {@code null} in in-place mode
+     * @return the rendered block; never blank
+     */
+    public static String escalated(
+            EscalationReport report, PipelineDefinition definition, @Nullable ReturnPath returnPath) {
+        String rendered =
+                renderEscalation(report, ReportPlane.CONSOLE) + humanSignals(report, definition, ReportPlane.CONSOLE);
+        return returnPath == null ? rendered : rendered + "\n" + returnPath.line(true);
+    }
+
+    /**
+     * The {@code Signal:} lines a human may give where {@code report} stopped, opened by a line
+     * break: {@link TransitionStoppedRender#signals} for a stopped transition, nothing for any other
+     * kind, whose reply gives no signal it was asked for.
+     *
+     * @param report the escalation; never null
+     * @param definition the task's pipeline; never null
+     * @param plane the human plane the render is bound for; never null
+     * @return the lines, or the empty string; never null
+     */
+    static String humanSignals(EscalationReport report, PipelineDefinition definition, ReportPlane plane) {
+        if (report instanceof EscalationReport.TransitionStopped stopped) {
+            return "\n" + TransitionStoppedRender.signals(stopped, definition, plane);
+        }
+        return "";
     }
 
     /**
@@ -112,7 +151,9 @@ public final class TerminalOutcomeRender {
      * type-untrusted-text, revised 2026-09-19). A question the gnome asked renders through {@link
      * DecisionNeededRender}: the question, its options and what the stage's arbiter made of it — none
      * configured, could not decide, could not be consulted, or its cap spent with the consult history
-     * (UX2 of add-decision-arbiter).
+     * (UX2 of add-decision-arbiter). A stopped transition renders through {@link
+     * TransitionStoppedRender}: the rule, the reason, the limit and the transitions since the last
+     * human act (design D11 of add-signal-transitions).
      *
      * <p>The only render of an escalation anywhere — never the record's own {@code toString}, which
      * would put {@code CannotVerify[check=..., details=...]} in front of a human, unfenced (FR7,
@@ -153,6 +194,7 @@ public final class TerminalOutcomeRender {
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 "A bound of the stage was reached — the executor stopped at its budget:\n"
                         + plane.block(budgetExhausted.bound());
+            case EscalationReport.TransitionStopped stopped -> TransitionStoppedRender.head(stopped, plane);
         };
     }
 

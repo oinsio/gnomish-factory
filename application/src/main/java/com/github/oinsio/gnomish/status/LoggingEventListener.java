@@ -1,9 +1,11 @@
 package com.github.oinsio.gnomish.status;
 
 import com.github.oinsio.gnomish.domain.engine.EngineEvent;
+import com.github.oinsio.gnomish.domain.engine.PositionChoice;
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.logtext.LogText;
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -12,7 +14,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The {@link EngineEventListener} adapter that logs one structured line per {@link EngineEvent} to
  * the rolling file appender (task 8.1) — INFO for every event but a pending check's poll, which is
- * DEBUG since it is emitted once per poll of a loop (the level table of the logging rule; NFR-O1 of
+ * DEBUG, and a transition a limit refused, which is a coded WARN (NFR-O1 of add-signal-transitions);
+ * a poll is DEBUG since it is emitted once per poll of a loop (the level table of the logging rule; NFR-O1 of
  * migrate-verify-to-executor-contract), so a "days-horizon post-mortem" (design
  * D9's stated audience) can reconstruct a run's shape straight from the log file without replaying
  * the JSON status contract. Every line is logged through SLF4J with parameterized arguments — never
@@ -45,7 +48,8 @@ import org.slf4j.LoggerFactory;
  * <p>Implements NFR-O2 of add-manual-run; NFR-O2, UX3 of define-executor-contract; NFR-O1, UX1 of
  * migrate-verify-to-executor-contract; NFR-C2, UX3 of extract-agent-round-runner; FR6 of
  * harden-verification-integrity (a finished check's line names its severity); NFR-O1 of
- * add-decision-arbiter (an arbiter consult's line); FR3, FR8, FR9 of fix-untruthful-operator-reports.
+ * add-decision-arbiter (an arbiter consult's line); FR3, FR8, FR9 of fix-untruthful-operator-reports;
+ * NFR-O1 of add-signal-transitions (the transition lines).
  */
 public final class LoggingEventListener implements EngineEventListener {
 
@@ -58,7 +62,7 @@ public final class LoggingEventListener implements EngineEventListener {
     static final int REQUEST_EXCERPT_CHARS = 512;
 
     /**
-     * Logs one structured line for {@code event} (DEBUG for a poll, INFO otherwise), with content specific to its kind, by an
+     * Logs one structured line for {@code event} (DEBUG for a poll, WARN for a refused transition, INFO otherwise), with content specific to its kind, by an
      * exhaustive switch over the sealed {@link EngineEvent} variants — no {@code default} arm, so a
      * new variant fails to compile here until its log line is added.
      *
@@ -95,6 +99,8 @@ public final class LoggingEventListener implements EngineEventListener {
                         finished.result().severity().wire());
             case EngineEvent.AttemptFinished finished -> log.info("{}", OutcomeLines.attemptFinished(finished));
             case EngineEvent.ArbiterConsulted consulted -> logConsulted(consulted);
+            case EngineEvent.TransitionTaken taken -> logTaken(taken);
+            case EngineEvent.TransitionRefused refused -> logRefused(refused);
             case EngineEvent.TaskFinished finished -> logTaskFinished(finished);
         }
     }
@@ -178,6 +184,58 @@ public final class LoggingEventListener implements EngineEventListener {
                 verdict(consult.outcome()),
                 UntrustedText.manifest(consult.author()).forLog(),
                 consulted.question().excerpt(REQUEST_EXCERPT_CHARS));
+    }
+
+    /**
+     * The line of a signalled transition taken (NFR-O1 of add-signal-transitions): one INFO line per
+     * {@link EngineEvent.TransitionTaken}, naming the task, the rule (its stage and signal), who gave
+     * the signal, the target stage and the number of the visit the transition opened. INFO, uncoded:
+     * a transition is a state change read in a post-mortem timeline, and the logging rule keeps
+     * codes on the operator plane. The stage and signal names are the law's words and leave through
+     * the log exit.
+     */
+    private void logTaken(EngineEvent.TransitionTaken taken) {
+        var rule = taken.reason().rule();
+        log.info(
+                "transition taken: task={}, stage={}, signal={}, source={}, target={}, visit={}",
+                taken.taskId(),
+                lawWord(rule.stage()),
+                lawWord(rule.signal().name()),
+                taken.reason().source().wire(),
+                lawWord(taken.target()),
+                taken.visit());
+    }
+
+    /**
+     * The line of a signalled transition a limit refused (NFR-O1 of add-signal-transitions): one WARN
+     * per {@link EngineEvent.TransitionRefused}, coded {@link
+     * OperatorEvent#TRANSITION_REFUSED_BY_LIMIT}, naming the task, the rule, who gave the signal, the
+     * limit and its resolved value. WARN: the task stops for a human, who should look.
+     */
+    private void logRefused(EngineEvent.TransitionRefused refused) {
+        var choice = refused.refused();
+        log.warn(
+                OperatorEvent.TRANSITION_REFUSED_BY_LIMIT.head()
+                        + "transition refused: task={}, stage={}, signal={}, source={}, limit={}, value={}",
+                refused.taskId(),
+                lawWord(choice.rule().stage()),
+                lawWord(choice.rule().signal().name()),
+                refused.source().wire(),
+                limit(choice.limit()),
+                choice.value());
+    }
+
+    /** The word a log line spells a limit with, one per kind; an exhaustive switch. */
+    static String limit(PositionChoice.Limit limit) {
+        return switch (limit) {
+            case RULE -> "rule";
+            case TASK -> "task";
+        };
+    }
+
+    /** A stage or signal name of the frozen law, which a manifest spelled, through the log exit. */
+    private static String lawWord(String word) {
+        return UntrustedText.manifest(word).forLog();
     }
 
     /** The verdict word of a recorded consult outcome, one per kind; an exhaustive switch. */

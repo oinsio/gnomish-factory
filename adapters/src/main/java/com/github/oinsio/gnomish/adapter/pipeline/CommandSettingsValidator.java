@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.settings.RoundTimeout;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,7 @@ final class CommandSettingsValidator {
      */
     static List<ConfigError> validate(PipelineDefinition pipeline) {
         List<ConfigError> errors = new ArrayList<>();
-        for (StageDefinition stage : pipeline.stages()) {
+        for (StageDefinition stage : PipelineStages.all(pipeline)) {
             if (stage.executor().type() == ExecutorType.COMMAND) {
                 validateSettings(
                         "stages/%s/stage.yaml".formatted(stage.name()),

@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -57,7 +58,7 @@ class DecisionRoundSpec extends Specification {
     // FR5, D7: the no-arbiter port decides nothing, so recording a decision on it is a wiring fault
     def "FR5: the no-arbiter port refuses to record a decision"() {
         when:
-        DecisionRound.none().record('TASK-1', new Decision('keep it', 'build', 'claude', null, DecisionScope.TASK))
+        DecisionRound.none().record('TASK-1', new Decision('keep it', 'build', 'claude', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION)
 
         then:
         def e = thrown(IllegalStateException)

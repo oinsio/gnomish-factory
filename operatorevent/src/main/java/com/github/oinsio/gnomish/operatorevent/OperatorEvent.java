@@ -520,7 +520,12 @@ public enum OperatorEvent {
     // git adapter (fix-torn-pair-read, FR12, design D11): the best-effort push of a host round was
     // skipped because git could not say what HEAD of the worktree names, so nothing is known about
     // the branch; one WARN per push, naming the task, the stage and the round, with git's reason.
-    PUSH_SKIPPED_HEAD_UNREAD("GF225");
+    PUSH_SKIPPED_HEAD_UNREAD("GF225"),
+    // engine timeline (add-signal-transitions, NFR-O1): a signalled transition was refused because one
+    // more would exceed its rule limit or the task limit, so the task stops for a human; one WARN per
+    // refusal, written by the logging listener from the engine's TransitionRefused event, naming the
+    // task, the rule, the source, the limit and its value.
+    TRANSITION_REFUSED_BY_LIMIT("GF226");
 
     private final String code;
     private final String head;

@@ -36,6 +36,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -230,10 +231,10 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
 
         where:
         event | start | recorded | command | lifecycle
-        'a reply on an escalation' | atStage() | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ReturnWithReply(REPLY) | TaskLifecycleEvent.RESUMED
+        'a reply on an escalation' | atStage() | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION) | TaskLifecycleEvent.RESUMED
         'a bare return of a spent limit' | atStage() | new RecordedOutcome.Escalated(EARLIER) | new RunCommand.ReturnWithoutReply() | TaskLifecycleEvent.RESUMED
         'a bare return of an abort' | atStage() | ABORTED | new RunCommand.ReturnWithoutReply() | TaskLifecycleEvent.RESUMED
-        "an arbiter's decision" | atStage() | null | new RunCommand.ArbiterDecided(REPLY) | TaskLifecycleEvent.RESUMED
+        "an arbiter's decision" | atStage() | null | new RunCommand.ArbiterDecided(REPLY, RuleFreeLaw.DEFINITION) | TaskLifecycleEvent.RESUMED
         'an approval' | atGate() | new RecordedOutcome.Paused('implement') | new RunCommand.Approve(GATE, PIPELINE) | TaskLifecycleEvent.APPROVED
         'an escalated outcome' | atStage() | null | end(new RecordedOutcome.Escalated(EARLIER)) | TaskLifecycleEvent.ESCALATED
         'a paused outcome' | atGate() | null | end(new RecordedOutcome.Paused('implement')) | TaskLifecycleEvent.PAUSED
@@ -353,7 +354,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
                     'a reply on an outcome that is no escalation',
                     atStage(),
                     ABORTED,
-                    new RunCommand.ReturnWithReply(REPLY),
+                    new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION),
                     ResumedWriteRefusedException,
                     'records the outcome Aborted'
                 ],
@@ -361,7 +362,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
                     'a reply at a gate',
                     atGate(),
                     new RecordedOutcome.Paused('implement'),
-                    new RunCommand.ReturnWithReply(REPLY),
+                    new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION),
                     ResumedWriteRefusedException,
                     'records the outcome Paused'
                 ],
@@ -369,7 +370,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
                     "an arbiter's decision while an outcome is recorded",
                     atStage(),
                     new RecordedOutcome.Escalated(EARLIER),
-                    new RunCommand.ArbiterDecided(REPLY),
+                    new RunCommand.ArbiterDecided(REPLY, RuleFreeLaw.DEFINITION),
                     ResumedWriteRefusedException,
                     'records the outcome Escalated'
                 ]
@@ -403,7 +404,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
         def callersRead = record(medium).run(state(medium))
 
         and: 'another writer returns the task with a reply, moving the branch'
-        medium.repository().apply(TASK, new RunCommand.ReturnWithReply(REPLY))
+        medium.repository().apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
         def moved = rev(medium, HEAD)
 
         expect: 'the run the caller read would have admitted a bare return'
@@ -436,7 +437,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
             held.apply(TASK, new RunCommand.ReturnWithoutReply())
         }
         gate.awaitRead()
-        free.apply(TASK, new RunCommand.ReturnWithReply(REPLY))
+        free.apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
         def landed = gitOutput(origin, 'rev-parse', HEAD)
         gate.release()
         def loss = outcomeOf(heldRun)

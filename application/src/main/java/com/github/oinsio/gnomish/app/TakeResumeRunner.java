@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 
@@ -158,7 +159,8 @@ final class TakeResumeRunner {
      *
      * @return the answer of the write; never null
      */
-    RunChange appendDecision(ResumeBootstrap bootstrap, TaskState finalState, String text) {
+    RunChange appendDecision(
+            ResumeBootstrap bootstrap, TaskState finalState, String text, PipelineDefinition definition) {
         var taskRepository = git.store().taskRepository(clone);
         // FR18 of supervise-daemon-loops-and-embed-dashboard: the decision stamp reads the run
         // assembly's one time source, the root's.
@@ -168,6 +170,6 @@ final class TakeResumeRunner {
                 bootstrap.context(),
                 text,
                 assembly.timeEquipment().clock().instant());
-        return taskRepository.apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(decision));
+        return taskRepository.apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(decision, definition));
     }
 }

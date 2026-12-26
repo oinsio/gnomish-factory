@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -102,7 +103,7 @@ class RunStateIdentitySpec extends Specification implements TakeKillPointWorlds 
                 { TakeKillPointWorld w, String m ->
                     end(w, new RecordedOutcome.Escalated(ASKED))
                     w.store.confirmTerminalWrite(w.taskId)
-                    w.store.apply(w.taskId, new RunCommand.ReturnWithReply(REPLY))
+                    w.store.apply(w.taskId, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
                 }
             ],
             [

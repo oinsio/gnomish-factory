@@ -3,8 +3,6 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.AppliedRun;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
-import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
-import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.DecisionAck;
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
@@ -25,7 +23,8 @@ import java.util.List;
  * harden-task-branch-contract), and with no reply otherwise. The task run decides inside the write
  * what the return changes (design D8, D17 as amended, of model-task-run-aggregate), and this class
  * reads its answer: an applied return runs the engine from the applied run, and a question the run
- * still asks is put again with the park comment and no write (FR13, design D12).
+ * still asks — a question the gnome asked or a stopped transition — is put again with the park
+ * comment and no write (FR13, design D12; D11 of add-signal-transitions).
  *
  * <p>A return with no reply of a spent attempt limit or a spent budget (FR7 of
  * define-executor-contract) is applied: the human returning the task to work is itself the
@@ -49,7 +48,8 @@ import java.util.List;
  * add-serve-sandbox-lifecycle).
  *
  * <p>Implements FR12, FR13 of add-tracker-port; FR1 of add-serve-sandbox-lifecycle; FR7, FR8 of
- * make-checkpoint-gate-durable; FR9, FR14 of model-task-run-aggregate.
+ * make-checkpoint-gate-durable; FR9, FR14 of model-task-run-aggregate; FR7 of
+ * add-signal-transitions.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param mechanics supplies the branch-side returns and the resumed run; never null
@@ -85,8 +85,7 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         }
         RunChange answer = mechanics.resumeFrom(order, branch);
         return switch (answer) {
-            case RunChange.StillAsked(var question) ->
-                reparkRestatingQuestion(question, branch, finalState, order.tracker(), order.ref());
+            case RunChange.StillAsked(var asking) -> reparkRestatingQuestion(asking, order, branch, finalState);
             case RunChange.Applied _, RunChange.Unchanged _, RunChange.Refused _ -> {
                 TaskRun run = AppliedRun.of(answer, returnOf(branch));
                 yield mechanics.resumeDecided(order, branch, run.context(), run.state());
@@ -122,18 +121,16 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
      * Re-parks a returned task whose question has no answer yet with the same comment a fresh
      * escalation park posts — the question, the task's decisions, the return path — composed by
      * {@link EscalationParkComment}; the decisions are the branch's, read through the mapper (D9 as
-     * amended 2026-12-07, D15 of add-decision-arbiter).
+     * amended 2026-12-07, D15 of add-decision-arbiter). A stopped transition's comment also names
+     * the {@code Signal:} lines a human may give at its stage, read from the order's law (D11 of
+     * add-signal-transitions).
      */
     private TakeResult reparkRestatingQuestion(
-            EscalationReport.DecisionNeeded decisionNeeded,
-            B branch,
-            TaskState finalState,
-            Tracker tracker,
-            TaskRef ref) {
+            EscalationReport asking, TakeOrder order, B branch, TaskState finalState) {
         // No delivery fence precedes the re-park, so it carries no delivery note.
-        String report =
-                EscalationParkComment.compose(decisionNeeded, branch.context().decisions(), "");
-        tracker.park(ref, ParkReason.ESCALATION, report);
+        String report = EscalationParkComment.compose(
+                asking, order.run().definition(), branch.context().decisions(), "");
+        order.tracker().park(order.ref(), ParkReason.ESCALATION, report);
         return new TakeResult.AwaitingHuman(finalState, ParkReason.ESCALATION, report);
     }
 
@@ -145,7 +142,12 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         List<TaskRun> landed = new ArrayList<>(1);
         TaskContext decided = DecisionAck.appendThenAcknowledge(order.tracker(), order.ref(), latest.body(), () -> {
             TaskRun run = AppliedRun.of(
-                    mechanics.appendDecision(order.run().cloneDir(), branch, finalState, latest.body()),
+                    mechanics.appendDecision(
+                            order.run().cloneDir(),
+                            branch,
+                            finalState,
+                            latest.body(),
+                            order.run().definition()),
                     returnOf(branch));
             landed.add(run);
             return run.context();

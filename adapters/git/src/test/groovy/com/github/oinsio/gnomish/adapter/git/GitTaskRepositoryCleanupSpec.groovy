@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -58,7 +59,7 @@ class GitTaskRepositoryCleanupSpec extends Specification implements BareGitRepoF
     def "FR15/M4: finishCleanup adds the cleanup commit removing .gnomish-task/ from the tip, full history preserved"() {
         given: 'a task with a lifecycle commit before completion, to prove earlier history stays reachable'
         def repository = completed(ClaimEpochSource.NONE) {
-            it.apply(TASK, new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+            it.apply(TASK, new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
         def commitsBefore = git('rev-list', '--count', branch()) as int
 

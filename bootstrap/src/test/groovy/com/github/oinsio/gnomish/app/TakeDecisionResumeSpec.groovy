@@ -32,6 +32,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.time.Instant
@@ -431,7 +432,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         w.repository.apply(task, new RunCommand.ReturnWithoutReply())
         w.repository.apply(task, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(start, FinalContextFixture.ANY, question)), TrackerWrite.OWED))
         w.repository.apply(task, new RunCommand.ReturnWithoutReply())
-        w.repository.apply(task, new RunCommand.ReturnWithReply(decision))
+        w.repository.apply(task, new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
         w.repository.apply(task, new RunCommand.End(new RecordedOutcome.Escalated(verify), TrackerWrite.OWED))
         w.repository.apply(task, new RunCommand.End(
                         new RecordedOutcome.Escalated(new EscalationReport.BudgetExhausted(UntrustedText.factory('cost 10'))), TrackerWrite.OWED))

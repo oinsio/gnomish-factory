@@ -10,16 +10,18 @@ import org.jspecify.annotations.Nullable;
 /**
  * The {@code task.json} contract's escalation-report shape, used both nested
  * inside {@link TaskOutcomeDto.Escalated#report()} and standalone as the
- * top-level {@code lastEscalation} field (FR5): one of the six {@link
+ * top-level {@code lastEscalation} field (FR5): one of the seven {@link
  * com.github.oinsio.gnomish.domain.engine.EscalationReport} kinds, mirrored
  * 1:1 — {@link AttemptsExhausted}, {@link DecisionNeeded}, {@link CannotVerify},
- * {@link PipelineMismatch}, {@link CannotExecute}, {@link BudgetExhausted}.
+ * {@link PipelineMismatch}, {@link CannotExecute}, {@link BudgetExhausted},
+ * {@link TransitionStopped}.
  *
  * <p>Uses {@link JsonTypeInfo.As#PROPERTY} rather than {@code EXISTING_PROPERTY}
  * — see {@link TaskOutcomeDto}'s type-level note for why this contract cannot
  * reuse {@code status.json}'s {@code EXISTING_PROPERTY} idiom.
  *
- * <p>Implements FR3, FR4 of add-git-workflow; FR7 of define-executor-contract.
+ * <p>Implements FR3, FR4 of add-git-workflow; FR7 of define-executor-contract; FR7 of
+ * add-signal-transitions.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
 @JsonSubTypes({
@@ -28,7 +30,8 @@ import org.jspecify.annotations.Nullable;
     @JsonSubTypes.Type(value = EscalationReportDto.CannotVerify.class, name = EscalationKind.CANNOT_VERIFY),
     @JsonSubTypes.Type(value = EscalationReportDto.PipelineMismatch.class, name = EscalationKind.PIPELINE_MISMATCH),
     @JsonSubTypes.Type(value = EscalationReportDto.CannotExecute.class, name = EscalationKind.CANNOT_EXECUTE),
-    @JsonSubTypes.Type(value = EscalationReportDto.BudgetExhausted.class, name = EscalationKind.BUDGET_EXHAUSTED)
+    @JsonSubTypes.Type(value = EscalationReportDto.BudgetExhausted.class, name = EscalationKind.BUDGET_EXHAUSTED),
+    @JsonSubTypes.Type(value = EscalationReportDto.TransitionStopped.class, name = EscalationKind.TRANSITION_STOPPED)
 })
 public sealed interface EscalationReportDto {
 
@@ -165,6 +168,41 @@ public sealed interface EscalationReportDto {
      * @param bound the text naming the bound that was reached
      */
     record BudgetExhausted(String type, String bound) implements EscalationReportDto {}
+
+    /**
+     * A signalled transition was not taken (FR7 of add-signal-transitions): the rule, the reason's
+     * word ({@code ruleLimit}, {@code taskLimit}, {@code noProgress}, the words of {@code
+     * TransitionStopped.Reason#wire()}), the limit and the transitions since the last human act, each
+     * as the visit it opened, written as {@code state.json} writes a visit ({@link StateVisitDto},
+     * through {@link StateVisitMapper}): the visit has one wire form on the branch.
+     *
+     * <p>{@code rule}, {@code reason} and {@code transitions} are {@code null} only when a document
+     * lacks them, which {@link TaskEscalationMapper} refuses.
+     *
+     * @param type the discriminator, always {@link EscalationKind#TRANSITION_STOPPED}
+     * @param rule the rule whose transition was not taken
+     * @param reason the word of why it was not taken
+     * @param limit the resolved value of the limit that stopped it
+     * @param transitions the visits the transitions since the last human act opened, oldest first;
+     *     possibly empty
+     */
+    record TransitionStopped(
+            String type,
+            @Nullable Rule rule,
+            @Nullable String reason,
+            int limit,
+            @Nullable List<StateVisitDto> transitions)
+            implements EscalationReportDto {}
+
+    /**
+     * A transition rule, named by the stage that declares it and the signal it answers. Not a kind:
+     * the {@code rule} of {@link TransitionStopped}. Each field is {@code null} only when a document
+     * lacks it, which {@link TaskEscalationMapper} refuses.
+     *
+     * @param stage the name of the stage that declares the rule
+     * @param signal the name of the signal the rule answers
+     */
+    record Rule(@Nullable String stage, @Nullable String signal) {}
 
     /**
      * An absent list member — a document written before the member existed — reads as empty. Kept

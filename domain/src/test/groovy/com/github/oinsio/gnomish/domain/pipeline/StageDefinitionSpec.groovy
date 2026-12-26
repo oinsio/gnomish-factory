@@ -209,4 +209,48 @@ class StageDefinitionSpec extends Specification {
         expect: 'two independently constructed stages with equal fields are equal'
         fullStage() == fullStage()
     }
+
+    // FR1, FR2 of add-signal-transitions: a stage that declares no `on:` and no `exit:` carries
+    // no rule and no exit, so every constructor predating the change keeps its meaning
+    def "a stage built by the shorter constructors declares no transition rule and no exit"() {
+        expect:
+        fullStage().transitionRules() == []
+        fullStage().exit() == null
+        stageWithDecisions().transitionRules() == []
+        stageWithDecisions().exit() == null
+    }
+
+    // FR1, FR2 of add-signal-transitions: the rules ride the stage in declaration order, copied
+    // and unmodifiable, beside the declared exit
+    def "a stage carries its transition rules in order and its exit"() {
+        given:
+        def revise = new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, null, null)
+        def invalid = new TransitionRule(new Signal('plan-invalid'), 'revise-plan', [SignalSource.HUMAN] as Set, 2, null)
+        def rules = [revise, invalid]
+        def exit = new StageExit.ToStage('review-plan')
+
+        when:
+        def stage = new StageDefinition(
+                'revise-plan', 'Revise the plan', [new ArtifactInput.Source()], [OUTPUT], anExecutor(),
+                'stages/revise-plan/instructions.md', [CHECK], new AutonomyLimits(3), AdvancementMode.AUTO,
+                false, null, rules, exit)
+        rules.clear()
+
+        then:
+        stage.transitionRules() == [revise, invalid]
+        stage.exit() == exit
+
+        when:
+        stage.transitionRules() << revise
+
+        then:
+        thrown(UnsupportedOperationException)
+    }
+
+    private static StageDefinition stageWithDecisions() {
+        new StageDefinition(
+                'implement', 'Turn the plan into a verified implementation', [new ArtifactInput.Source()], [OUTPUT],
+                anExecutor(), 'stages/implement/instructions.md', [CHECK], new AutonomyLimits(3),
+                AdvancementMode.AUTO, true, null)
+    }
 }

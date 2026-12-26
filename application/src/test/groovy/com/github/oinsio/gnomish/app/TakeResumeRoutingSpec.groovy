@@ -51,6 +51,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -406,6 +407,34 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
             it.contains('which database?')
         })
         result instanceof TakeResult.AwaitingHuman
+        executor.requests.isEmpty()
+    }
+
+    // D11 of add-signal-transitions: a stopped transition returned with no reply is still asked, so
+    //     the task is re-parked with the transition-stopped report and the Signal: lines a human may
+    //     give at its stage, read from the order's law, and nothing runs.
+    // Scenario: pipeline/stage-engine / A bare return of a stopped transition leaves the question open
+    def "re-parks a stopped transition that has no reply yet, restating its report and the signals a human may give"() {
+        given:
+        def executor = new ScriptedExecutor([completedRound()])
+        def report = TransitionStoppedRenderSpec.STOPPED
+        store.readRecordedTask(_, _) >> {
+            tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
+        }
+        tracker.fetchTask(_) >> heldByUs()
+
+        when:
+        def result = resume(resumeChain(executor), false, heldByUs(), TransitionStoppedRenderSpec.LAW)
+
+        then:
+        1 * tracker.collectDecisions(REF) >> []
+        1 * tracker.park(REF, ParkReason.ESCALATION, {
+            it.startsWith(TransitionStoppedRender.head(report, ReportPlane.COMMENT)
+            + '\nA reply may name one of these signals on its first line:\nSignal: again\nSignal: rework\n\n') &&
+            it.endsWith(EscalationParkComment.REPLY_REQUIRED_RETURN_PATH)
+        })
+        result instanceof TakeResult.AwaitingHuman
+        (result as TakeResult.AwaitingHuman).report().contains('Signal: rework')
         executor.requests.isEmpty()
     }
 

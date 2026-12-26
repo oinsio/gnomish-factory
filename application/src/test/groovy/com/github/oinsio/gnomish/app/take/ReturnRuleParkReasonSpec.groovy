@@ -4,7 +4,9 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskRun
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -18,6 +20,9 @@ import spock.lang.Specification
  *
  * <p>The rows are the permitted subclasses of the sealed report, so a seventh kind has no sample
  * and fails the first feature until it is given one.
+ *
+ * <p>FR9, FR12 of model-task-run-aggregate; FR7 of add-signal-transitions (a stopped transition
+ * needs a reply and parks as an escalation, design D11).
  */
 class ReturnRuleParkReasonSpec extends Specification {
 
@@ -34,6 +39,8 @@ class ReturnRuleParkReasonSpec extends Specification {
         new EscalationReport.CannotExecute(UntrustedText.subprocess('agent crashed'), []),
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale-stage'))),
         new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 1000')),
+        new EscalationReport.TransitionStopped(
+        new RuleRef('review', new Signal('needs-revision')), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 5, []),
     ]
 
     def "the samples hold one report per escalation kind, and none other"() {
@@ -57,5 +64,17 @@ class ReturnRuleParkReasonSpec extends Specification {
     def "at least one kind needs a reply, so the feature above is not vacuous"() {
         expect:
         SAMPLES.any { TaskRun.replyRequired(it) }
+    }
+
+    // D11 of add-signal-transitions: a stopped transition is decided by a human
+    def "a stopped transition needs a reply and parks as ESCALATION"() {
+        given:
+        def stopped = SAMPLES.find {
+            it instanceof EscalationReport.TransitionStopped
+        }
+
+        expect:
+        TaskRun.replyRequired(stopped)
+        TakeOutcomeMapper.parkReason(stopped) == ParkReason.ESCALATION
     }
 }

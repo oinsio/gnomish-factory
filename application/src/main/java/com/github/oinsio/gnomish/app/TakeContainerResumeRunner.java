@@ -125,14 +125,18 @@ final class TakeContainerResumeRunner {
      * after this commit, so the next round's box is created from a tip that already contains the
      * decision (design D20 of model-task-run-aggregate).
      */
-    RunChange appendDecision(ContainerResumeBootstrap bootstrap, TaskState finalState, String text) {
+    RunChange appendDecision(
+            ContainerResumeBootstrap bootstrap, TaskState finalState, String text, PipelineDefinition definition) {
         var decision = ResumeDecisionCommit.decisionFor(
                 finalState,
                 bootstrap.outcome(),
                 bootstrap.context(),
                 text,
                 wiring.assembly().timeEquipment().clock().instant());
-        return bootstrap.support().taskRepository().apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(decision));
+        return bootstrap
+                .support()
+                .taskRepository()
+                .apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(decision, definition));
     }
 
     /**

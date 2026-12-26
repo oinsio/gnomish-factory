@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.InstantSource;
@@ -25,9 +26,11 @@ import org.jspecify.annotations.Nullable;
  * (FR3, FR4; FR6 of model-task-run-aggregate). The task run decides what the return changes, inside
  * the write (design D8, D17 as amended, of model-task-run-aggregate): an applied return lands the
  * decision commit or the resumed commit before the engine runs, never a reset held in memory (FR7
- * of make-checkpoint-gate-durable). A return the run answers {@code StillAsked} — a question
- * returned without a decision — lands nothing: the question is restated on the console after the
- * task's decisions (D17 of add-decision-arbiter) with its return-path line, and {@link
+ * of make-checkpoint-gate-durable). A return the run answers {@code StillAsked} — a question or a
+ * stopped transition returned without a decision — lands nothing: the report is restated on the
+ * console after the task's decisions (D17 of add-decision-arbiter), a stopped transition's with the
+ * {@code Signal:} lines a human may give at its stage (D11 of add-signal-transitions), then its
+ * return-path line, and {@link
  * DecisionRequiredException} leaves the process at exit 10, no attempt burned (FR4). A {@code
  * PipelineMismatch} cannot be resumed at all and is an {@link InternalErrorException}, as the
  * in-process loop treats it; that test is the rule of {@code run} and stays here.
@@ -40,7 +43,7 @@ import org.jspecify.annotations.Nullable;
  * decision arrives as a tracker reply under an acknowledge protocol, not as a flag.
  *
  * <p>Implements FR3, FR4 of make-run-headless; FR7 of make-checkpoint-gate-durable; FR8 of
- * add-decision-arbiter; FR9, FR14 of model-task-run-aggregate.
+ * add-decision-arbiter; FR9, FR14 of model-task-run-aggregate; FR7 of add-signal-transitions.
  */
 public final class EscalationResume {
 
@@ -73,6 +76,8 @@ public final class EscalationResume {
      * @param escalated the recorded escalated outcome, carrying the task context it was produced
      *     from (the branch's, on this resume path; D15 of add-decision-arbiter); never null
      * @param decision the operator's {@code --decision}, or {@code null} when none was given
+     * @param definition the task's pinned pipeline, whose rule a reply's signal follows (design D7
+     *     of add-signal-transitions); never null
      * @return the context — decision appended when one was given — and the state of the applied run
      * @throws DecisionRequiredException when the run still asks its question, after the question
      *     has been restated on the console; nothing was written
@@ -82,7 +87,10 @@ public final class EscalationResume {
      *     longer records the outcome; nothing was written
      */
     RunnerOutcomeLoop.Resumption resume(
-            TaskRepository repository, TaskOutcome.Escalated escalated, @Nullable String decision) {
+            TaskRepository repository,
+            TaskOutcome.Escalated escalated,
+            @Nullable String decision,
+            PipelineDefinition definition) {
         var context = escalated.finalContext();
         EscalationReport report = escalated.report();
         if (report instanceof EscalationReport.PipelineMismatch) {
@@ -90,12 +98,12 @@ public final class EscalationResume {
         }
         RunCommand command = decision == null
                 ? new RunCommand.ReturnWithoutReply()
-                : new RunCommand.ReturnWithReply(decisionOf(context, escalated, decision));
+                : new RunCommand.ReturnWithReply(decisionOf(context, escalated, decision), definition);
         return switch (repository.apply(context.taskId(), command)) {
             case RunChange.Applied(var run) -> new RunnerOutcomeLoop.Resumption(run.context(), run.state());
-            case RunChange.StillAsked(var question) -> {
+            case RunChange.StillAsked(var asking) -> {
                 console.print(TerminalOutcomeRender.withDecisions(
-                                context.decisions(), TerminalOutcomeRender.escalated(question, returnPath))
+                                context.decisions(), TerminalOutcomeRender.escalated(asking, definition, returnPath))
                         + ConsoleIO.LINE_END);
                 throw new DecisionRequiredException(escalated, returnPath);
             }

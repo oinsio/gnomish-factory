@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -105,7 +106,7 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
         Medium world = build.call(this)
 
         when: 'the first decision is appended, and a park is recorded over it'
-        world.store.apply(TASK, new RunCommand.ArbiterDecided(FIRST))
+        world.store.apply(TASK, new RunCommand.ArbiterDecided(FIRST, RuleFreeLaw.DEFINITION))
         String firstCommit = registered(world.repo)
         world.store.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(state(), FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
@@ -115,7 +116,7 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
         last(world.repo).get() == new RecordedDecision(FIRST, 1, firstCommit)
 
         when: 'a second decision is appended'
-        world.store.apply(TASK, new RunCommand.ReturnWithReply(SECOND))
+        world.store.apply(TASK, new RunCommand.ReturnWithReply(SECOND, RuleFreeLaw.DEFINITION))
         String secondCommit = registered(world.repo)
 
         then: 'the read names the second, its number two, its own commit'
@@ -142,7 +143,7 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
     def "FR8: the task store's lastDecision is the walk's answer"() {
         given:
         Medium world = host()
-        world.store.apply(TASK, new RunCommand.ArbiterDecided(FIRST))
+        world.store.apply(TASK, new RunCommand.ArbiterDecided(FIRST, RuleFreeLaw.DEFINITION))
         def store = new GitTaskStore(runner, ClaimEpochSource.NONE, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
 
         expect:

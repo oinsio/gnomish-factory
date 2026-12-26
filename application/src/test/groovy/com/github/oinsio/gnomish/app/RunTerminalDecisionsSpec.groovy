@@ -43,6 +43,7 @@ import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -98,8 +99,8 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
                     }
 
                     @Override
-                    TaskRun record(String taskId, Decision decision) {
-                        run.record(taskId, decision)
+                    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
+                        run.record(taskId, decision, definition)
                     }
                 }
     }
@@ -176,7 +177,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         def escalated = new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, asked)
 
         when:
-        resume.resume(RunRepositoryDouble.escalated(escalated), escalated, null)
+        resume.resume(RunRepositoryDouble.escalated(escalated), escalated, null, RuleFreeLaw.DEFINITION)
 
         then:
         thrown(DecisionRequiredException)

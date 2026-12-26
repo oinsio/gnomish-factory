@@ -2,12 +2,14 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The data-only reason a task was escalated, one of six kinds:
+ * The data-only reason a task was escalated, one of seven kinds:
  * {@link AttemptsExhausted}, {@link DecisionNeeded}, {@link CannotVerify},
- * {@link PipelineMismatch}, {@link CannotExecute}, {@link BudgetExhausted}. Carried inside
+ * {@link PipelineMismatch}, {@link CannotExecute}, {@link BudgetExhausted},
+ * {@link TransitionStopped}. Carried inside
  * {@link TaskOutcome.Escalated}; a caller switches exhaustively over the sealed
  * variants to render the escalation.
  *
@@ -19,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * final state alone describe the escalation (UX1). Inert value data compared by
  * content.
  *
- * <p>Implements FR10 of add-stage-engine; FR7 of define-executor-contract.
+ * <p>Implements FR10 of add-stage-engine; FR7 of define-executor-contract; FR7 of
+ * add-signal-transitions.
  */
 public sealed interface EscalationReport
         permits EscalationReport.AttemptsExhausted,
@@ -27,7 +30,8 @@ public sealed interface EscalationReport
                 EscalationReport.CannotVerify,
                 EscalationReport.PipelineMismatch,
                 EscalationReport.CannotExecute,
-                EscalationReport.BudgetExhausted {
+                EscalationReport.BudgetExhausted,
+                EscalationReport.TransitionStopped {
 
     /**
      * The resolved attempt {@code limit} was hit (FR5): every allowed stage attempt
@@ -180,6 +184,83 @@ public sealed interface EscalationReport
         public BudgetExhausted {
             bound = requireNonBlank(bound, "EscalationReport.BudgetExhausted.bound");
         }
+    }
+
+    /**
+     * A signalled transition was not taken (design D6, D10, D11 of add-signal-transitions): one more
+     * transition of {@code rule} would exceed a limit, or the rule's findings made no progress. A
+     * human decides what follows, so a bare return leaves the question open and the task parks as an
+     * escalation (design D8 of model-task-run-aggregate). {@code transitions} are the signalled
+     * transitions taken since the last human act, each as the visit it opened — its number, and in
+     * its reason the rule and the source — oldest first; the stage and the round live in {@code
+     * finalState}. Built from a refusal by {@link TransitionStoppedReport#of}.
+     *
+     * <p>Implements FR7 of add-signal-transitions.
+     *
+     * @param rule the rule whose transition was not taken; never null
+     * @param reason why it was not taken; never null
+     * @param limit the resolved value of the limit that stopped it; never negative
+     * @param transitions the visits the transitions since the last human act opened, each {@link
+     *     VisitOpening#SIGNALLED}, oldest first; defensively copied, unmodifiable, possibly empty
+     */
+    record TransitionStopped(RuleRef rule, Reason reason, int limit, List<StageVisit> transitions)
+            implements EscalationReport {
+
+        /**
+         * Why a transition was not taken, with the one word both wire forms of the report write it
+         * with ({@link #wire()}, read back through {@link #fromWire}): the state file's and the status
+         * document's. The state file is a persisted format, so a word is never renamed.
+         */
+        public enum Reason {
+            /** One more would exceed the rule's limit (glossary "Rule limit"). */
+            RULE_LIMIT("ruleLimit"),
+            /** One more would exceed the task's limit, over every rule (glossary "Task limit"). */
+            TASK_LIMIT("taskLimit"),
+            /** The rule's blocking findings were the same in its recent firings (design D10). */
+            NO_PROGRESS("noProgress");
+
+            private final String wire;
+
+            Reason(String wire) {
+                this.wire = wire;
+            }
+
+            /** The word the wire forms spell this reason with. */
+            public String wire() {
+                return wire;
+            }
+
+            /**
+             * The reason {@code token} names, compared exactly (no case folding).
+             *
+             * @param token a reason word read off a document; never null
+             * @return the reason, or empty when the token names none
+             */
+            public static Optional<Reason> fromWire(String token) {
+                for (Reason reason : values()) {
+                    if (reason.wire.equals(token)) {
+                        return Optional.of(reason);
+                    }
+                }
+                return Optional.empty();
+            }
+        }
+
+        public TransitionStopped {
+            limit = requireNonNegative(limit, "EscalationReport.TransitionStopped.limit");
+            transitions = List.copyOf(transitions);
+        }
+    }
+
+    /**
+     * Fails fast on a negative count. An explicit static method for the reason {@link
+     * #requireNonBlank} is one.
+     */
+    private static int requireNonNegative(int value, String component) {
+        if (value < 0) {
+            throw new IllegalArgumentException(component + " must not be negative, got " + value);
+        }
+        return value;
     }
 
     /**

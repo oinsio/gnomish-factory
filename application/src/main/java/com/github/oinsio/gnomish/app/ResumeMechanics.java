@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 
@@ -133,9 +134,12 @@ public interface ResumeMechanics<B extends ResumedBranch> {
      *
      * @param finalState the state the tip records; the decision is scoped to the stage its
      *     position names
+     * @param definition the task's pinned pipeline, whose rule a reply's signal follows (design D7
+     *     of add-signal-transitions)
      * @return the answer of the write; never null, never {@code Refused}
      */
-    RunChange appendDecision(Path cloneDir, B branch, TaskState finalState, String decisionText);
+    RunChange appendDecision(
+            Path cloneDir, B branch, TaskState finalState, String decisionText, PipelineDefinition definition);
 
     /**
      * Resumes an {@code ESCALATION} park from a context and state that already reflect the human's

@@ -2,8 +2,15 @@ package com.github.oinsio.gnomish.adapter.pipeline;
 
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.MechanismFieldErrors;
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.SequencedMap;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,7 +60,8 @@ import org.jspecify.annotations.Nullable;
  * sandbox check that refuses a binding); FR1, FR2 of add-command-executor (the {@code command} token and
  * the blank Mechanism fields); FR13, UX1 of extract-agent-round-runner (the same block checks for a
  * {@code judge} check's executor block); FR1 of add-decision-arbiter (and for a {@code decisions:}
- * section's).
+ * section's); FR1, FR2, FR7 of add-signal-transitions (the shape of an {@code on:} rule, the {@code
+ * side:} list beside the main line, and the transition limits kept to {@code config.yaml}).
  */
 public final class StructuralValidation {
 
@@ -62,22 +70,60 @@ public final class StructuralValidation {
     /** The known advancement wire values (the domain {@code AdvancementMode} enum). */
     private static final List<String> ADVANCEMENT_MODES = List.of("auto", "manual");
 
+    /** The source words a rule's {@code by} list may spell, from their one owner. */
+    private static final List<String> SIGNAL_SOURCES =
+            Arrays.stream(SignalSource.values()).map(SignalSource::wire).toList();
+
     private StructuralValidation() {}
 
     /**
      * Checks {@code pipeline.yaml} shape: the {@code stages} key must be present
-     * (non-null). An empty list is left to {@code StageOrderRule} (task 4.2).
+     * (non-null). An empty list, or a name repeated in it, is left to {@code StageOrderRule} (task
+     * 4.2). The optional {@code side} list holds each name once and no name of {@code stages}
+     * (FR2 of add-signal-transitions).
      *
-     * <p>Implements FR5 of load-pipeline-config.
+     * <p>Implements FR5 of load-pipeline-config; FR2 of add-signal-transitions.
      *
      * @param pipeline the parsed {@code pipeline.yaml} DTO
-     * @return one located error when {@code stages} is absent, else empty
+     * @return the located errors: an absent {@code stages}, then each side name repeated or also on
+     *     the main line, in {@code side} order; immutable
      */
     public static List<ConfigError> checkPipeline(PipelineDto pipeline) {
-        if (pipeline.stages() == null) {
-            return List.of(new ConfigError(PIPELINE, "stages", "missing required field 'stages'"));
+        List<ConfigError> errors = new ArrayList<>();
+        List<String> stages = pipeline.stages();
+        if (stages == null) {
+            errors.add(new ConfigError(PIPELINE, "stages", "missing required field 'stages'"));
         }
-        return List.of();
+        checkSide(errors, stages == null ? Set.of() : new HashSet<>(stages), pipeline.side());
+        return List.copyOf(errors);
+    }
+
+    private static void checkSide(List<ConfigError> errors, Set<String> mainLine, @Nullable List<String> side) {
+        if (side == null) {
+            return;
+        }
+        SequencedMap<String, Integer> occurrences = new LinkedHashMap<>();
+        for (String name : side) {
+            occurrences.merge(name, 1, Integer::sum);
+        }
+        for (Map.Entry<String, Integer> occurrence : occurrences.entrySet()) {
+            String name = occurrence.getKey();
+            String where = "side[%s]".formatted(name);
+            if (mainLine.contains(name)) {
+                errors.add(new ConfigError(
+                        PIPELINE,
+                        where,
+                        "stage '%s' is listed under both 'stages' and 'side'; list it under one of them"
+                                .formatted(name)));
+            }
+            if (occurrence.getValue() > 1) {
+                errors.add(new ConfigError(
+                        PIPELINE,
+                        where,
+                        "duplicate side stage name '%s' declared %d times; stage names must be unique"
+                                .formatted(name, occurrence.getValue())));
+            }
+        }
     }
 
     /**
@@ -107,7 +153,105 @@ public final class StructuralValidation {
         checkAdvancement(errors, file, stage.advancement());
         ExecutorBlockShape.checkJudges(errors, file, stage.verify());
         ExecutorBlockShape.checkDecisions(errors, file, stage.decisions());
+        checkStageAutonomy(errors, file, stage.autonomy());
+        checkTransitionRules(errors, file, stage.on());
         return List.copyOf(errors);
+    }
+
+    /**
+     * The two transition limits are {@code config.yaml} keys (FR7 of add-signal-transitions): a
+     * stage bounds a rule by the rule's own {@code limit}, so its {@code autonomy} block declaring
+     * either is refused rather than silently ignored.
+     */
+    private static void checkStageAutonomy(List<ConfigError> errors, String file, @Nullable AutonomyDto autonomy) {
+        if (autonomy == null) {
+            return;
+        }
+        refuseConfigKey(errors, file, "transitionRuleLimit", autonomy.transitionRuleLimit());
+        refuseConfigKey(errors, file, "transitionTaskLimit", autonomy.transitionTaskLimit());
+    }
+
+    private static void refuseConfigKey(List<ConfigError> errors, String file, String key, @Nullable Integer value) {
+        if (value != null) {
+            errors.add(new ConfigError(
+                    file,
+                    "autonomy." + key,
+                    "'%s' is a config.yaml key; a stage declares a rule's own 'limit' under 'on'".formatted(key)));
+        }
+    }
+
+    /**
+     * The shape of each {@code on:} rule, in declaration order (FR1 of add-signal-transitions): a
+     * rule is declared, names its {@code goto}, lists at least one known source under {@code by},
+     * and declares a non-blank {@code option} exactly when {@code by} lists {@code arbiter}. That
+     * the target is a declared stage is the graph rule's concern; a limit's range is the mapper's.
+     */
+    private static void checkTransitionRules(
+            List<ConfigError> errors, String file, @Nullable Map<String, @Nullable TransitionRuleDto> on) {
+        if (on == null) {
+            return;
+        }
+        for (Map.Entry<String, @Nullable TransitionRuleDto> entry : on.entrySet()) {
+            String signal = entry.getKey();
+            String where = "on." + signal;
+            TransitionRuleDto rule = entry.getValue();
+            if (rule == null) {
+                errors.add(new ConfigError(
+                        file, where, "signal '%s' declares no rule; declare 'goto' and 'by'".formatted(signal)));
+                continue;
+            }
+            if (isBlank(rule.target())) {
+                errors.add(new ConfigError(file, where + ".goto", "missing required field 'goto'"));
+            }
+            checkSources(errors, file, signal, rule.by());
+            checkOption(errors, file, signal, rule);
+        }
+    }
+
+    private static void checkSources(List<ConfigError> errors, String file, String signal, @Nullable List<String> by) {
+        String where = "on.%s.by".formatted(signal);
+        if (by == null || by.isEmpty()) {
+            errors.add(new ConfigError(
+                    file,
+                    where,
+                    "rule '%s' lists no source under 'by'; allowed sources are %s"
+                            .formatted(signal, join(SIGNAL_SOURCES))));
+            return;
+        }
+        for (int i = 0; i < by.size(); i++) {
+            String source = by.get(i);
+            if (!SIGNAL_SOURCES.contains(source)) {
+                errors.add(new ConfigError(
+                        file,
+                        "%s[%d]".formatted(where, i),
+                        "rule '%s' lists unknown source '%s'; allowed sources are %s"
+                                .formatted(signal, source, join(SIGNAL_SOURCES))));
+            }
+        }
+    }
+
+    private static void checkOption(List<ConfigError> errors, String file, String signal, TransitionRuleDto rule) {
+        List<String> by = rule.by();
+        boolean byArbiter = by != null && by.contains(SignalSource.ARBITER.wire());
+        boolean hasOption = !isBlank(rule.option());
+        String where = "on.%s.option".formatted(signal);
+        if (byArbiter && !hasOption) {
+            errors.add(new ConfigError(
+                    file,
+                    where,
+                    "rule '%s' lists 'arbiter' under 'by' and declares no 'option'; declare the text offered to the arbiter"
+                            .formatted(signal)));
+        } else if (!byArbiter && rule.option() != null) {
+            errors.add(new ConfigError(
+                    file,
+                    where,
+                    "rule '%s' declares 'option' but does not list 'arbiter' under 'by'; remove 'option' or add 'arbiter'"
+                            .formatted(signal)));
+        }
+    }
+
+    private static boolean isBlank(@Nullable String value) {
+        return value == null || value.isBlank();
     }
 
     private static void checkInputs(List<ConfigError> errors, String file, @Nullable List<ArtifactInputDto> inputs) {
@@ -115,8 +259,7 @@ public final class StructuralValidation {
             return;
         }
         for (int i = 0; i < inputs.size(); i++) {
-            if (inputs.get(i) instanceof ArtifactInputDto.Internal(@Nullable String producerOutputId)
-                    && producerOutputId == null) {
+            if (inputs.get(i) instanceof ArtifactInputDto.Internal internal && internal.producerOutputId() == null) {
                 errors.add(new ConfigError(
                         file, "inputs[%d].producerOutputId".formatted(i), "missing required field 'producerOutputId'"));
             }

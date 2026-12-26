@@ -72,7 +72,7 @@ final class StageAttemptLoop {
         this.definition = definition;
         this.described = ports.describedExecutors();
         this.gate = new FailedRoundGate(ports.diskProbe());
-        this.stops = new DecisionTransition(ports, journal);
+        this.stops = new DecisionTransition(ports, journal, definition);
     }
 
     /**

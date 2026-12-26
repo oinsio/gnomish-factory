@@ -21,8 +21,12 @@ import java.util.List;
  *       a positive {@code abort-threshold} (FR17 of add-tracker-port);</li>
  *   <li>{@link StageOrderRule} — {@code pipeline.yaml} order and stage-name
  *       uniqueness (FR3, FR6);</li>
- *   <li>{@link ArtifactGraphRule} — pipeline-wide artifact DAG across stage
- *       manifests (FR3, FR4, FR6);</li>
+ *   <li>{@link TransitionGraphRule} — the transition graph over the main line and the side
+ *       stages: undeclared targets, unreachable stages, stages with no way to the end, cycles of
+ *       exits alone (FR3, NFR-P1, UX1 of add-signal-transitions);</li>
+ *   <li>{@link ArtifactGraphRule} — output ids unique across the main line and the side
+ *       stages, and every internal input produced on every path to its stage unless optional
+ *       (FR3, FR4, FR6; FR4 of add-signal-transitions);</li>
  *   <li>{@link StageSanityRule} — per-stage mechanism and check local sanity
  *       (FR11, FR7);</li>
  *   <li>{@link ApiExecutorRule} — per-stage {@code api} executor rejection,
@@ -32,6 +36,11 @@ import java.util.List;
  *   <li>{@link VerdictCheckRule} — per-check {@code scm-status} expected contexts and the
  *       credentialed check's box (FR4, NFR-S1 of migrate-verify-to-executor-contract).</li>
  * </ol>
+ *
+ * <p>The four per-stage rules walk every stage, the main line's then the side list's
+ * ({@link PipelineStages#all}, FR2 of add-signal-transitions): a side stage is held to the same
+ * per-stage rules as a main-line one. The transition graph rule judges the two lists as one graph.
+ * The order and artifact rules see the main line only.
  *
  * <p>No rule here reads the operator's {@code factory.check} configuration: whether a credentialed
  * built-in a check names is connected is the task's precondition, judged once at run assembly
@@ -50,7 +59,8 @@ import java.util.List;
  * additionally implements FR17 of add-tracker-port; the {@code ApiExecutorRule}
  * tier additionally implements FR10, UX2, D6 of add-agent-executor; the {@code ExecutorReferenceRule} tier implements FR9, FR10 of
  * define-executor-contract; the {@code VerdictCheckRule} tier implements FR4, NFR-S1 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; the {@code TransitionGraphRule} tier implements FR3, NFR-P1,
+ * UX1 of add-signal-transitions.
  */
 public final class PipelineValidator {
 
@@ -72,9 +82,11 @@ public final class PipelineValidator {
         errors.addAll(SchemaVersionRule.validate(model.schemaVersion()));
         errors.addAll(TrackerConfigRule.validate(model.tracker()));
         errors.addAll(StageOrderRule.validate(model.stages()));
-        errors.addAll(ArtifactGraphRule.validate(model.stages()));
-        errors.addAll(StageSanityRule.validate(model.stages()));
-        errors.addAll(ApiExecutorRule.validate(model.stages()));
+        errors.addAll(TransitionGraphRule.validate(model));
+        errors.addAll(ArtifactGraphRule.validate(model));
+        List<StageDefinition> everyStage = PipelineStages.all(model);
+        errors.addAll(StageSanityRule.validate(everyStage));
+        errors.addAll(ApiExecutorRule.validate(everyStage));
         errors.addAll(ExecutorReferenceRule.validate(model));
         errors.addAll(VerdictCheckRule.validate(model));
         return List.copyOf(errors);

@@ -108,7 +108,7 @@ final class GitResumeContinuation {
 
         DialogConsole console = assembly.dialogConsole();
         var resumption = new EscalationResume(console, assembly.timeEquipment().clock(), returnPath())
-                .resume(taskRepository, escalated, decision);
+                .resume(taskRepository, escalated, decision, order.definition());
         runToTerminalBoundary(order, resumption.context(), resumption.state(), null);
     }
 

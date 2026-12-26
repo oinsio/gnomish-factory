@@ -29,7 +29,9 @@ public enum RunRefusal {
     /**
      * A return with a reply while the position is a gate, whatever the outcome says: a gate asks no
      * question, so a reply answers nothing there, the escalation a gate may carry included (the
-     * state table's note of 2026-12-19). A bare return at a gate is judged by the outcome.
+     * state table's note of 2026-12-19). A bare return at a gate is judged by the outcome. A reply
+     * whose signal has a rule for a human at the gate's stage is admitted (row 22 of
+     * add-signal-transitions); task 7.5 of that change narrows this refusal to row 23.
      */
     REPLY_AT_GATE
 }

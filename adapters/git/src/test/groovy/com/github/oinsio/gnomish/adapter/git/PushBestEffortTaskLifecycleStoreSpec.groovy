@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Instant
@@ -117,7 +118,7 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
             s.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskStart.ANY, TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
         }
         'resumed' | 'apply' | { TaskLifecycleStore s ->
-            s.apply(TASK_ID, new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK)))
+            s.apply(TASK_ID, new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
         'approved' | 'apply' | { TaskLifecycleStore s ->
             s.apply(TASK_ID, new RunCommand.Approve(new Position.AwaitingApproval('work'), PassPipelines.gated('work')))

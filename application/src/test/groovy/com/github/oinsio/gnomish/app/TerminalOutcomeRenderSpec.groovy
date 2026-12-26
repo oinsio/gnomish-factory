@@ -213,4 +213,38 @@ class TerminalOutcomeRenderSpec extends Specification {
         assert process.waitFor() == 0
         out.split('\u0000') as List<String>
     }
+
+    // D11 of add-signal-transitions: a stopped transition renders as its report
+    def "FR7 of add-signal-transitions: a stopped transition renders as the transition-stopped head on #plane"() {
+        expect:
+        TerminalOutcomeRender.renderEscalation(TransitionStoppedRenderSpec.STOPPED, plane) ==
+                TransitionStoppedRender.head(TransitionStoppedRenderSpec.STOPPED, plane)
+
+        where:
+        plane << ReportPlane.values()
+    }
+
+    // D11 of add-signal-transitions: the restated stop of a stopped transition names the signals a human may give
+    def "FR7 of add-signal-transitions: a stopped transition still asked prints its report, the Signal: lines and the return path"() {
+        expect:
+        TerminalOutcomeRender.escalated(TransitionStoppedRenderSpec.STOPPED, TransitionStoppedRenderSpec.LAW, RETURN_PATH) ==
+                TransitionStoppedRender.head(TransitionStoppedRenderSpec.STOPPED, ReportPlane.CONSOLE) + '\n' +
+                'A reply may name one of these signals on its first line:\nSignal: again\nSignal: rework\n' +
+                'To continue: gnomish run --dir=/work/clone --resume=manual-1 [--decision="..."]'
+        TerminalOutcomeRender.escalated(TransitionStoppedRenderSpec.STOPPED, TransitionStoppedRenderSpec.LAW, null) ==
+                TransitionStoppedRender.head(TransitionStoppedRenderSpec.STOPPED, ReportPlane.CONSOLE) + '\n' +
+                'A reply may name one of these signals on its first line:\nSignal: again\nSignal: rework'
+    }
+
+    def "a question still asked prints as it does with no law: the question and its options, then the return path"() {
+        given:
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+            UntrustedText.agent('postgres')
+        ])
+
+        expect:
+        TerminalOutcomeRender.escalated(asked, TransitionStoppedRenderSpec.LAW, RETURN_PATH) == TerminalOutcomeRender.escalated(asked, RETURN_PATH)
+        TerminalOutcomeRender.escalated(asked, TransitionStoppedRenderSpec.LAW, null) == TerminalOutcomeRender.escalated(asked, null)
+        TerminalOutcomeRender.humanSignals(asked, TransitionStoppedRenderSpec.LAW, ReportPlane.CONSOLE) == ''
+    }
 }

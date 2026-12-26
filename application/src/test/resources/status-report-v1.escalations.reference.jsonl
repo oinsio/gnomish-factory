@@ -5,3 +5,4 @@
 {"type":"pipelineMismatch","stage":null,"at":null,"executorVersion":{"executor":"acme","recorded":"1.4.0","current":"2.0.0"}}
 {"type":"cannotExecute","stage":null,"at":null,"cause":"round timed out after 15m","denials":[{"message":"egress denied: paste.example.com:443","location":"paste.example.com:443/upload","details":"kind=http method=POST"}]}
 {"type":"budgetExhausted","stage":null,"at":null,"bound":"token bound 200000 reached"}
+{"type":"transitionStopped","stage":null,"at":null,"rule":{"stage":"review","signal":"revise"},"reason":"ruleLimit","limit":2,"transitions":[{"visit":2,"stage":"review","signal":"revise","source":"stage"},{"visit":4,"stage":"review","signal":"revise","source":"arbiter"}]}

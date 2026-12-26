@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Instant
@@ -81,8 +82,8 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
 
         where:
         event | command
-        'decision' | new RunCommand.ReturnWithReply(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK))
-        'arbiter decision' | new RunCommand.ArbiterDecided(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK))
+        'decision' | new RunCommand.ReturnWithReply(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), RuleFreeLaw.DEFINITION)
+        'arbiter decision' | new RunCommand.ArbiterDecided(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), RuleFreeLaw.DEFINITION)
         'approval' | new RunCommand.Approve(new Position.AwaitingApproval('work'), PassPipelines.gated('work'))
         'resumed write' | new RunCommand.ReturnWithoutReply()
         'outcome' | new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work')), TrackerWrite.OWED)

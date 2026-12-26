@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
+import com.github.oinsio.gnomish.domain.engine.EntryReason
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
@@ -14,8 +15,10 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.PositionChoice
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
@@ -27,6 +30,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -150,7 +155,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
         capture.list[0].formattedMessage.contains('stage=release')
     }
 
-    // The listener's other eight events are not its business: a run that emitted attempts and
+    // The listener's other ten events are not its business: a run that emitted attempts and
     // checks along the way still ends with exactly one line, not one per event.
     def "no event other than the run bookends produces a line"() {
         given:
@@ -173,6 +178,10 @@ class SummaryAccumulatorListenerSpec extends Specification {
         listener.onEvent(new EngineEvent.AttemptFinished(key, state(), new ToolTrace(key, [])))
         listener.onEvent(new EngineEvent.ArbiterConsulted(key, new RecordedConsult('claude', DecisionScope.TASK, Instant.EPOCH,
                 new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), []), UntrustedText.agent('Keep it?')))
+        listener.onEvent(new EngineEvent.TransitionTaken(TASK_ID, new EntryReason(new RuleRef('review', new Signal('again')), SignalSource.STAGE),
+                'implement', 2))
+        listener.onEvent(new EngineEvent.TransitionRefused(TASK_ID, new PositionChoice.Refused(new RuleRef('review', new Signal('again')),
+                PositionChoice.Limit.RULE, 5), SignalSource.STAGE))
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(state(), FinalContextFixture.ANY)))
 
         then:

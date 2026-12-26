@@ -81,9 +81,49 @@ class PipelineValidatorSpec extends Specification {
         'SchemaVersion' | unsupportedVersionModel() || SchemaVersionRule.validate(unsupportedVersionModel().schemaVersion())
         'TrackerConfig' | badThresholdModel() || TrackerConfigRule.validate(badThresholdModel().tracker())
         'StageOrder' | emptyOrderModel() || StageOrderRule.validate(emptyOrderModel().stages())
-        'ArtifactGraph' | danglingRefModel() || ArtifactGraphRule.validate(danglingRefModel().stages())
+        'ArtifactGraph' | danglingRefModel() || ArtifactGraphRule.validate(danglingRefModel())
+        'TransitionGraph' | unreachableSideModel() || TransitionGraphRule.validate(unreachableSideModel())
         'StageSanity' | blankModelModel() || StageSanityRule.validate(blankModelModel().stages())
         'VerdictCheck' | scmStatusWithoutExpectedModel() || VerdictCheckRule.validate(scmStatusWithoutExpectedModel())
+    }
+
+    // FR2 of add-signal-transitions: a side stage is a stage, so each per-stage rule judges it as
+    //     it judges a main-line stage, located on the side stage's manifest.
+    def "FR2: the #ruleName rule reports a broken side stage"() {
+        given: 'a valid main line whose build enters one side stage, broken for the rule, that exits to the end'
+        List<StageDefinition> mainLine = validModel().stages()
+        PipelineDefinition model = new PipelineDefinition(
+                SchemaVersionRule.SUPPORTED_VERSION, new AutonomyLimits(3),
+                [
+                    mainLine[0],
+                    withTransitions(mainLine[1], [enterRevise()], null)
+                ], null, [], [],
+                [
+                    withTransitions(sideStage, [], new StageExit.End())
+                ])
+
+        when:
+        def errors = PipelineValidator.validate(model)
+
+        then: 'exactly the rule error for that stage, located on the side stage manifest'
+        errors == rule(new PipelineDefinition(SchemaVersionRule.SUPPORTED_VERSION, new AutonomyLimits(3), [sideStage]))
+        !errors.isEmpty()
+        errors.every { it.file() == 'stages/revise/stage.yaml' }
+
+        where:
+        ruleName | sideStage | rule
+        'StageSanity' | stage('revise', [], [], executor('')) | { PipelineDefinition m ->
+            StageSanityRule.validate(m.stages())
+        }
+        'ApiExecutor' | stage('revise', [], [], new StageDefinition.Executor(ExecutorType.API, 'm', [:])) | { PipelineDefinition m ->
+            ApiExecutorRule.validate(m.stages())
+        }
+        'ExecutorReference' | stage('revise', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:])) | { PipelineDefinition m ->
+            ExecutorReferenceRule.validate(m)
+        }
+        'VerdictCheck' | stage('revise', [], [], executor(), [
+            VerifyChecks.external('ci', 'no-such-executor', Duration.ofSeconds(30), Duration.ofMinutes(10), VerifyCheck.TimeoutClass.QUALITY)
+        ]) | { PipelineDefinition m -> VerdictCheckRule.validate(m) }
     }
 
     // D18 of migrate-verify-to-executor-contract ("Where a refusal at run assembly goes"): no load
@@ -107,14 +147,14 @@ class PipelineValidatorSpec extends Specification {
                 SchemaVersionRule.validate(model.schemaVersion()) +
                 TrackerConfigRule.validate(model.tracker()) +
                 StageOrderRule.validate(model.stages()) +
-                ArtifactGraphRule.validate(model.stages()) +
+                ArtifactGraphRule.validate(model) +
                 StageSanityRule.validate(model.stages())
 
         and: 'and each rule genuinely contributed at least one error'
         !SchemaVersionRule.validate(model.schemaVersion()).isEmpty()
         !TrackerConfigRule.validate(model.tracker()).isEmpty()
         !StageOrderRule.validate(model.stages()).isEmpty()
-        !ArtifactGraphRule.validate(model.stages()).isEmpty()
+        !ArtifactGraphRule.validate(model).isEmpty()
         !StageSanityRule.validate(model.stages()).isEmpty()
     }
 
@@ -141,6 +181,27 @@ class PipelineValidatorSpec extends Specification {
     }
 
     // --- fixtures, one broken rule each -------------------------------------
+
+    /** {@code stage} carrying {@code rules} and {@code exit} (FR1, FR2 of add-signal-transitions). */
+    private static StageDefinition withTransitions(StageDefinition stage, List<TransitionRule> rules, StageExit exit) {
+        new StageDefinition(stage.name(), stage.purpose(), stage.inputs(), stage.outputs(), stage.executor(),
+                stage.instructionsRef(), stage.verify(), stage.limits(), stage.advancement(), stage.allowsProtected(),
+                stage.decisions(), rules, exit)
+    }
+
+    private static TransitionRule enterRevise() {
+        new TransitionRule(new Signal('needs-revision'), 'revise', [SignalSource.STAGE] as Set, null, null)
+    }
+
+    /** FR3 of add-signal-transitions: a side stage that no rule and no exit leads to. */
+    private static PipelineDefinition unreachableSideModel() {
+        new PipelineDefinition(
+                SchemaVersionRule.SUPPORTED_VERSION, new AutonomyLimits(3),
+                validModel().stages(), null, [], [],
+                [
+                    withTransitions(stage('orphan', [], []), [], new StageExit.End())
+                ])
+    }
 
     private static PipelineDefinition externalCheckModel() {
         new PipelineDefinition(

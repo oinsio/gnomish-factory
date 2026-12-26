@@ -23,11 +23,12 @@ import java.util.Set;
  * <p>Problems are located {@link ConfigError}s naming the stage manifest and the block's
  * {@code executor.name} field ({@code verify[<i>].executor.name} for a judge's); an unknown name is
  * quoted with the declared set. Nothing is thrown (design D3 of load-pipeline-config). Error order
- * is deterministic: stages in pipeline order, within a stage its own block first, then its judge
+ * is deterministic: the main-line stages in pipeline order, then the side stages ({@link
+ * PipelineStages#all}), within a stage its own block first, then its judge
  * checks' in check order, then its decisions section's.
  *
  * <p>Implements FR9, FR10 of define-executor-contract; FR13, UX1 of extract-agent-round-runner; FR1
- * of add-decision-arbiter.
+ * of add-decision-arbiter; FR2 of add-signal-transitions.
  */
 public final class ExecutorReferenceRule {
 
@@ -47,7 +48,7 @@ public final class ExecutorReferenceRule {
             declared.add(declaration.name());
         }
         List<ConfigError> errors = new ArrayList<>();
-        for (StageDefinition stage : model.stages()) {
+        for (StageDefinition stage : PipelineStages.all(model)) {
             String manifest = "stages/%s/stage.yaml".formatted(stage.name());
             validateBlock(manifest, MechanismFieldErrors.STAGE_BLOCK, "stage", stage.executor(), declared, errors);
             List<VerifyCheck> checks = stage.verify();

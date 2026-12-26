@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.EntryReason
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -17,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.ParticipantUsage
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -27,8 +29,11 @@ import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -167,7 +172,8 @@ final class StatusReportReferenceFixture {
      * PipelineMismatch} (FR13 of define-executor-contract) — in the order their lines are committed
      * to {@code status-report-v1.escalations.reference.jsonl}. The {@code CannotExecute}
      * sample carries a denial: its serialized form is what pins FR2's additive field, and
-     * an empty list would pin nothing.
+     * an empty list would pin nothing. The {@code TransitionStopped} sample (FR7 of
+     * add-signal-transitions) carries two transitions of two sources, for the same reason.
      */
     static List<EscalationReport> referenceEscalations() {
         [
@@ -183,8 +189,21 @@ final class StatusReportReferenceFixture {
                         'paste.example.com:443/upload',
                         'kind=http method=POST'))
             ]),
-            new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 200000 reached'))
+            new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 200000 reached')),
+            referenceTransitionStopped()
         ]
+    }
+
+    /**
+     * A review whose {@code revise} rule spent its limit of two: the two transitions it took since
+     * the last human act, one on the stage's own signal and one on the arbiter's.
+     */
+    private static EscalationReport referenceTransitionStopped() {
+        def revise = new RuleRef('review', new Signal('revise'))
+        new EscalationReport.TransitionStopped(revise, EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 2, [
+            new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE)),
+            new StageVisit(4, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.ARBITER))
+        ])
     }
 
     /**

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.*
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 
@@ -139,7 +140,7 @@ final class ArbiterKillPoints {
             world.roundCommit(asking)
         } else if (index == 2) {
             def stop = asking.attempts().last().stop() as Stop.DecisionNeeded
-            world.store.apply(world.taskId, new RunCommand.ArbiterDecided(DecisionBuilder.consulted(STAGE, stop).get()))
+            world.store.apply(world.taskId, new RunCommand.ArbiterDecided(DecisionBuilder.consulted(STAGE, stop).get(), RuleFreeLaw.DEFINITION))
         }
     }
 

@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.RunRefusal
@@ -31,6 +32,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -204,6 +206,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         new EscalationReport.CannotExecute(UntrustedText.subprocess('adapter crashed'), []),
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale-stage'))),
         new EscalationReport.BudgetExhausted(UntrustedText.agent('bound')),
+        new EscalationReport.TransitionStopped(
+        new RuleRef('build', new Signal('again')), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 5, []),
     ].collectEntries { [(it.getClass()): it] }
 
     // FR9 of model-task-run-aggregate (design D8, D12): the routing of a returned park asks the park
@@ -526,7 +530,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
 
         then:
         _ * mechanics.resumeFrom(_, branch) >> answer
-        _ * mechanics.appendDecision(_, branch, _, 'go on') >> answer
+        _ * mechanics.appendDecision(_, branch, _, 'go on', _) >> answer
         def fault = thrown(IllegalStateException)
         fault.message == "the return of task PROJ-1 ${detail}".toString()
         0 * mechanics.resumeDecided(*_)

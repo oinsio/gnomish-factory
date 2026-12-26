@@ -180,7 +180,7 @@ class GitTaskRepositoryApproveCheckpointSpec extends Specification implements Ba
         then:
         def written = StateJsonMapper.readDto(runner.run(worktree(), 'show', 'HEAD:.gnomish-task/state.json').stdout())
         written.position() == new StatePositionDto.AtStage('atStage', 'verify')
-        written.visit() == new StateVisitDto(3, 'approved')
+        written.visit() == new StateVisitDto(3, 'approved', null)
         written.attempts()*.visit() == [2]
     }
 

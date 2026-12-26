@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 
@@ -82,8 +83,13 @@ record HostResumeMechanics(TakeResumeRunner resumeRunner, TaskGit git, Registere
     }
 
     @Override
-    public RunChange appendDecision(Path cloneDir, ResumeBootstrap branch, TaskState finalState, String decisionText) {
-        return resumeRunner.appendDecision(branch, finalState, decisionText);
+    public RunChange appendDecision(
+            Path cloneDir,
+            ResumeBootstrap branch,
+            TaskState finalState,
+            String decisionText,
+            PipelineDefinition definition) {
+        return resumeRunner.appendDecision(branch, finalState, decisionText, definition);
     }
 
     @Override

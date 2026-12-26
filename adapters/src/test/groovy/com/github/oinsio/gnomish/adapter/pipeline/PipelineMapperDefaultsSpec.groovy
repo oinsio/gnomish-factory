@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.pipeline
 
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
+import com.github.oinsio.gnomish.domain.pipeline.TransitionLimits
 import spock.lang.Specification
 
 /**
@@ -37,6 +38,16 @@ class PipelineMapperDefaultsSpec extends Specification implements PipelineMapper
         3 | null || 3 // default applies
         null | 5 || 5 // no default, override still wins
         null | null || 0 // both absent → 0 (StageSanityRule flags it)
+    }
+
+    // FR7 of add-signal-transitions: a config.yaml with no autonomy block configures neither
+    //     transition limit, so both take their defaults
+    def "a config with no autonomy block resolves the transition limits to their defaults"() {
+        when:
+        def definition = PipelineMapper.map(new ConfigDto('1', null), []).definition()
+
+        then:
+        definition.transitionLimits() == TransitionLimits.DEFAULTS
     }
 
     // Missing schemaVersion → blank string (SchemaVersionRule 4.1 reports it)

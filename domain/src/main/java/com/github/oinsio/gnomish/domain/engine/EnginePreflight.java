@@ -84,7 +84,7 @@ final class EnginePreflight {
         }
         if (!state.attempts().isEmpty() && state.attempts().getLast().stop() instanceof Stop.DecisionNeeded asked) {
             var journal = new AttemptJournal(ports.listener(), ports.persistence());
-            return switch (new DecisionTransition(ports, journal).resumed(context, state, stage, asked)) {
+            return switch (new DecisionTransition(ports, journal, definition).resumed(context, state, stage, asked)) {
                 case DecisionTransition.Next.Ended(var outcome) -> new Admission.Ended(outcome);
                 case DecisionTransition.Next.Answered(var answered, var reset) -> admitted(answered, reset, stage);
             };

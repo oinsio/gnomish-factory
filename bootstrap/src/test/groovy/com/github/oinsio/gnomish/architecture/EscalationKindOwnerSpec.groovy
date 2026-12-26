@@ -6,9 +6,9 @@ import spock.lang.Specification
 
 /**
  * Design D7 of fix-untruthful-operator-reports (as amended), D11 row 3: {@code EscalationKind} in
- * {@code :domain} is the one owner of the six escalation kinds' words, and the status document's and
+ * {@code :domain} is the one owner of the seven escalation kinds' words, and the status document's and
  * the state file's mappers and DTOs take the word from it. A scan of every module's production Java,
- * comments stripped, for the six words as string literals: the owner spells all six; the three words
+ * comments stripped, for the seven words as string literals: the owner spells all seven; the four words
  * only the escalation uses appear nowhere else; the three words other vocabularies share (the
  * attempt result, the round's stop, the check verdict) appear outside the owner only in the
  * allowlisted files of those vocabularies, each asserted to still spell one of them. The attempt
@@ -20,7 +20,7 @@ import spock.lang.Specification
  * with another kind's constant — is held by the identity features of {@code StatusEscalationKindSpec}
  * and {@code TaskEscalationMapperSpec}.
  *
- * <p>FR8 of fix-untruthful-operator-reports.
+ * <p>FR8 of fix-untruthful-operator-reports; FR7 of add-signal-transitions (the seventh kind).
  */
 class EscalationKindOwnerSpec extends Specification {
 
@@ -30,7 +30,8 @@ class EscalationKindOwnerSpec extends Specification {
     private static final List<String> ESCALATION_ONLY = [
         'attemptsExhausted',
         'pipelineMismatch',
-        'cannotExecute'
+        'cannotExecute',
+        'transitionStopped'
     ]
 
     private static final List<String> SHARED = [
@@ -71,7 +72,7 @@ class EscalationKindOwnerSpec extends Specification {
         }.keySet().sort()
     }
 
-    def "the owner is reached and spells all six words"() {
+    def "the owner is reached and spells all seven words"() {
         given:
         def code = scan()
 

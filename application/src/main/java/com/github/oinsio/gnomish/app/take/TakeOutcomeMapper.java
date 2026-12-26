@@ -81,7 +81,9 @@ public final class TakeOutcomeMapper {
      * Maps an {@link EscalationReport} kind to the park reason it implies (design D3):
      * {@code AttemptsExhausted}/{@code DecisionNeeded}/{@code BudgetExhausted} need a human
      * decision → {@link ParkReason#ESCALATION} (a reached bound, like a spent attempt limit, is
-     * resumed by the human's return, FR7 of define-executor-contract); {@code CannotVerify}/{@code CannotExecute}/{@code
+     * resumed by the human's return, FR7 of define-executor-contract), and so does {@code
+     * TransitionStopped}, whose next step a human decides (design D11 of add-signal-transitions);
+     * {@code CannotVerify}/{@code CannotExecute}/{@code
      * PipelineMismatch} need a fix followed by a bare retry → {@link ParkReason#INFRA}.
      * Exhaustive switch, no {@code default} arm.
      *
@@ -90,7 +92,8 @@ public final class TakeOutcomeMapper {
      * before rendering its real report, rather than mapping a whole {@link TakeResult} and
      * discarding everything but the reason — which would render the escalation twice.
      *
-     * <p>Implements FR18, D3 of add-tracker-port; FR11 of model-task-run-aggregate.
+     * <p>Implements FR18, D3 of add-tracker-port; FR11 of model-task-run-aggregate; FR7 of
+     * add-signal-transitions.
      *
      * @param report the escalation reason to classify; never null
      * @return the park reason that escalation kind implies; never null
@@ -103,6 +106,7 @@ public final class TakeOutcomeMapper {
             case EscalationReport.CannotExecute ignored -> ParkReason.INFRA;
             case EscalationReport.PipelineMismatch ignored -> ParkReason.INFRA;
             case EscalationReport.BudgetExhausted ignored -> ParkReason.ESCALATION;
+            case EscalationReport.TransitionStopped ignored -> ParkReason.ESCALATION;
         };
     }
 

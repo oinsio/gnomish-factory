@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.pipeline;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,6 +27,9 @@ import org.jspecify.annotations.Nullable;
  *   executor: { type: agent-cli, model: ... }
  *   rulesFile: stages/implement/decision-rules.md
  *   maxDecisions: 3
+ * on:                                # optional: transition rules, keyed by signal name
+ *   needs-revision: { goto: implement, by: [stage], limit: 3 }
+ * exit: review-plan                  # a side stage's exit: a stage or end
  * }</pre>
  *
  * <p>Every field is nullable at the wire level: missing required fields are
@@ -36,7 +40,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR1, FR2, FR4 (DTO shape), D2 of load-pipeline-config; FR2 of
  * harden-verification-integrity ({@code allows-protected}); FR1 of add-decision-arbiter ({@code
- * decisions}).
+ * decisions}); FR1, FR2 of add-signal-transitions ({@code on}, {@code exit}).
  *
  * @param purpose the stage purpose (§1), or {@code null} when omitted
  * @param inputs the input entries in declaration order (§2), or {@code null}
@@ -51,6 +55,11 @@ import org.jspecify.annotations.Nullable;
  *     harden-verification-integrity)
  * @param decisions the {@code decisions:} section, or {@code null} when the stage declares none (FR1
  *     of add-decision-arbiter)
+ * @param on the {@code on:} rules keyed by signal name in declaration order, or {@code null} when
+ *     the stage declares none (FR1 of add-signal-transitions); a key with no rule maps to {@code
+ *     null}, for the structural tier to report
+ * @param exit the raw {@code exit:} word, or {@code null} when the stage declares none (FR2 of
+ *     add-signal-transitions)
  */
 public record StageDto(
         @Nullable String purpose,
@@ -62,7 +71,36 @@ public record StageDto(
         @Nullable AutonomyDto autonomy,
         @Nullable String advancement,
         @Nullable @JsonProperty("allows-protected") Boolean allowsProtected,
-        @Nullable DecisionsDto decisions) {
+        @Nullable DecisionsDto decisions,
+        @Nullable Map<String, @Nullable TransitionRuleDto> on,
+        @Nullable String exit) {
+
+    /** A manifest that declares no {@code on:} rules and no {@code exit:}. */
+    public StageDto(
+            @Nullable String purpose,
+            @Nullable List<ArtifactInputDto> inputs,
+            @Nullable List<ArtifactOutputDto> outputs,
+            @Nullable ExecutorDto executor,
+            @Nullable String instructions,
+            @Nullable List<VerifyCheckDto> verify,
+            @Nullable AutonomyDto autonomy,
+            @Nullable String advancement,
+            @Nullable Boolean allowsProtected,
+            @Nullable DecisionsDto decisions) {
+        this(
+                purpose,
+                inputs,
+                outputs,
+                executor,
+                instructions,
+                verify,
+                autonomy,
+                advancement,
+                allowsProtected,
+                decisions,
+                null,
+                null);
+    }
 
     /** A manifest that declares no {@code decisions:} section. */
     public StageDto(

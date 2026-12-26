@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -15,6 +16,8 @@ import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -49,6 +52,8 @@ class ResumeDecisionGuardRuleSpec extends Specification {
         new EscalationReport.CannotExecute(UntrustedText.subprocess('agent crashed'), []),
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale'))),
         new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 1000')),
+        new EscalationReport.TransitionStopped(
+        new RuleRef('build', new Signal('again')), EscalationReport.TransitionStopped.Reason.TASK_LIMIT, 15, []),
     ]
 
     def "the kinds hold one report per permitted subclass"() {
@@ -131,6 +136,6 @@ class ResumeDecisionGuardRuleSpec extends Specification {
     private static boolean runRefuses(RecordedOutcome outcome, Position position) {
         def state = StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def run = new TaskRun(CONTEXT, state, outcome, null, false)
-        run.handle(new RunCommand.ReturnWithReply(DECISION)) instanceof RunChange.Refused
+        run.handle(new RunCommand.ReturnWithReply(DECISION, RuleFreeLaw.DEFINITION)) instanceof RunChange.Refused
     }
 }

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
 import com.github.oinsio.gnomish.domain.engine.Verdict;
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +51,22 @@ final class StatusLineFormatter {
                 "cannot execute: " + plane.render(cannotExecute.cause());
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 "budget exhausted: " + plane.render(budgetExhausted.bound());
+            case EscalationReport.TransitionStopped stopped ->
+                "transition stopped: stage "
+                        + plane.render(
+                                UntrustedText.branchDocument(stopped.rule().stage()))
+                        + ", signal "
+                        + plane.render(UntrustedText.branchDocument(
+                                stopped.rule().signal().name()))
+                        + ", " + stopReason(stopped.reason()) + " " + stopped.limit();
+        };
+    }
+
+    private static String stopReason(EscalationReport.TransitionStopped.Reason reason) {
+        return switch (reason) {
+            case RULE_LIMIT -> "rule limit";
+            case TASK_LIMIT -> "task limit";
+            case NO_PROGRESS -> "no progress, limit";
         };
     }
 

@@ -119,9 +119,9 @@ abstract class ProviderHoldVerdictSpecBase extends Specification {
         }
 
         @Override
-        TaskRun record(String taskId, Decision decision) {
+        TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
             recorded << decision
-            run.record(taskId, decision)
+            run.record(taskId, decision, definition)
         }
     }
 

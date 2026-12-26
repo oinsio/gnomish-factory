@@ -20,13 +20,15 @@ import spock.lang.TempDir
  *      (a RawStage with null text) — located on pipeline.yaml, naming the expected
  *      manifest path stages/<name>/stage.yaml;
  *   2. a dangling stage directory — a discovered directory whose name pipeline.yaml
- *      never references — located on stages/<name>/stage.yaml, naming the unreferenced
- *      stage.
+ *      lists in neither `stages` nor `side` — located on stages/<name>/stage.yaml, naming
+ *      the directory and saying to add it to one of the lists or delete it (D16 of
+ *      add-signal-transitions).
+ * A name under `side` is held to rule 1 like a main-line name, located at side[<name>].
  *
  * Deterministic order: missing-manifest errors first in pipeline order, then dangling
  * errors in discovered order (NFR-R1). Stage-name emptiness/uniqueness within
  * pipeline.yaml is a different concern (StageOrderRule, task 4.2).
- * Implements FR6 of load-pipeline-config.
+ * Implements FR6 of load-pipeline-config; FR2 of add-signal-transitions.
  */
 class StageConsistencySpec extends Specification implements GnomishTreeWriter {
 
@@ -49,7 +51,8 @@ class StageConsistencySpec extends Specification implements GnomishTreeWriter {
         new ConfigError(
                 "stages/${name}/stage.yaml".toString(),
                 "stages/${name}",
-                "dangling stage directory '${name}' is not referenced by pipeline.yaml".toString())
+                ("dangling stage directory '${name}' is in neither 'stages' nor 'side' of pipeline.yaml; " +
+                "add it to 'stages' or 'side', or delete it").toString())
     }
 
     def "an all-consistent pipeline yields no errors"() {
@@ -62,12 +65,12 @@ class StageConsistencySpec extends Specification implements GnomishTreeWriter {
         ]
 
         expect:
-        StageConsistency.check(names, discovered).isEmpty()
+        StageConsistency.check(names, [], discovered).isEmpty()
     }
 
     def "each single inconsistency yields its exact located error"() {
         when:
-        def errors = StageConsistency.check(names, discovered)
+        def errors = StageConsistency.check(names, [], discovered)
 
         then:
         errors == [expected]
@@ -91,7 +94,7 @@ class StageConsistencySpec extends Specification implements GnomishTreeWriter {
         ]
 
         expect: 'it is reported once, as dangling (rule 2), never as a missing manifest'
-        StageConsistency.check(names, discovered) == [dangling('orphan')]
+        StageConsistency.check(names, [], discovered) == [dangling('orphan')]
     }
 
     def "multiple mixed problems are all reported: missing-manifest first (pipeline order), then dangling (discovered order)"() {
@@ -105,7 +108,7 @@ class StageConsistencySpec extends Specification implements GnomishTreeWriter {
         ]
 
         when:
-        def errors = StageConsistency.check(names, discovered)
+        def errors = StageConsistency.check(names, [], discovered)
 
         then: 'missing manifests in pipeline order (plan, build), then dangling in discovered order'
         errors == [
@@ -116,9 +119,73 @@ class StageConsistencySpec extends Specification implements GnomishTreeWriter {
         ]
     }
 
+    private static ConfigError missingSideManifest(String name) {
+        new ConfigError(
+                'pipeline.yaml',
+                "side[${name}]",
+                "side stage '${name}' has no manifest; expected stages/${name}/stage.yaml".toString())
+    }
+
+    // Scenario: pipeline/pipeline-config / A stage directory in neither list is rejected
+    def "D16: a directory is consistent when listed under stages or under side, and dangling when under neither"() {
+        given: 'plan on the main line, revise-plan under side, and orphan under neither'
+        def discovered = [
+            withManifest('orphan'),
+            withManifest('plan'),
+            withManifest('revise-plan')
+        ]
+
+        when:
+        def errors = StageConsistency.check(['plan'], ['revise-plan'], discovered)
+
+        then: 'only orphan is reported, naming the directory and the two lists, or deletion'
+        errors == [dangling('orphan')]
+        errors[0].render().forConsole() ==
+                "stages/orphan/stage.yaml: stages/orphan: dangling stage directory 'orphan' is in neither " +
+                "'stages' nor 'side' of pipeline.yaml; add it to 'stages' or 'side', or delete it"
+    }
+
+    def "FR2: a side stage with #scenario is a located missing-manifest error on its side entry"() {
+        expect:
+        StageConsistency.check(['plan'], ['revise-plan'], [withManifest('plan')] + discovered) ==
+        [
+            missingSideManifest('revise-plan')
+        ]
+
+        where:
+        scenario | discovered
+        'no directory' | []
+        'a directory but no manifest' | [
+            withoutManifest('revise-plan')
+        ]
+    }
+
+    def "FR2: missing manifests are reported main line first, then side in side order, then dangling"() {
+        when:
+        def errors = StageConsistency.check(
+                ['plan', 'build'], ['z-side', 'a-side'], [withManifest('orphan')])
+
+        then:
+        errors == [
+            missingManifest('plan'),
+            missingManifest('build'),
+            missingSideManifest('z-side'),
+            missingSideManifest('a-side'),
+            dangling('orphan')
+        ]
+    }
+
+    def "FR2: a side name also on the main line or repeated under side is reported missing once, at its first place"() {
+        expect: 'the both-lists and duplicate-side errors belong to StructuralValidation; this check reports the gap once'
+        StageConsistency.check(['plan'], ['plan', 'fix', 'fix'], []) == [
+            missingManifest('plan'),
+            missingSideManifest('fix')
+        ]
+    }
+
     def "the returned list is immutable"() {
         when:
-        StageConsistency.check(['plan'], []).add(new ConfigError('x', 'y', 'z'))
+        StageConsistency.check(['plan'], [], []).add(new ConfigError('x', 'y', 'z'))
 
         then:
         thrown(UnsupportedOperationException)
@@ -138,7 +205,7 @@ class StageConsistencySpec extends Specification implements GnomishTreeWriter {
 
         when: 'the tree is read and reconciled'
         def raw = GnomishFiles.read(root)
-        def errors = StageConsistency.check(['plan'], raw.stages())
+        def errors = StageConsistency.check(['plan'], [], raw.stages())
 
         then: 'plan is a missing manifest and orphan is dangling'
         errors == [

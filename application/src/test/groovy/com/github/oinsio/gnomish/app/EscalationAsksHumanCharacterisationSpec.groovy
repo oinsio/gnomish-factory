@@ -11,11 +11,14 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Clock
@@ -56,6 +59,8 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
         new EscalationReport.CannotExecute(UntrustedText.subprocess('agent crashed'), []),
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale-stage'))),
         new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 1000')),
+        new EscalationReport.TransitionStopped(
+        new RuleRef('review', new Signal('needs-revision')), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 5, []),
     ].collectEntries { [(EscalationKind.word(it)): it] }
 
     /** Every kind there is: one per permitted subclass of the sealed report. */
@@ -69,6 +74,7 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
         (EscalationKind.CANNOT_EXECUTE) : ParkReason.INFRA,
         (EscalationKind.PIPELINE_MISMATCH) : ParkReason.INFRA,
         (EscalationKind.BUDGET_EXHAUSTED) : ParkReason.ESCALATION,
+        (EscalationKind.TRANSITION_STOPPED): ParkReason.ESCALATION,
     ]
 
     /** {@code TakeLoadedBranchRoutes.isEscalationDecision}: routed through the decision dialog. */
@@ -79,6 +85,7 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
         (EscalationKind.CANNOT_EXECUTE) : false,
         (EscalationKind.PIPELINE_MISMATCH) : false,
         (EscalationKind.BUDGET_EXHAUSTED) : true,
+        (EscalationKind.TRANSITION_STOPPED): true,
     ]
 
     /**
@@ -93,6 +100,7 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
         (EscalationKind.CANNOT_EXECUTE) : 'resumes',
         (EscalationKind.PIPELINE_MISMATCH) : 'internal-error',
         (EscalationKind.BUDGET_EXHAUSTED) : 'resumes',
+        (EscalationKind.TRANSITION_STOPPED): 'asks',
     ]
 
     private static final TaskContext CONTEXT =
@@ -157,7 +165,7 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
 
         when:
         def answer = answerOf {
-            resume.resume(RunRepositoryDouble.escalated(escalated), escalated, null)
+            resume.resume(RunRepositoryDouble.escalated(escalated), escalated, null, RuleFreeLaw.DEFINITION)
         }
 
         then:

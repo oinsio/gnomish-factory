@@ -29,6 +29,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.FixtureCommits
@@ -151,7 +152,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         repository.createTask(sampleContext(), baseCommit(), CONFIGURED_PIN, StartStates.at('implement'))
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then:
         def afterDecision = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -226,7 +227,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def before = gitOutput(bareDir, 'rev-list', '--count', refFor('PROJ-1')) as Integer
 
         when: 'the human answer is appended with the reset it implies'
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'exactly one commit was added — the two tree edits are one transition'
         (gitOutput(bareDir, 'rev-list', '--count', refFor('PROJ-1')) as Integer) == before + 1
@@ -265,7 +266,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         where:
         transition | writesState | write
         'decision append' | true | { GitObjectsTaskRepository r ->
-            r.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+            r.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
         'resumed commit' | true | { GitObjectsTaskRepository r ->
             r.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
@@ -375,7 +376,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
 
         then:
         gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) ==
@@ -389,7 +390,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
 
     def "FR25: a return with a reply throws when no branch exists for the taskId"() {
         when:
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('go', 'implement', 'op', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('go', 'implement', 'op', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then:
         thrown(GitTaskRepositoryException)
@@ -576,7 +577,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR25/M4: finishCleanup adds the cleanup commit removing .gnomish-task/ from the tip, history preserved"() {
         given: 'a task with an extra lifecycle commit before completion, to prove earlier history stays reachable'
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         def commitsBefore = commitCount()
 
         when:

@@ -35,6 +35,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
@@ -271,7 +272,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         } else {
             support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(
                             UntrustedText.agent('which?'), [UntrustedText.agent('a')])), TrackerWrite.NONE)
-            support.taskRepository().apply(TASK, new RunCommand.ReturnWithReply(new Decision('take a', null, null, null, DecisionScope.TASK)))
+            support.taskRepository().apply(TASK, new RunCommand.ReturnWithReply(new Decision('take a', null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
         taskTip()
     }

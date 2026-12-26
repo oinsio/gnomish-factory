@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
+import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import spock.lang.Specification
 
 /**
@@ -36,5 +38,24 @@ class AdvancementPositionAfterSpec extends Specification {
         AdvancementMode.AUTO | 'ship' | new Position.PipelineEnd() | new Position.PipelineEnd()
         AdvancementMode.MANUAL | 'test' | new Position.AwaitingApproval('test') | new Position.AtStage('ship')
         AdvancementMode.MANUAL | 'ship' | new Position.AwaitingApproval('ship') | new Position.PipelineEnd()
+    }
+
+    // FR2 of add-signal-transitions: a side stage with no exit is refused at load; one that reaches
+    //      the chooser regardless is an error, never a silent pipeline end
+    def "afterGate refuses a side stage that declares no exit"() {
+        given:
+        def side = AdvancementSignalSpec.stage('revise-plan', AdvancementMode.AUTO)
+        def definition = new PipelineDefinition('1',
+                new AutonomyLimits(3),
+                [
+                    AdvancementSignalSpec.stage('plan', AdvancementMode.AUTO)
+                ], null, [], [], [side])
+
+        when:
+        Advancement.afterGate(definition, side)
+
+        then:
+        def e = thrown(IllegalStateException)
+        e.message == "the side stage 'revise-plan' declares no exit"
     }
 }

@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -121,7 +122,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
         def answer = new Decision('postgres', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.apply(TASK, new RunCommand.ReturnWithReply(answer))
+        repository.apply(TASK, new RunCommand.ReturnWithReply(answer, RuleFreeLaw.DEFINITION))
 
         then: 'the visit is open again: no outcome at the tip'
         def record = recordAt('HEAD')

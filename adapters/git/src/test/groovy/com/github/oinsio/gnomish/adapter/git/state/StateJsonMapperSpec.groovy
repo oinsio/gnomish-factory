@@ -395,7 +395,7 @@ class StateJsonMapperSpec extends Specification {
         given:
         def mapper = TaskStateJson.mapper()
         def dto = new StateJsonDto(2, new StatePositionDto.AtStage("atStage", "implement"), 0, [],
-        new UsageSnapshotDto([:], new UsageCostDto(BigDecimal.ZERO, [:], true), 0, null), null, null, 0, new StateVisitDto(1, "started"))
+        new UsageSnapshotDto([:], new UsageCostDto(BigDecimal.ZERO, [:], true), 0, null), null, null, 0, new StateVisitDto(1, "started", null), null, null)
 
         when:
         def json = mapper.writeValueAsString(dto)

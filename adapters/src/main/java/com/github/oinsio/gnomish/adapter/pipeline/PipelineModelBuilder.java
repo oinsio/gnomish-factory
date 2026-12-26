@@ -6,7 +6,9 @@ import com.github.oinsio.gnomish.adapter.pipeline.StructuralParse.Ok;
 import com.github.oinsio.gnomish.app.TrackerSubsectionValidator;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineValidator;
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +28,8 @@ import org.jspecify.annotations.Nullable;
  * last, over the mapped stages, since it grades each check's settings by the
  * executor the mapper has just recorded; the http targets are then judged against the operator's
  * in-process egress scope ({@link ManifestTargetSeam}, FR17, design D16 of
- * migrate-verify-to-executor-contract).
+ * migrate-verify-to-executor-contract). Every per-stage check walks the side stages after the main
+ * line ({@link PipelineStages#all}, FR2 of add-signal-transitions): a side stage is a stage.
  *
  * <p>Implements FR1, FR3 of fix-oversized-adapters (D1): extracted from
  * {@link PipelineLoader} with identical {@code @Nullable} return semantics and
@@ -40,7 +43,8 @@ final class PipelineModelBuilder {
      * top-level files parsed, {@code pipeline.yaml} carries its {@code stages} key
      * (an <em>empty</em> list qualifies — the domain {@code StageOrderRule} must run
      * to report it and {@code SchemaVersionRule} to check the version), and every
-     * pipeline-named stage has a parsed DTO. When {@code config.yaml} or
+     * pipeline-named stage, of the main line and of the {@code side} list (FR2 of
+     * add-signal-transitions), has a parsed DTO. When {@code config.yaml} or
      * {@code pipeline.yaml} did not parse, or a named stage's manifest is absent or
      * unparseable, the model cannot be built and the model-dependent tiers are
      * skipped (D6); the earlier tiers' errors already explain why.
@@ -73,10 +77,12 @@ final class PipelineModelBuilder {
             return null;
         }
         List<StageEntry> entries = orderedEntries(pipelineNames, tree.stages());
-        if (entries == null) {
+        List<String> sideNames = value1.side();
+        List<StageEntry> sideEntries = orderedEntries(sideNames == null ? List.of() : sideNames, tree.stages());
+        if (entries == null || sideEntries == null) {
             return null;
         }
-        PipelineMapper.Result mapped = PipelineMapper.map(value, entries, connections);
+        PipelineMapper.Result mapped = PipelineMapper.map(value, entries, sideEntries, connections);
         errors.addAll(mapped.errors());
         errors.addAll(TrackerSeamValidator.validate(
                 "config.yaml", value.tracker(), trackerValidators, connections.profiles()));
@@ -86,11 +92,12 @@ final class PipelineModelBuilder {
         }
         errors.addAll(PipelineValidator.validate(model));
         errors.addAll(ProtectedDeclarations.check(model));
-        errors.addAll(ReferencedFiles.check(law, model.stages()));
+        List<StageDefinition> everyStage = PipelineStages.all(model);
+        errors.addAll(ReferencedFiles.check(law, everyStage));
         errors.addAll(AgentSettingsValidator.validate(model, agentSettings));
         errors.addAll(CommandSettingsValidator.validate(model));
-        errors.addAll(ExternalCheckSeamValidator.validate(model.stages(), checkProviders));
-        errors.addAll(ManifestTargetSeam.judge(model.stages(), connections.operator()));
+        errors.addAll(ExternalCheckSeamValidator.validate(everyStage, checkProviders));
+        errors.addAll(ManifestTargetSeam.judge(everyStage, connections.operator()));
         return model;
     }
 

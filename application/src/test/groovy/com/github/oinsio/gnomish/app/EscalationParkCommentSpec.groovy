@@ -175,4 +175,27 @@ class EscalationParkCommentSpec extends Specification {
                 TerminalOutcomeRender.renderEscalation(asked, ReportPlane.COMMENT) + '\n\nDecisions:\n')
         TerminalOutcomeRender.renderEscalation(asked, ReportPlane.COMMENT).contains("Consult history, the arbiter's decisions")
     }
+
+    // D11 of add-signal-transitions: the re-park of a stopped transition names the signals a human may give
+    def "FR7 of add-signal-transitions: a stopped transition's comment is its report, the Signal: lines, the decisions and the reply-required path"() {
+        when:
+        def comment = EscalationParkComment.compose(TransitionStoppedRenderSpec.STOPPED, TransitionStoppedRenderSpec.LAW, TWO, '')
+
+        then:
+        comment == TransitionStoppedRender.head(TransitionStoppedRenderSpec.STOPPED, ReportPlane.COMMENT) +
+                '\nA reply may name one of these signals on its first line:\nSignal: again\nSignal: rework' +
+                '\n\n' + DecisionLines.block(TWO, ReportPlane.COMMENT) +
+                '\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH
+    }
+
+    def "a comment composed with the law is the comment without it for a kind that names no signal: #report.class.simpleName"() {
+        expect:
+        EscalationParkComment.compose(report, TransitionStoppedRenderSpec.LAW, TWO, '') == EscalationParkComment.compose(report, TWO, '')
+
+        where:
+        report << [
+            QUESTION,
+            new EscalationReport.AttemptsExhausted(3)
+        ]
+    }
 }

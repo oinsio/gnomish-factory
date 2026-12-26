@@ -26,6 +26,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -97,14 +98,14 @@ class InMemoryLifecycleEventsSpec extends Specification {
         event | start | before | command
         'a reply on an escalation' | atStage() | [
             end(new RecordedOutcome.Escalated(QUESTION))
-        ] | new RunCommand.ReturnWithReply(REPLY)
+        ] | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)
         'a bare return of a spent limit' | atStage() | [
             end(new RecordedOutcome.Escalated(SPENT))
         ] | new RunCommand.ReturnWithoutReply()
         'a bare return of a question' | atStage() | [
             end(new RecordedOutcome.Escalated(QUESTION))
         ] | new RunCommand.ReturnWithoutReply()
-        "an arbiter's decision" | atStage() | [] | new RunCommand.ArbiterDecided(ARBITER)
+        "an arbiter's decision" | atStage() | [] | new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION)
         'an approval' | atGate() | [
             end(new RecordedOutcome.Paused('implement'))
         ] | new RunCommand.Approve(GATE, PIPELINE)
@@ -119,7 +120,7 @@ class InMemoryLifecycleEventsSpec extends Specification {
         def events = new InMemoryLifecycleEvents(CONTEXT, atStage(), medium)
 
         when:
-        def answer = events.apply(TASK, new RunCommand.ArbiterDecided(ARBITER)) as RunChange.Applied
+        def answer = events.apply(TASK, new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION)) as RunChange.Applied
 
         then:
         medium.lastState() == answer.run().state()
@@ -140,8 +141,8 @@ class InMemoryLifecycleEventsSpec extends Specification {
         medium.lastState().is(held)
 
         and: 'the next event reads the run as the last applied one left it'
-        events.apply(TASK, new RunCommand.ReturnWithReply(REPLY)) ==
-                runAfter(atStage(), [end(outcome)]).handle(new RunCommand.ReturnWithReply(REPLY))
+        events.apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) ==
+                runAfter(atStage(), [end(outcome)]).handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
 
         where:
         answer | outcome | command
@@ -156,8 +157,8 @@ class InMemoryLifecycleEventsSpec extends Specification {
         persistedBy.call(medium, recorded)
 
         expect:
-        events.apply(TASK, new RunCommand.ArbiterDecided(ARBITER)) ==
-                new TaskRun(CONTEXT, recorded, null, null, false).handle(new RunCommand.ArbiterDecided(ARBITER))
+        events.apply(TASK, new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION)) ==
+                new TaskRun(CONTEXT, recorded, null, null, false).handle(new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION))
 
         where:
         write | persistedBy
@@ -175,15 +176,15 @@ class InMemoryLifecycleEventsSpec extends Specification {
         def first = events.apply(TASK, end(new RecordedOutcome.Escalated(SPENT), TrackerWrite.NONE)) as RunChange.Applied
 
         when:
-        def second = events.apply(TASK, new RunCommand.ReturnWithReply(REPLY)) as RunChange.Applied
-        def third = events.apply(TASK, new RunCommand.ArbiterDecided(ARBITER)) as RunChange.Applied
+        def second = events.apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) as RunChange.Applied
+        def third = events.apply(TASK, new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION)) as RunChange.Applied
 
         then: 'the return consumed the outcome the first kept and carried its report'
-        second.run() == first.run().handle(new RunCommand.ReturnWithReply(REPLY)).run()
+        second.run() == first.run().handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)).run()
         second.run().lastEscalation() == SPENT
 
         and: 'the decision of the arbiter reads the reply the return kept, and the state it recorded'
-        third.run() == second.run().handle(new RunCommand.ArbiterDecided(ARBITER)).run()
+        third.run() == second.run().handle(new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION)).run()
         third.run().context().decisions() == [REPLY, ARBITER]
         medium.lastState() == third.run().state()
     }
@@ -213,13 +214,13 @@ class InMemoryLifecycleEventsSpec extends Specification {
         event | start | before | command | type
         'a return with no outcome' | atStage() | [] | new RunCommand.ReturnWithoutReply() | ResumedWriteRefusedException
         'an approval away from its gate' | atStage() | [] | new RunCommand.Approve(GATE, PIPELINE) | CheckpointApprovalRefusedException
-        'a reply on an abort' | atStage() | [end(ABORTED)] | new RunCommand.ReturnWithReply(REPLY) | ResumedWriteRefusedException
+        'a reply on an abort' | atStage() | [end(ABORTED)] | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION) | ResumedWriteRefusedException
         'a reply at a gate' | atGate() | [
             end(new RecordedOutcome.Paused('implement'))
-        ] | new RunCommand.ReturnWithReply(REPLY) | ResumedWriteRefusedException
+        ] | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION) | ResumedWriteRefusedException
         "an arbiter's decision on a parked run" | atStage() | [
             end(new RecordedOutcome.Escalated(SPENT))
-        ] | new RunCommand.ArbiterDecided(ARBITER) | ResumedWriteRefusedException
+        ] | new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION) | ResumedWriteRefusedException
     }
 
     def "FR14: an event of another task is a wiring fault and changes nothing"() {
@@ -227,7 +228,7 @@ class InMemoryLifecycleEventsSpec extends Specification {
         def events = new InMemoryLifecycleEvents(CONTEXT, atStage(), medium)
 
         when:
-        events.apply('T-2', new RunCommand.ArbiterDecided(ARBITER))
+        events.apply('T-2', new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION))
 
         then:
         def fault = thrown(IllegalArgumentException)

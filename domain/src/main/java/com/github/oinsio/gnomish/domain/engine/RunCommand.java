@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
  * receipt of a tracker write and the cleanup are steps of the delivery sequence: none of them is a
  * command. Rounds are recorded by the round writers, not here.
  *
- * <p>Implements FR9, FR14 of model-task-run-aggregate.
+ * <p>Implements FR9, FR14 of model-task-run-aggregate; FR6 of add-signal-transitions.
  */
 public sealed interface RunCommand
         permits RunCommand.ReturnWithReply,
@@ -18,21 +18,28 @@ public sealed interface RunCommand
                 RunCommand.End {
 
     /**
-     * A parked task returned with a human's reply (row 9 of the state table).
+     * A parked task returned with a human's reply (row 9 of the state table; rows 19 and 22 of
+     * add-signal-transitions when the reply gives a signal). It carries the pipeline definition, as
+     * {@link Approve} does, so {@link TaskRun#handle} can look up the rule of the reply's signal
+     * (design D7 of add-signal-transitions).
      *
      * @param decision the reply, recorded as a decision; never null
+     * @param definition the pinned pipeline the stage's rules are read from; never null
      */
-    record ReturnWithReply(Decision decision) implements RunCommand {}
+    record ReturnWithReply(Decision decision, PipelineDefinition definition) implements RunCommand {}
 
     /** A parked or aborted task returned with no reply (rows 10, 14 and 15 of the state table). */
     record ReturnWithoutReply() implements RunCommand {}
 
     /**
-     * The arbiter decided a stopped round of a live run (row 7 of the state table).
+     * The arbiter decided a stopped round of a live run (row 7 of the state table; row 17 of
+     * add-signal-transitions when the decision gives a signal). It carries the pipeline definition
+     * for the rule lookup, as {@link ReturnWithReply} does (design D7 of add-signal-transitions).
      *
      * @param decision the arbiter's decision; never null
+     * @param definition the pipeline the run drives, whose stage rules are read; never null
      */
-    record ArbiterDecided(Decision decision) implements RunCommand {}
+    record ArbiterDecided(Decision decision, PipelineDefinition definition) implements RunCommand {}
 
     /**
      * A human approved a gate (row 11 of the state table).

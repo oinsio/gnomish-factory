@@ -5,7 +5,7 @@ import spock.lang.Specification
 
 /**
  * EscalationReport as a sealed value hierarchy: an exhaustive switch handles all
- * six variants and equal components make equal reports (UX1, design D1).
+ * seven variants and equal components make equal reports (UX1, design D1).
  * Implements FR10 of add-stage-engine.
  *
  * <p>Per-variant construction and validation rules live in {@code EscalationReportSpec}.
@@ -16,9 +16,9 @@ class EscalationReportSealedSpec extends Specification {
         new CheckRef(0, UntrustedText.manifest('command:./gradlew build'))
     }
 
-    // FR10: EscalationReport is sealed — an exhaustive switch handles all six variants (FR7 of
-    //     define-executor-contract added BudgetExhausted)
-    def "an exhaustive switch over EscalationReport handles all six variants"() {
+    // FR10: EscalationReport is sealed — an exhaustive switch handles all seven variants (FR7 of
+    //     define-executor-contract added BudgetExhausted, FR7 of add-signal-transitions TransitionStopped)
+    def "an exhaustive switch over EscalationReport handles all seven variants"() {
         expect: 'each variant is matched to its own arm'
         describe(report) == expected
 
@@ -30,10 +30,11 @@ class EscalationReportSealedSpec extends Specification {
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('legacy'))) | 'mismatch: legacy'
         new EscalationReport.CannotExecute(UntrustedText.subprocess('boom'), []) | 'cannot-execute: boom'
         new EscalationReport.BudgetExhausted(UntrustedText.agent('tokens 1000')) | 'budget: tokens 1000'
+        EscalationKindSpec.SAMPLES[EscalationReport.TransitionStopped] | 'stopped: review'
     }
 
-    // FR7 of define-executor-contract: the report vocabulary is closed at six kinds
-    def "permits exactly the six report kinds"() {
+    // FR7 of define-executor-contract, FR7 of add-signal-transitions: the report vocabulary is closed at seven kinds
+    def "permits exactly the seven report kinds"() {
         expect:
         EscalationReport.permittedSubclasses*.simpleName as Set == [
             'AttemptsExhausted',
@@ -41,7 +42,8 @@ class EscalationReportSealedSpec extends Specification {
             'CannotVerify',
             'PipelineMismatch',
             'CannotExecute',
-            'BudgetExhausted'
+            'BudgetExhausted',
+            'TransitionStopped'
         ] as Set
     }
 
@@ -76,6 +78,8 @@ class EscalationReportSealedSpec extends Specification {
                 return 'cannot-execute: ' + ((EscalationReport.CannotExecute) report).cause()
             case EscalationReport.BudgetExhausted:
                 return 'budget: ' + ((EscalationReport.BudgetExhausted) report).bound()
+            case EscalationReport.TransitionStopped:
+                return 'stopped: ' + ((EscalationReport.TransitionStopped) report).rule().stage()
             default: throw new IllegalStateException('unreachable')
         }
     }

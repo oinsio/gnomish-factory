@@ -98,7 +98,7 @@ final class ContainerResumeOutcomes {
         var console = runner.assembly.dialogConsole();
         var resumption = new EscalationResume(
                         console, runner.assembly.timeEquipment().clock(), returnPath(order, taskJson))
-                .resume(support.taskRepository(), escalated, decision);
+                .resume(support.taskRepository(), escalated, decision, order.definition());
         PendingVerification pending = ContainerResumePreparation.prepare(
                 support,
                 order.discardWork(),

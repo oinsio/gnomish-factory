@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.port.RoundGate;
 import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.time.InstantSource;
 import java.util.List;
@@ -37,13 +38,16 @@ import java.util.List;
  * <p>A consult that throws could not be consulted. A decision append that throws ends the run as
  * {@link TaskOutcome.Aborted} (NFR-R1), its one line written by {@link
  * RoundFailures#decisionRecordFailed}. {@link EngineEvent.ArbiterConsulted} is emitted on the live
- * path before the round's commit; {@link #resumed} consults nothing and emits none (NFR-O1).
+ * path before the round's commit; {@link #resumed} consults nothing and emits none (NFR-O1). A
+ * decision whose signal moved the task emits {@link EngineEvent.TransitionTaken} after the decision
+ * commit, on the live path and on a roll-forward alike, since the transition is taken by that
+ * commit; a pickup after it applies nothing and emits none (NFR-O1 of add-signal-transitions).
  *
  * <p>The consult starts an executor, so the {@link RoundGate} is asked before it and told its outcome
  * (design D18 of add-subscription-limit-gate); {@link #resumed} asks nothing.
  *
  * <p>Implements FR4, FR5, FR6, NFR-C1, NFR-O1, NFR-R1, NFR-R2 of add-decision-arbiter; FR6 of add-stage-engine; FR4, FR8,
- * FR10 of add-subscription-limit-gate; FR14 of model-task-run-aggregate.
+ * FR10 of add-subscription-limit-gate; FR14 of model-task-run-aggregate; NFR-O1 of add-signal-transitions.
  */
 final class DecisionTransition {
 
@@ -53,19 +57,23 @@ final class DecisionTransition {
     private final DescribedExecutors described;
     private final InstantSource clock;
     private final RoundGate gate;
+    private final PipelineDefinition definition;
 
     /**
      * @param ports the run's collaborators: the decision-round port, the event listener, the
      *     described executors, the clock and the round port; never null
      * @param journal the run's round journal the asking round is committed through; never null
+     * @param definition the pipeline the run drives, handed with a decision to the port so the task
+     *     run can look up the rule of its signal (design D7 of add-signal-transitions); never null
      */
-    DecisionTransition(EnginePorts ports, AttemptJournal journal) {
+    DecisionTransition(EnginePorts ports, AttemptJournal journal, PipelineDefinition definition) {
         this.arbiter = ports.decisionRound();
         this.listener = ports.listener();
         this.journal = journal;
         this.described = ports.describedExecutors();
         this.clock = ports.time().clock();
         this.gate = ports.roundGate();
+        this.definition = definition;
     }
 
     /** Where a stopped round leads: the stage ends with an outcome, or continues answered. */
@@ -164,11 +172,15 @@ final class DecisionTransition {
         var decision = built.get();
         TaskRun applied;
         try {
-            applied = arbiter.record(context.taskId(), decision);
+            applied = arbiter.record(context.taskId(), decision, definition);
         } catch (RuntimeException ex) {
             RoundFailures.decisionRecordFailed(key, ex);
             return new Next.Ended(new TaskOutcome.Aborted(recorded, context, key, StackTraces.render(ex)));
         }
+        // NFR-O1 of add-signal-transitions: a decision whose signal moved the task (row 17) is
+        // announced once, after the decision commit landed it.
+        TransitionEvents.taken(context.taskId(), recorded, applied.state())
+                .ifPresent(taken -> Events.emit(listener, taken));
         return new Next.Answered(applied.context(), applied.state());
     }
 

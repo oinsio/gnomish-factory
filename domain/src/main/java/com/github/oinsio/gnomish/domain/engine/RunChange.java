@@ -5,7 +5,7 @@ package com.github.oinsio.gnomish.domain.engine;
  * D17 of model-task-run-aggregate). A writer lands an {@link Applied} run, lands nothing for {@link
  * Unchanged} and {@link Refused}, and a {@link StillAsked} return puts the question again.
  *
- * <p>Implements FR9, FR14 of model-task-run-aggregate.
+ * <p>Implements FR9, FR14 of model-task-run-aggregate; FR7 of add-signal-transitions.
  */
 public sealed interface RunChange
         permits RunChange.Applied, RunChange.Unchanged, RunChange.StillAsked, RunChange.Refused {
@@ -25,12 +25,14 @@ public sealed interface RunChange
     record Unchanged(TaskRun run) implements RunChange {}
 
     /**
-     * A bare return of a question: the question is still open and the run names no new state (row
-     * 15 of the state table).
+     * A bare return of an escalation a human must answer: the question is still open and the run
+     * names no new state (row 15 of the state table). The report is one {@link
+     * TaskRun#replyRequired} answers yes for: a {@link EscalationReport.DecisionNeeded} or a {@link
+     * EscalationReport.TransitionStopped} (design D11 of add-signal-transitions).
      *
-     * @param question the question the escalation asked; never null
+     * @param asking the escalation that asks; never null
      */
-    record StillAsked(EscalationReport.DecisionNeeded question) implements RunChange {}
+    record StillAsked(EscalationReport asking) implements RunChange {}
 
     /**
      * The run refuses the event and nothing changes.

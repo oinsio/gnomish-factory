@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.*
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -142,11 +143,11 @@ final class ArbiterSnapshotKillPoints {
                     }
 
                     @Override
-                    TaskRun record(String taskId, Decision decision) {
+                    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
                         // The task's one decision append, as ConsultRound#record makes it through the
                         // run's decision log, the run continuing from what the commit records (D17).
                         pickup.recorded << decision
-                        (pickup.world.store.apply(taskId, new RunCommand.ArbiterDecided(decision)) as RunChange.Applied).run()
+                        (pickup.world.store.apply(taskId, new RunCommand.ArbiterDecided(decision, definition)) as RunChange.Applied).run()
                     }
                 }
         pickup.world

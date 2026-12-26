@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Clock
@@ -82,7 +83,7 @@ class EscalationResumeSpec extends Specification {
         def escalated = new TaskOutcome.Escalated(BURNED, CONTEXT, report)
 
         when:
-        def resumption = resume.resume(RunRepositoryDouble.escalated(escalated), escalated, decision)
+        def resumption = resume.resume(RunRepositoryDouble.escalated(escalated), escalated, decision, RuleFreeLaw.DEFINITION)
 
         then: 'the state keeps its position, with the attempts reset, in the visit the decision or the bare return opens'
         resumption.state() == (decision == null ? BURNED.resumed() : BURNED.decided())
@@ -119,7 +120,7 @@ class EscalationResumeSpec extends Specification {
         def escalated = new TaskOutcome.Escalated(BURNED, CONTEXT, DECISION_NEEDED)
 
         when:
-        def resumption = resume.resume(RunRepositoryDouble.escalated(escalated), escalated, 'use postgres')
+        def resumption = resume.resume(RunRepositoryDouble.escalated(escalated), escalated, 'use postgres', RuleFreeLaw.DEFINITION)
 
         then:
         def answers = resumption.context().decisions().last().answers()
@@ -139,7 +140,7 @@ class EscalationResumeSpec extends Specification {
                 StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, ATTEMPTS_EXHAUSTED)
 
         when:
-        def resumption = resume.resume(RunRepositoryDouble.escalated(escalated), escalated, 'go on')
+        def resumption = resume.resume(RunRepositoryDouble.escalated(escalated), escalated, 'go on', RuleFreeLaw.DEFINITION)
 
         then:
         resumption.context().decisions() == [
@@ -162,7 +163,7 @@ class EscalationResumeSpec extends Specification {
         def repository = RunRepositoryDouble.escalated(escalated)
 
         when:
-        resume.resume(repository, escalated, 'go on')
+        resume.resume(repository, escalated, 'go on', RuleFreeLaw.DEFINITION)
 
         then:
         thrown(ResumedWriteRefusedException)
@@ -176,7 +177,7 @@ class EscalationResumeSpec extends Specification {
         def repository = RunRepositoryDouble.escalated(escalated)
 
         when:
-        resume.resume(repository, escalated, null)
+        resume.resume(repository, escalated, null, RuleFreeLaw.DEFINITION)
 
         then: 'the refusal carries the recorded escalation for the exit boundary'
         def refused = thrown(DecisionRequiredException)
@@ -195,13 +196,39 @@ class EscalationResumeSpec extends Specification {
         repository.commits == 0
     }
 
+    // D11 of add-signal-transitions: a stopped transition is still asked without a decision
+    // Scenario: pipeline/stage-engine / A bare return of a stopped transition leaves the question open
+    def "a stopped transition without a decision restates its report with the Signal: lines a human may give, and refuses"() {
+        given:
+        def report = TransitionStoppedRenderSpec.STOPPED
+        def escalated = new TaskOutcome.Escalated(BURNED, CONTEXT, report)
+        def repository = RunRepositoryDouble.escalated(escalated)
+
+        when:
+        resume.resume(repository, escalated, null, TransitionStoppedRenderSpec.LAW)
+
+        then:
+        def refused = thrown(DecisionRequiredException)
+        refused.outcome().is(escalated)
+
+        and: 'the report, the signals and the return-path line are printed once, and nothing else'
+        io.printed == [
+            TerminalOutcomeRender.escalated(report, TransitionStoppedRenderSpec.LAW, RETURN_PATH) + ConsoleIO.LINE_END
+        ]
+        io.printed.first().startsWith('Transition stopped: the rule limit (5) is reached.\nRule: stage build, signal again\n')
+        io.printed.first().contains('\nSignal: again\nSignal: rework\nTo continue: gnomish run')
+
+        and: 'nothing is written'
+        repository.commits == 0
+    }
+
     def "a PipelineMismatch cannot be resumed by any decision (#decision): it is an internal error"() {
         given:
         def escalated = new TaskOutcome.Escalated(BURNED, CONTEXT, PIPELINE_MISMATCH)
         def repository = RunRepositoryDouble.escalated(escalated)
 
         when:
-        resume.resume(repository, escalated, decision)
+        resume.resume(repository, escalated, decision, RuleFreeLaw.DEFINITION)
 
         then:
         def ex = thrown(InternalErrorException)
@@ -223,12 +250,12 @@ class EscalationResumeSpec extends Specification {
         def repository = RunRepositoryDouble.escalated(escalated)
 
         when:
-        def resumption = resume.resume(repository, escalated, decision)
+        def resumption = resume.resume(repository, escalated, decision, RuleFreeLaw.DEFINITION)
 
         then: 'one command, the one of the return, and one commit'
         repository.commands == (appends == 1
                 ? [
-                    new RunCommand.ReturnWithReply(new Decision('patch in place', 'build', 'operator', NOW, DecisionScope.TASK))
+                    new RunCommand.ReturnWithReply(new Decision('patch in place', 'build', 'operator', NOW, DecisionScope.TASK), RuleFreeLaw.DEFINITION)
                 ]
                 : [
                     new RunCommand.ReturnWithoutReply()
@@ -256,7 +283,7 @@ class EscalationResumeSpec extends Specification {
         def repository = new RunRepositoryDouble(new TaskRun(CONTEXT, BURNED, null, ATTEMPTS_EXHAUSTED, false))
 
         when:
-        resume.resume(repository, escalated, decision)
+        resume.resume(repository, escalated, decision, RuleFreeLaw.DEFINITION)
 
         then:
         thrown(ResumedWriteRefusedException)
@@ -277,7 +304,7 @@ class EscalationResumeSpec extends Specification {
         }
 
         when:
-        resume.resume(repository, escalated, null)
+        resume.resume(repository, escalated, null, RuleFreeLaw.DEFINITION)
 
         then:
         def fault = thrown(IllegalStateException)

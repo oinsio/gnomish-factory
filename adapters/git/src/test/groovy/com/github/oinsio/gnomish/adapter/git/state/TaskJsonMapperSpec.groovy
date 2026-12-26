@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.EntryReason
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -19,11 +20,16 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RuleRef
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -33,7 +39,7 @@ import spock.lang.Specification
  * Verifies {@link TaskJsonMapper} against the {@code task.json} v1 contract:
  * mapping FROM domain objects (TaskContext, Decision, RecordedOutcome, EscalationReport)
  * through the DTO tree and back, covering every sealed-type branch (all 4
- * RecordedOutcome kinds, all 5 EscalationReport kinds), plus null outcome/lastEscalation.
+ * RecordedOutcome kinds, all 7 EscalationReport kinds), plus null outcome/lastEscalation.
  * A task's birth goes through {@code birth}, which maps no outcome; every document that carries
  * one goes through {@code toDto(TaskRecord, TaskRun)} (design D17 of model-task-run-aggregate).
  *
@@ -196,6 +202,11 @@ class TaskJsonMapperSpec extends Specification {
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument("removed-stage"))) | new EscalationReportDto.PipelineMismatch("pipelineMismatch", "removed-stage", null)
         new EscalationReport.CannotExecute(UntrustedText.subprocess("adapter crashed"), []) | new EscalationReportDto.CannotExecute("cannotExecute", "adapter crashed", [])
         new EscalationReport.BudgetExhausted(UntrustedText.agent("token bound 1000")) | new EscalationReportDto.BudgetExhausted("budgetExhausted", "token bound 1000")
+        new EscalationReport.TransitionStopped(new RuleRef("review", new Signal("revise")), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 2, [
+            new StageVisit(3, VisitOpening.SIGNALLED, new EntryReason(new RuleRef("review", new Signal("revise")), SignalSource.HUMAN))
+        ]) | new EscalationReportDto.TransitionStopped("transitionStopped", new EscalationReportDto.Rule("review", "revise"), "ruleLimit", 2, [
+            new StateVisitDto(3, "signalled", new StateEntryReasonDto("review", "revise", "human"))
+        ])
     }
 
     def "round-trip: serialize then deserialize a full TaskJsonDto tree is equal"() {

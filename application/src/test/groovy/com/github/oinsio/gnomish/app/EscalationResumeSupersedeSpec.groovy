@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -47,7 +48,7 @@ class EscalationResumeSupersedeSpec extends Specification {
 
         when:
         def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
-            resumption = resume.resume(RunRepositoryDouble.escalated(ESCALATED), ESCALATED, decision)
+            resumption = resume.resume(RunRepositoryDouble.escalated(ESCALATED), ESCALATED, decision, RuleFreeLaw.DEFINITION)
         }
 
         then: 'the decision is appended after the three, its body the whole --decision'

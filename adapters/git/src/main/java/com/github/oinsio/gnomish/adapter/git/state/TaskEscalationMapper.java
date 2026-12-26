@@ -1,12 +1,18 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationKind;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
+import com.github.oinsio.gnomish.domain.engine.RuleRef;
+import com.github.oinsio.gnomish.domain.engine.StageVisit;
+import com.github.oinsio.gnomish.domain.engine.VisitOpening;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -33,15 +39,26 @@ import java.util.Objects;
  * them (D17 as amended at task 7.1b) — so both directions take that list. A document written before
  * either existed reads as a request with no consult and no spent cap.
  *
+ * <p>A stopped transition (FR7 of add-signal-transitions) is written whole: the rule, the reason's
+ * word ({@link EscalationReport.TransitionStopped.Reason#wire()}), the limit, and each transition as
+ * the visit it opened, through {@link StateVisitMapper}, the mapping {@code state.json} writes a visit
+ * with. Its read fails closed on a missing field, an unknown reason word or a transition no signal
+ * opened, as a malformed {@code task.json}.
+ *
  * <p>The {@code type} it writes is {@link EscalationKind#word(EscalationReport)}, the one owner of
  * the kind's word, which the status document's mapper writes too (design D7 of
  * fix-untruthful-operator-reports, as amended); the read keeps its switch over the DTO classes.
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR7 of define-executor-contract; NFR-O1, UX2 of
- * add-decision-arbiter; FR8 of fix-untruthful-operator-reports.
+ * add-decision-arbiter; FR8 of fix-untruthful-operator-reports; FR7 of add-signal-transitions.
  */
 @UntrustedExit
 final class TaskEscalationMapper {
+
+    private static final String TASK_FILE = EnvelopePaths.TASK_FILE;
+
+    /** Where a stopped transition's fields sit, named in a refusal: the report's kind. */
+    private static final String STOPPED = EscalationKind.TRANSITION_STOPPED;
 
     private TaskEscalationMapper() {}
 
@@ -95,6 +112,16 @@ final class TaskEscalationMapper {
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 new EscalationReportDto.BudgetExhausted(
                         EscalationKind.word(report), budgetExhausted.bound().raw());
+            case EscalationReport.TransitionStopped stopped ->
+                new EscalationReportDto.TransitionStopped(
+                        EscalationKind.word(report),
+                        new EscalationReportDto.Rule(
+                                stopped.rule().stage(), stopped.rule().signal().name()),
+                        stopped.reason().wire(),
+                        stopped.limit(),
+                        stopped.transitions().stream()
+                                .map(StateVisitMapper::toDto)
+                                .toList());
         };
     }
 
@@ -137,7 +164,41 @@ final class TaskEscalationMapper {
                         StateDenialMapper.fromDtos(cannotExecute.denials()));
             case EscalationReportDto.BudgetExhausted budgetExhausted ->
                 new EscalationReport.BudgetExhausted(UntrustedText.branchDocument(budgetExhausted.bound()));
+            case EscalationReportDto.TransitionStopped stopped -> transitionStopped(stopped);
         };
+    }
+
+    /**
+     * The stopped transition the document records: every field present, the reason a word {@link
+     * EscalationReport.TransitionStopped.Reason#fromWire} reads, and each transition a visit a signal
+     * opened, read as {@code state.json} reads a visit. Anything else fails closed, naming the field.
+     */
+    private static EscalationReport.TransitionStopped transitionStopped(EscalationReportDto.TransitionStopped dto) {
+        var rule = StateVisitMapper.present(dto.rule(), TASK_FILE, STOPPED + ".rule");
+        var reason = EscalationReport.TransitionStopped.Reason.fromWire(
+                        StateVisitMapper.present(dto.reason(), TASK_FILE, STOPPED + ".reason"))
+                .orElseThrow(() -> new MalformedStateFileException(TASK_FILE, STOPPED + ".reason names no reason"));
+        var recorded = StateVisitMapper.present(dto.transitions(), TASK_FILE, STOPPED + ".transitions");
+        var transitions = new ArrayList<StageVisit>();
+        for (int i = 0; i < recorded.size(); i++) {
+            transitions.add(transition(recorded.get(i), STOPPED + ".transitions[" + i + "]"));
+        }
+        return new EscalationReport.TransitionStopped(
+                new RuleRef(
+                        StateVisitMapper.present(rule.stage(), TASK_FILE, STOPPED + ".rule.stage"),
+                        new Signal(StateVisitMapper.present(rule.signal(), TASK_FILE, STOPPED + ".rule.signal"))),
+                reason,
+                dto.limit(),
+                transitions);
+    }
+
+    /** One transition of a stopped report: a visit, refused unless a signal opened it. */
+    private static StageVisit transition(StateVisitDto dto, String field) {
+        StageVisit visit = StateVisitMapper.fromDto(dto, TASK_FILE, field);
+        if (visit.opening() != VisitOpening.SIGNALLED) {
+            throw new MalformedStateFileException(TASK_FILE, field + " is not a visit a signal opened");
+        }
+        return visit;
     }
 
     /**

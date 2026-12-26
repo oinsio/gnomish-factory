@@ -162,10 +162,11 @@ class StatusReportSpec extends Specification {
         report.outcome() == null
     }
 
-    // FR7 of define-executor-contract: every one of the six report kinds surfaces as recorded — the
-    //     kinds are named, so a seventh fails here until the report and its renders know it
+    // FR7 of define-executor-contract: every one of the seven report kinds surfaces as recorded — the
+    //     kinds are named, so a new one fails here until the report and its renders know it (the
+    //     corpus gains TransitionStopped with its status form, task 4.2 of add-signal-transitions)
     // Scenario: observability/status-report / The last escalation and the last decision
-    def "surfaces each of the six escalation kinds: #escalation.class.simpleName"() {
+    def "surfaces each of the escalation kinds: #escalation.class.simpleName"() {
         expect:
         StatusReport.build(context(), StartStates.at('implement'), escalation, null, []).lastEscalation() == escalation
 
@@ -176,7 +177,8 @@ class StatusReportSpec extends Specification {
             'CannotVerify',
             'PipelineMismatch',
             'CannotExecute',
-            'BudgetExhausted'
+            'BudgetExhausted',
+            'TransitionStopped'
         ] as Set
 
         where:

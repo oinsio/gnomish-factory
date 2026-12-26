@@ -32,6 +32,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
@@ -108,7 +109,7 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
         def repository = repositoryOver(clone)
         repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('build'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options()))), TrackerWrite.OWED))
-        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('refactor', null, null, null, DecisionScope.TASK)))
+        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('refactor', null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         push(clone)
         String answered = tip(origin)
         def next = source.openRound(request)

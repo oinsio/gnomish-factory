@@ -15,44 +15,44 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 
 ## 1. The law's model
 
-- [ ] 1.1 Add the value types signal, signal source and transition rule to `D/pipeline`, the
+- [x] 1.1 Add the value types signal, signal source and transition rule to `D/pipeline`, the
       rules and the exit to `StageDefinition`, and the side list to `PipelineDefinition` (D1, D2;
       FR1, FR2). Verify: `TransitionRuleSpec`, with a round-trip of every source word from
       `values()`.
-- [ ] 1.2 Parse `on:`, `exit:`, `side:` and `optional:` in `P/StructuralValidation`,
+- [x] 1.2 Parse `on:`, `exit:`, `side:` and `optional:` in `P/StructuralValidation`,
       `P/StageDefinitionMapper` and `P/PipelineMapper`; resolve the two limits beside the attempt
       limit (D1, D2, D6; FR1, FR2, FR7). Verify: the scenarios of "Stage manifests declare
       transition rules", "Transition limits resolve like the attempt limit" and "Stage order is
       declared, not derived".
-- [ ] 1.3 Change `P/StageConsistency.java:68-85` from "every directory is in the list" to "in
+- [x] 1.3 Change `P/StageConsistency.java:68-85` from "every directory is in the list" to "in
       `stages` or in `side`" (D16). Verify: the scenario "A stage directory in neither list is
       rejected".
 
 ## 2. The load checks
 
-- [ ] 2.1 Write `TransitionGraphRule` in `D/pipeline` with the four graph checks of D3 and add it
+- [x] 2.1 Write `TransitionGraphRule` in `D/pipeline` with the four graph checks of D3 and add it
       to `PipelineValidator` (`D/pipeline/PipelineValidator.java:72-79`) (FR3, NFR-P1, UX1).
       Verify: the five scenarios of "The transition graph is refused when it is provably broken",
       each asserting the three parts of the error text.
-- [ ] 2.2 Replace the positional test of `ArtifactGraphRule` (`D/pipeline/ArtifactGraphRule.java:126-143`)
+- [x] 2.2 Replace the positional test of `ArtifactGraphRule` (`D/pipeline/ArtifactGraphRule.java:126-143`)
       with the path walk of D4 (FR4). Duties of the removed test, each with its carrier: an
       unknown output id (kept, same error); a self-reference (kept); a later producer (now legal
       for an optional input, an error for a required one through the path walk). Verify: all
       scenarios of "Artifact references by identifier", old and new.
-- [ ] 2.3 Extend `PipelineValidatorRulesSpec` to list the rules the validator runs (D16). Verify:
+- [x] 2.3 Extend `PipelineValidatorRulesSpec` to list the rules the validator runs (D16). Verify:
       the spec fails when a rule is removed from the list.
 
 ## 3. Transitions in the domain
 
-- [ ] 3.1 Add the transition counts to `TaskState` (per rule, task, lifetime) with the reset on a
+- [x] 3.1 Add the transition counts to `TaskState` (per rule, task, lifetime) with the reset on a
       human act, and the `signalled` opening with its reason to the visit; rows 17 to 23 are
       answers of `TaskRun.handle`, and `RunCommand.ReturnWithReply` and `RunCommand.ArbiterDecided`
       gain the pipeline definition (D6, D7; FR6, FR7, FR8). Verify: `TransitionCountsSpec` for rows 13, 17, 19, 21 and 22 of the state table and for the
       three resets.
-- [ ] 3.2 Extend `Advancement` to choose a position for a stage, an event and a signal, returning
+- [x] 3.2 Extend `Advancement` to choose a position for a stage, an event and a signal, returning
       a chosen position or a refusal that names the limit (D1, D6, D16). Verify:
       `AdvancementSignalSpec`, one feature per row 2 and 13 to 23.
-- [ ] 3.3 Add `TransitionStopped` to `EscalationReport` and its word to `EscalationKind`. Give it
+- [x] 3.3 Add `TransitionStopped` to `EscalationReport` and its word to `EscalationKind`. Give it
       its answer in the two owners of `model-task-run-aggregate`, design D8: `TaskRun.replyRequired`
       answers yes and `TakeOutcomeMapper.parkReason` answers `ESCALATION`. Widen
       `RunChange.StillAsked` to carry the escalation report that asks, and print the
@@ -60,16 +60,16 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
       `A/app/TakeDecisionResume` (D11; FR7). Verify: `EscalationKindSpec`, `TaskRunSpec` and
       `ReturnRuleParkReasonSpec`, each over the permitted subclasses of `EscalationReport`; the
       scenario "A bare return of a stopped transition leaves the question open".
-- [ ] 3.4 Add the engine events `TransitionTaken` and `TransitionRefused` and their operator lines
+- [x] 3.4 Add the engine events `TransitionTaken` and `TransitionRefused` and their operator lines
       with new catalogue codes (NFR-O1). Verify: the scenarios of "Every transition leaves an
       operator line"; the log-catalogue gate.
 
 ## 4. The wire forms
 
-- [ ] 4.1 Map `transitions`, the `signalled` visit and `pendingSignal` in `G/state/StateJsonMapper`,
+- [x] 4.1 Map `transitions`, the `signalled` visit and `pendingSignal` in `G/state/StateJsonMapper`,
       omitted when empty (D7, D12; FR6, FR11, NFR-R3). Verify: the scenarios of both requirements
       of the `git/git-task-persistence` delta; M4 as a golden comparison on the reference run.
-- [ ] 4.2 Add the new escalation kind to `G/state/EscalationReportDto` and
+- [x] 4.2 Add the new escalation kind to `G/state/EscalationReportDto` and
       `A/status/json/EscalationDto`, through `EscalationKind` (D15). Verify: the scenario "Every
       escalation kind word survives the wire" and `EscalationKindOwnerSpec`.
 - [ ] 4.3 Show the visit and the counts in the status JSON and text (FR16, UX4). Verify: the three

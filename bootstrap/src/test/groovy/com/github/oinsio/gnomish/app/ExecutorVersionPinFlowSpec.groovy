@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -98,7 +99,7 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
         def bootstrap = runner.bootstrap(cloneDir, 'PROJ-1')
 
         when: 'the human answers, the attempts reset, and the executor now describes version 2'
-        def decided = (runner.appendDecision(bootstrap, escalated, 'go ahead') as RunChange.Applied).run()
+        def decided = (runner.appendDecision(bootstrap, escalated, 'go ahead', RuleFreeLaw.DEFINITION) as RunChange.Applied).run()
         def result = runner.resumeDecided(
                 resumeOrder(law(describing('version-2'))), bootstrap, decided.context(), decided.state())
 

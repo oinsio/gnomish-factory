@@ -26,6 +26,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Instant
@@ -80,7 +81,7 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
             case 'decision':
                 create(implement)
                 repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
-                repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+                repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
                 break
             case 'approval':
                 create(gated())

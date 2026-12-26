@@ -40,6 +40,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -64,10 +65,10 @@ class ConsultRoundRecordSpec extends ConsultRoundSpecBase {
         def dialect = new FakeDialect()
 
         when:
-        def run = consults(onHost(dialect), dialect, PipelineLaw.ofContent(['rules.md': RULES])).record('TASK-1', DECISION)
+        def run = consults(onHost(dialect), dialect, PipelineLaw.ofContent(['rules.md': RULES])).record('TASK-1', DECISION, RuleFreeLaw.DEFINITION)
 
         then:
-        1 * decisionLog.apply('TASK-1', new RunCommand.ArbiterDecided(DECISION)) >> new RunChange.Applied(APPLIED)
+        1 * decisionLog.apply('TASK-1', new RunCommand.ArbiterDecided(DECISION, RuleFreeLaw.DEFINITION)) >> new RunChange.Applied(APPLIED)
         0 * decisionLog._
         agentLaunches.isEmpty()
 
@@ -83,7 +84,7 @@ class ConsultRoundRecordSpec extends ConsultRoundSpecBase {
         def logs = LogCaptureSupport.attach('com.github.oinsio.gnomish.domain.engine.RoundFailures', Level.WARN)
 
         when: 'recording a decision on it'
-        consult.record('TASK-1', DECISION)
+        consult.record('TASK-1', DECISION, RuleFreeLaw.DEFINITION)
 
         then: 'it refuses'
         def refused = thrown(IllegalStateException)
@@ -99,8 +100,8 @@ class ConsultRoundRecordSpec extends ConsultRoundSpecBase {
                     }
 
                     @Override
-                    TaskRun record(String taskId, Decision decision) {
-                        consult.record(taskId, decision)
+                    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
+                        consult.record(taskId, decision, definition)
                     }
                 }
         def outcome = new Engine().run(pipeline(), TASK_CONTEXT, StartStates.at('plan'), new FakeWorkspace(), ports(executor, arbiter))

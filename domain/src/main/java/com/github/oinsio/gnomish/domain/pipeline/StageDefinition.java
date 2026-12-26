@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * constructor.
  *
  * <p>Implements FR2 of load-pipeline-config; FR2 of harden-verification-integrity (the {@code
- * allowsProtected} field); FR1 of add-decision-arbiter (the {@code decisions} field).
+ * allowsProtected} field); FR1 of add-decision-arbiter (the {@code decisions} field); FR1, FR2 of
+ * add-signal-transitions (the {@code transitionRules} and {@code exit} fields).
  *
  * @param name the stage name, unique across the pipeline (uniqueness validated
  *     by task 4.2, not here)
@@ -48,6 +49,12 @@ import org.jspecify.annotations.Nullable;
  *     judged at load, not here
  * @param decisions the stage's arbiter section (FR1 of add-decision-arbiter), or {@code null} when
  *     the manifest declares none: decision rounds then park for a human
+ * @param transitionRules the stage's {@code on:} rules in declaration order, empty when it
+ *     declares none (FR1 of add-signal-transitions); copied and unmodifiable
+ * @param exit the stage's declared {@code exit:}, or {@code null} when it declares none, as a
+ *     main-line stage does: its exit is then the next stage of the main line (FR2 of
+ *     add-signal-transitions); that a side stage declares one and a main-line stage none is judged
+ *     at load, not here
  */
 public record StageDefinition(
         String name,
@@ -60,12 +67,44 @@ public record StageDefinition(
         AutonomyLimits limits,
         AdvancementMode advancement,
         boolean allowsProtected,
-        @Nullable DecisionsSection decisions) {
+        @Nullable DecisionsSection decisions,
+        List<TransitionRule> transitionRules,
+        @Nullable StageExit exit) {
 
     public StageDefinition {
         inputs = List.copyOf(inputs);
         outputs = List.copyOf(outputs);
         verify = List.copyOf(verify);
+        transitionRules = List.copyOf(transitionRules);
+    }
+
+    /** A stage that declares no {@code on:} rules and no {@code exit:} (FR1, FR2 of add-signal-transitions). */
+    public StageDefinition(
+            String name,
+            String purpose,
+            List<ArtifactInput> inputs,
+            List<ArtifactOutput> outputs,
+            Executor executor,
+            String instructionsRef,
+            List<VerifyCheck> verify,
+            AutonomyLimits limits,
+            AdvancementMode advancement,
+            boolean allowsProtected,
+            @Nullable DecisionsSection decisions) {
+        this(
+                name,
+                purpose,
+                inputs,
+                outputs,
+                executor,
+                instructionsRef,
+                verify,
+                limits,
+                advancement,
+                allowsProtected,
+                decisions,
+                List.of(),
+                null);
     }
 
     /** A stage that does not declare {@code allows-protected} (FR2 of harden-verification-integrity). */

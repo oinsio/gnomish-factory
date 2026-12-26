@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -9,7 +10,7 @@ import spock.lang.Specification
  * is a persisted format, so this table is the record of it, and a rename fails here before it
  * reaches a branch a later reader must still read.
  *
- * <p>FR8 of fix-untruthful-operator-reports.
+ * <p>FR8 of fix-untruthful-operator-reports; FR7 of add-signal-transitions.
  */
 class EscalationKindSpec extends Specification {
 
@@ -23,9 +24,11 @@ class EscalationKindSpec extends Specification {
         new MismatchCause.StaleStage(UntrustedText.branchDocument('legacy'))),
         (EscalationReport.CannotExecute) : new EscalationReport.CannotExecute(UntrustedText.subprocess('boom'), []),
         (EscalationReport.BudgetExhausted) : new EscalationReport.BudgetExhausted(UntrustedText.agent('tokens 1000')),
+        (EscalationReport.TransitionStopped) : new EscalationReport.TransitionStopped(
+        new RuleRef('review', new Signal('needs-revision')), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 5, []),
     ]
 
-    // FR8: a seventh kind without a sample fails here
+    // FR8: a new kind without a sample fails here
     def "the samples cover every permitted kind of EscalationReport"() {
         expect:
         SAMPLES.keySet() == EscalationReport.permittedSubclasses as Set
@@ -45,10 +48,11 @@ class EscalationKindSpec extends Specification {
         EscalationReport.PipelineMismatch | EscalationKind.PIPELINE_MISMATCH || 'pipelineMismatch'
         EscalationReport.CannotExecute | EscalationKind.CANNOT_EXECUTE || 'cannotExecute'
         EscalationReport.BudgetExhausted | EscalationKind.BUDGET_EXHAUSTED || 'budgetExhausted'
+        EscalationReport.TransitionStopped | EscalationKind.TRANSITION_STOPPED || 'transitionStopped'
     }
 
     // FR8: two kinds never share a word, so a reader can tell them apart
-    def "the six words are distinct"() {
+    def "the seven words are distinct"() {
         expect:
         SAMPLES.values().collect { EscalationKind.word(it) } as Set == [
             'attemptsExhausted',
@@ -56,7 +60,8 @@ class EscalationKindSpec extends Specification {
             'cannotVerify',
             'pipelineMismatch',
             'cannotExecute',
-            'budgetExhausted'
+            'budgetExhausted',
+            'transitionStopped'
         ] as Set
     }
 

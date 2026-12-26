@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.port.DecisionRound;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorSettings;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.executorcontract.Bounds;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorName;
@@ -101,8 +102,8 @@ final class ConsultRound implements DecisionRound {
     }
 
     @Override
-    public TaskRun record(String taskId, Decision decision) {
-        return decisions.record(taskId, decision);
+    public TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
+        return decisions.record(taskId, decision, definition);
     }
 
     @Override

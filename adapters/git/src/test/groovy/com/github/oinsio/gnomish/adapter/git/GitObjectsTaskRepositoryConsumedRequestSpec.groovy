@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -108,10 +109,10 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
         def decision = new Decision('proceed', 'implement', 'op', null, DecisionScope.TASK)
         switch (kind) {
             case 'decision':
-                repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision))
+                repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
                 break
             case 'arbiter decision':
-                repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision))
+                repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision, RuleFreeLaw.DEFINITION))
                 break
             case 'approval':
                 repository.apply('PROJ-1', new RunCommand.Approve(GATE, PassPipelines.gated('implement')))

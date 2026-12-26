@@ -37,6 +37,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.status.Outcome
 import com.github.oinsio.gnomish.status.StatusReport
@@ -106,7 +107,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         // FR4 of harden-task-branch-contract: the decision's own commit carries the attempt-counter
         // reset, so the round the answered stage then runs is what puts the reference state back on
         // the branch — the same order a real resume writes these commits in.
-        taskRepository.apply(taskId, new RunCommand.ReturnWithReply(context.decisions().first()))
+        taskRepository.apply(taskId, new RunCommand.ReturnWithReply(context.decisions().first(), RuleFreeLaw.DEFINITION))
         def trace = new ToolTrace(new AttemptKey(taskId, 'implement', 1), [
             new ToolCall(0, 'Edit', Instant.parse('2026-07-16T14:35:10Z'), Duration.ofMillis(2100))
         ])

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.pipeline
 
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
+import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -16,10 +17,12 @@ import spock.lang.TempDir
  * needs, so no sibling rule fires alongside it.
  *
  * <p>Covered: empty stage list; duplicate stage name; duplicate output id; a
- * dangling internal reference (no producer); a forward reference (produced by a
- * later stage); and a self reference.
+ * dangling internal reference (no producer); a forward reference (a required input
+ * produced only by a later stage, so on no path to its stage); the same reference
+ * declared optional, which loads; a rule that skips the only producer of a required
+ * input; and a self reference.
  *
- * <p>M2 / UX1 / UX2 — FR3, FR4, FR6 of load-pipeline-config.
+ * <p>M2 / UX1 / UX2 — FR3, FR4, FR6 of load-pipeline-config; FR4 of add-signal-transitions.
  */
 class InvalidOrderDagBatterySpec extends Specification implements InvalidFixtureSupport {
 
@@ -113,7 +116,7 @@ outputs:
 
         then:
         errors == [
-            new ConfigError('stages/plan/stage.yaml', 'inputs[selfie]', "internal input references output id 'selfie', which is produced by stage 'plan' itself; the producer must be an earlier stage")
+            new ConfigError('stages/plan/stage.yaml', 'inputs[selfie]', "internal input references output id 'selfie', which is produced by stage 'plan' itself; the producer must be another stage")
         ]
     }
 
@@ -134,7 +137,57 @@ outputs:
 
         then:
         errors == [
-            new ConfigError('stages/plan/stage.yaml', 'inputs[late]', "internal input references output id 'late', which is first produced by later stage 'build'; the producer must be an earlier stage")
+            new ConfigError('stages/plan/stage.yaml', 'inputs[late]', "required internal input 'late' of stage 'plan' has no producer on the path 'plan': only stage 'build' produces it; mark the input 'optional: true', or declare a producer of 'late' on that path")
+        ]
+    }
+
+    // Scenario: pipeline/pipeline-config / An optional input may be produced by a later stage
+    def "FR4 of add-signal-transitions: the same later producer is accepted for an optional input"() {
+        given: 'plan reads late optionally; build, later in the main line, produces it'
+        writeTwoStageTree('''\
+inputs:
+  - kind: internal
+    producerOutputId: late
+    optional: true
+''', '''\
+outputs:
+  - id: late
+''')
+
+        expect:
+        PipelineLoader.load(root, [:], TrackerValidatorStub.acceptingGithubActions()) instanceof LoadOutcome.Loaded
+    }
+
+    // Scenario: pipeline/pipeline-config / A required input with no producer on one path is rejected
+    def "FR4 of add-signal-transitions: a rule that skips the only producer of a required input yields the path error"() {
+        given: 'plan may jump to ship past build, the only producer of binary, which ship requires'
+        write('config.yaml', 'schemaVersion: "1"\nautonomy:\n  attemptLimit: 2\n')
+        write('pipeline.yaml', 'stages:\n  - plan\n  - build\n  - ship\n')
+        write('stages/plan/stage.yaml', stageManifest('plan', '''\
+on:
+  trivial:
+    goto: ship
+    by: [stage]
+'''))
+        write('stages/build/stage.yaml', stageManifest('build', '''\
+outputs:
+  - id: binary
+'''))
+        write('stages/ship/stage.yaml', stageManifest('ship', '''\
+inputs:
+  - kind: internal
+    producerOutputId: binary
+'''))
+        ['plan', 'build', 'ship'].each {
+            write("stages/${it}/instructions.md", "${it} it\n")
+        }
+
+        when:
+        def errors = loadInvalid()
+
+        then: 'one error naming ship, binary, the path and the two ways out'
+        errors == [
+            new ConfigError('stages/ship/stage.yaml', 'inputs[binary]', "required internal input 'binary' of stage 'ship' has no producer on the path 'plan' -> 'ship': only stage 'build' produces it; mark the input 'optional: true', or declare a producer of 'binary' on that path")
         ]
     }
 

@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -59,7 +60,7 @@ class DecisionScopeMediaSpec extends Specification implements BareGitRepoFixture
         def repository = new GitTaskRepository(new GitProcessRunner(), registered, ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(context(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), state())
         decisions.each {
-            repository.apply('PROJ-1', new RunCommand.ArbiterDecided(it))
+            repository.apply('PROJ-1', new RunCommand.ArbiterDecided(it, RuleFreeLaw.DEFINITION))
         }
         gitOutput(registered.worktrees().resolve('PROJ-1'), 'show', 'HEAD:' + TASK_JSON)
     }
@@ -81,7 +82,7 @@ class DecisionScopeMediaSpec extends Specification implements BareGitRepoFixture
         repository.createTask(context(), TaskStart.commit(bareDir, 'refs/heads/base'),
                 new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), state())
         decisions.each {
-            repository.apply('PROJ-1', new RunCommand.ArbiterDecided(it))
+            repository.apply('PROJ-1', new RunCommand.ArbiterDecided(it, RuleFreeLaw.DEFINITION))
         }
         gitOutput(bareDir, 'show', 'refs/heads/gnomish/PROJ-1:' + TASK_JSON)
     }

@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.domain.branch
 
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.EntryReason
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
@@ -15,6 +17,8 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -35,12 +39,16 @@ class BranchShapeClassifierSpec extends Specification {
     static final RecordedOutcome COMPLETED = new RecordedOutcome.Completed()
     static final Position AT_STAGE = new Position.AtStage('implement')
     static final Position GATE = new Position.AwaitingApproval('review')
+    /** The reason a visit opened {@code signalled} carries (design D7 of add-signal-transitions). */
+    static final EntryReason SIGNALLED_BY = new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE)
 
     /** A run at {@code position} with {@code outcome}, holding one round or none, in a visit opened {@code opening}. */
     static TaskRun run(Map spec = [:]) {
         def position = (spec.position ?: AT_STAGE) as Position
         def opening = (spec.opening ?: VisitOpening.STARTED) as VisitOpening
-        def visit = opening == VisitOpening.STARTED ? StageVisit.first() : new StageVisit(2, opening)
+        def visit = opening == VisitOpening.STARTED ? StageVisit.first()
+                : opening == VisitOpening.SIGNALLED ? new StageVisit(2, opening, SIGNALLED_BY)
+                : new StageVisit(2, opening)
         def rounds = spec.rounds ? [
             AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
             .inVisit(visit.number())

@@ -81,8 +81,12 @@ record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, Pipeline
 
     @Override
     public RunChange appendDecision(
-            Path cloneDir, ContainerResumeBootstrap branch, TaskState finalState, String decisionText) {
-        return resumeRunner.appendDecision(branch, finalState, decisionText);
+            Path cloneDir,
+            ContainerResumeBootstrap branch,
+            TaskState finalState,
+            String decisionText,
+            PipelineDefinition definition) {
+        return resumeRunner.appendDecision(branch, finalState, decisionText, definition);
     }
 
     @Override

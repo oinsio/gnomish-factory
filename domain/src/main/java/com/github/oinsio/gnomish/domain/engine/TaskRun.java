@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -17,11 +18,22 @@ import org.jspecify.annotations.Nullable;
  *   <li>an escalation returned with a reply records the decision in a visit opened {@code decided}
  *       (row 9), for every kind;
  *   <li>an escalation returned with no reply resumes in a visit opened {@code resumed} (row 10),
- *       unless it is a question, which is {@link RunChange.StillAsked} (row 15);
+ *       unless a human must answer it ({@link #replyRequired}), which is {@link RunChange.StillAsked} (row 15);
  *   <li>an abort, or a pause recorded at a position that is no gate, returned with no reply
  *       continues from the state as recorded (row 14); a reply on either is refused;
  *   <li>a pause at its gate, a completion, or no outcome refuses both returns.
  * </ul>
+ *
+ * <p>A decision that gives a signal moves the task where {@link Advancement#positionOn} chooses
+ * (rows 17, 19 and 22 of add-signal-transitions' state table, design D7, D16): an arbiter's
+ * decision of a live round, a reply on an escalation, and a reply at a gate. Each lands in a visit
+ * opened {@code signalled} with the counts raised, a human's after the working counts are reset. A
+ * signal refused on a spent limit records the decision and holds the state (rows 14 and 18; the
+ * escalation is tasks 3.3 and 6.2). A decision whose signal has no rule is an ordinary decision; a
+ * reply at a gate that gives no signal with a rule is still refused (task 7.5 of
+ * add-signal-transitions admits it, rows 21 and 23). A reply, a bare return and an
+ * approval are human acts and reset the working counts; an arbiter's decision resets nothing (design
+ * D6, FR8).
  *
  * <p>A return, an arbiter's decision and an approval clear the outcome and the mark and carry the
  * last escalation. An {@code End} records its outcome, replaces the last escalation with an
@@ -34,7 +46,7 @@ import org.jspecify.annotations.Nullable;
  * RUN_ERROR and dropped them out of the mutation gate (hcoles/pitest#1285; the precedent is {@code
  * EgressRefusal}). The accessors keep a record's names.
  *
- * <p>Implements FR9, FR14, G5 of model-task-run-aggregate.
+ * <p>Implements FR9, FR14, G5 of model-task-run-aggregate; FR6, FR7, FR8 of add-signal-transitions.
  */
 public final class TaskRun {
 
@@ -135,9 +147,9 @@ public final class TaskRun {
      */
     public RunChange handle(RunCommand command) {
         return switch (command) {
-            case RunCommand.ReturnWithReply(var decision) -> returnWithReply(decision);
+            case RunCommand.ReturnWithReply(var decision, var definition) -> returnWithReply(decision, definition);
             case RunCommand.ReturnWithoutReply() -> returnWithoutReply();
-            case RunCommand.ArbiterDecided(var decision) -> arbiterDecided(decision);
+            case RunCommand.ArbiterDecided(var decision, var definition) -> arbiterDecided(decision, definition);
             case RunCommand.Approve(var gate, var definition) -> approve(gate, definition);
             case RunCommand.End(var ended, var trackerWrite) -> end(ended, trackerWrite);
         };
@@ -145,37 +157,41 @@ public final class TaskRun {
 
     /**
      * Whether a bare return of an escalation of this kind leaves its question open: true for a
-     * question alone. The one test of a question (design D8, D12 of model-task-run-aggregate); the
-     * park comment reads it to choose its sentence (D16).
+     * question the gnome asked and for a stopped transition, which a human must decide (design D11
+     * of add-signal-transitions). The one test of a question (design D8, D12 of
+     * model-task-run-aggregate); the park comment reads it to choose its sentence (D16).
      *
      * @param report the escalation; never null
-     * @return {@code true} only for {@link EscalationReport.DecisionNeeded}
+     * @return {@code true} only for {@link EscalationReport.DecisionNeeded} and {@link
+     *     EscalationReport.TransitionStopped}
      */
     public static boolean replyRequired(EscalationReport report) {
-        return question(report) != null;
-    }
-
-    /** The question {@code report} asks, or {@code null}: the switch behind {@link #replyRequired}. */
-    private static EscalationReport.@Nullable DecisionNeeded question(EscalationReport report) {
         return switch (report) {
-            case EscalationReport.DecisionNeeded asked -> asked;
-            case EscalationReport.AttemptsExhausted ignored -> null;
-            case EscalationReport.CannotVerify ignored -> null;
-            case EscalationReport.PipelineMismatch ignored -> null;
-            case EscalationReport.CannotExecute ignored -> null;
-            case EscalationReport.BudgetExhausted ignored -> null;
+            case EscalationReport.DecisionNeeded ignored -> true;
+            case EscalationReport.TransitionStopped ignored -> true;
+            case EscalationReport.AttemptsExhausted ignored -> false;
+            case EscalationReport.CannotVerify ignored -> false;
+            case EscalationReport.PipelineMismatch ignored -> false;
+            case EscalationReport.CannotExecute ignored -> false;
+            case EscalationReport.BudgetExhausted ignored -> false;
         };
     }
 
     // A gate asks no question, so a reply is refused there before the outcome is read: the
-    // escalation a gate may carry answers nothing either (the state table's note of 2026-12-19).
-    private RunChange returnWithReply(Decision decision) {
-        if (state.position() instanceof Position.AwaitingApproval) {
-            return new RunChange.Refused(RunRefusal.REPLY_AT_GATE);
+    // escalation a gate may carry answers nothing either (the state table's note of 2026-12-19) —
+    // but a reply whose signal has a rule for a human moves the task by it (row 22 of
+    // add-signal-transitions), whatever the outcome says.
+    private RunChange returnWithReply(Decision decision, PipelineDefinition definition) {
+        if (state.position() instanceof Position.AwaitingApproval(var gate)) {
+            return switch (choiceOf(decision, gate, SignalSource.HUMAN, definition)) {
+                case PositionChoice.Chosen chosen -> cleared(context.withDecision(decision), state.signalled(chosen));
+                case PositionChoice.Refused ignored -> stopped(decision);
+                case PositionChoice.NoRule ignored -> new RunChange.Refused(RunRefusal.REPLY_AT_GATE);
+            };
         }
         return switch (outcome) {
             case null -> new RunChange.Refused(RunRefusal.NO_OUTCOME);
-            case RecordedOutcome.Escalated ignored -> cleared(context.withDecision(decision), state.decided());
+            case RecordedOutcome.Escalated ignored -> decidedBy(decision, SignalSource.HUMAN, definition);
             case RecordedOutcome.Aborted ignored -> new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION);
             case RecordedOutcome.Paused ignored -> new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION);
             case RecordedOutcome.Completed ignored -> new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION);
@@ -196,15 +212,60 @@ public final class TaskRun {
     }
 
     private RunChange resumedOrAsked(EscalationReport report) {
-        var asked = question(report);
-        return asked != null ? new RunChange.StillAsked(asked) : cleared(context, state.resumed());
+        return replyRequired(report) ? new RunChange.StillAsked(report) : cleared(context, state.resumed());
     }
 
-    private RunChange arbiterDecided(Decision decision) {
+    private RunChange arbiterDecided(Decision decision, PipelineDefinition definition) {
         if (outcome != null) {
             return new RunChange.Refused(RunRefusal.OUTCOME_RECORDED);
         }
-        return cleared(context.withDecision(decision), state.decided());
+        return decidedBy(decision, SignalSource.ARBITER, definition);
+    }
+
+    /**
+     * What a decision of {@code source} at a stage changes, by {@link Advancement}'s answer for its
+     * signal: the signalled transition when it chooses a position (rows 17 and 19 of
+     * add-signal-transitions); the stopped transition when it refuses (row 18); else the decided
+     * visit — the arbiter's, which resets nothing, or a human's, which resets the working counts
+     * (rows 7 and 9).
+     */
+    private RunChange decidedBy(Decision decision, SignalSource source, PipelineDefinition definition) {
+        PositionChoice choice = state.position() instanceof Position.AtStage(var stage)
+                ? choiceOf(decision, stage, source, definition)
+                : new PositionChoice.NoRule();
+        return switch (choice) {
+            case PositionChoice.Chosen chosen -> cleared(context.withDecision(decision), state.signalled(chosen));
+            case PositionChoice.Refused ignored -> stopped(decision);
+            case PositionChoice.NoRule ignored ->
+                cleared(
+                        context.withDecision(decision),
+                        source == SignalSource.HUMAN ? state.humanDecided() : state.decided());
+        };
+    }
+
+    /**
+     * {@link Advancement}'s answer for the signal {@code decision} gives at {@code stage}, judged
+     * against the counts {@link TaskState#countsFor} the source; a decision that gives no signal has
+     * no rule.
+     */
+    private PositionChoice choiceOf(
+            Decision decision, String stage, SignalSource source, PipelineDefinition definition) {
+        var signal = decision.signal();
+        return signal == null
+                ? new PositionChoice.NoRule()
+                : Advancement.positionOn(definition, stage, signal, source, state.countsFor(source));
+    }
+
+    /**
+     * A decision whose signal {@link Advancement} refused on a spent limit (rows 14 and 18 of
+     * add-signal-transitions): the decision is recorded, and the position, the visit, the counts and
+     * the outcome are held. The one place a refused decision lands: tasks 3.3 and 6.2 hand it the
+     * {@link PositionChoice.Refused} and record here the transition-stopped escalation that parks
+     * the task.
+     */
+    private RunChange stopped(Decision decision) {
+        return new RunChange.Applied(
+                new TaskRun(context.withDecision(decision), state, outcome, lastEscalation, trackerWriteOwed));
     }
 
     private RunChange approve(Position.AwaitingApproval gate, PipelineDefinition definition) {

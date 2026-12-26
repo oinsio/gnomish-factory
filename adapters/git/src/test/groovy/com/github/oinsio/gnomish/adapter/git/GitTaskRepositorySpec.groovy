@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -142,7 +143,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         then:
         def written = StateJsonMapper.readDto(runner.run(worktreeFor('PROJ-1'), 'show', 'HEAD:.gnomish-task/state.json').stdout())
-        written.visit() == new StateVisitDto(1, 'started')
+        written.visit() == new StateVisitDto(1, 'started', null)
         StateJsonMapper.fromDto(written).visit() == new StageVisit(1, VisitOpening.STARTED)
     }
 
@@ -163,7 +164,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def before = runner.run(worktree, 'rev-list', '--count', 'HEAD').stdout().forParsing().trim() as Integer
 
         when: 'the human answer is appended with the reset it implies'
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'exactly one commit was added'
         def after = runner.run(worktree, 'rev-list', '--count', 'HEAD').stdout().forParsing().trim() as Integer
@@ -217,7 +218,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.DESIGNATOR), StartStates.at('implement'))
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then:
         def afterDecision = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -252,7 +253,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
 
         then:
         def worktree = worktreeFor('PROJ-1')
@@ -354,7 +355,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when: 'the interrupted task is resumed and its process dies mid-stage — no recordOutcome follows'
-        repository.apply('PROJ-INTERRUPTED', new RunCommand.ReturnWithReply(decision))
+        repository.apply('PROJ-INTERRUPTED', new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
 
         and: 'the parked task is, separately, genuinely parked again (recordOutcome IS called)'
         repository.apply('PROJ-PARKED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'verify')), TrackerWrite.OWED))
@@ -526,7 +527,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def afterPark = tipDocument('PROJ-1', 'task.json')
         repository.confirmTerminalWrite('PROJ-1')
         def afterReceipt = tipDocument('PROJ-1', 'task.json')
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'no document any of them committed carries the field'
         !afterPark.contains('egressCursor')
@@ -550,7 +551,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         }
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'the decision commit carries what the branch recorded; the disk edit decided nothing'
         TaskJsonMapper.readDto(readTaskJson('PROJ-1')).createdAt() == recorded.createdAt()
@@ -593,7 +594,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def reset = StartStates.at('implement').decided()
 
         when: 'a lifecycle rewrite regenerates state.json'
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'the committed file is exactly what the tip plus the rewrite imply: the reset state, rendered alone'
         def committed = tipDocument('PROJ-1', 'state.json')
@@ -624,7 +625,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         where:
         transition | rewrite
         'the decision rewrite' | { GitTaskRepository it ->
-            it.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+            it.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
         'the outcome rewrite' | { GitTaskRepository it ->
             it.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))

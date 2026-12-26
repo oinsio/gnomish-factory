@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
@@ -582,7 +583,7 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         def decision = arbiter.recorded[0].decision as Decision
 
         when:
-        def change = new TaskRun(CONTEXT, asking, null, null, false).handle(new RunCommand.ArbiterDecided(decision))
+        def change = new TaskRun(CONTEXT, asking, null, null, false).handle(new RunCommand.ArbiterDecided(decision, RuleFreeLaw.DEFINITION))
 
         then: 'the decision is recorded, in the visit the engine opened, at the same stage'
         change instanceof RunChange.Applied
@@ -602,7 +603,7 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         def taskRun = new TaskRun(CONTEXT, parked.finalState(), new RecordedOutcome.Escalated(parked.report()), parked.report(), true)
 
         when:
-        def change = taskRun.handle(new RunCommand.ReturnWithReply(REPLY))
+        def change = taskRun.handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
 
         then:
         change == new RunChange.Applied(new TaskRun(CONTEXT.withDecision(REPLY), parked.finalState().decided(), null,
@@ -738,7 +739,7 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         def taskRun = new TaskRun(CONTEXT, gate, outcome, null, true)
 
         expect:
-        taskRun.handle(new RunCommand.ReturnWithReply(REPLY)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
+        taskRun.handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
 
         where:
         [what, outcome] << gateOutcomes()

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport.DecisionNeeded;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -46,8 +47,14 @@ import org.jspecify.annotations.Nullable;
  * stray {@code FIELD} entry), so NullAway in another module read the parameter as non-null and
  * refused a {@code null} answer. The simple-name form lands on the parameter.
  *
+ * <p>A decision may give a {@link Signal} (design D7 of add-signal-transitions): the signal a
+ * human's {@code Signal: <name>} line or an arbiter's choice of a rule's option names travels in the
+ * decision to {@link TaskRun#handle}, which follows the stage's rule for it when the law has one
+ * that allows the decision's source. The body is still carried verbatim; the signal is read from it
+ * by the one decision builder, never by the engine.
+ *
  * <p>Implements FR7 of add-stage-engine; FR9, NFR-R2 of extract-agent-round-runner; FR9 of
- * add-decision-arbiter.
+ * add-decision-arbiter; FR6 of add-signal-transitions.
  *
  * @param body the free-text decision message, carried verbatim; never blank
  * @param stage the stage the decision pertains to, or {@code null} if unscoped; never absent or
@@ -58,6 +65,7 @@ import org.jspecify.annotations.Nullable;
  * @param scope how far the decision reaches into later rounds' briefings; never null
  * @param supersedes the number of the earlier record this decision overrules, counted from one, or
  *     {@code null} when it overrules none
+ * @param signal the signal the decision gives, or {@code null} when it gives none
  */
 public record Decision(
         String body,
@@ -66,7 +74,8 @@ public record Decision(
         @Nullable Instant time,
         @Nullable DecisionNeeded answers,
         DecisionScope scope,
-        @Nullable Integer supersedes) {
+        @Nullable Integer supersedes,
+        @Nullable Signal signal) {
 
     public Decision {
         body = requireNonBlank(body, "body");
@@ -74,7 +83,19 @@ public record Decision(
         supersedes = requirePositive(supersedes);
     }
 
-    /** A decision that overrules no earlier record. */
+    /** A decision that gives no signal. */
+    public Decision(
+            String body,
+            @Nullable String stage,
+            @Nullable String author,
+            @Nullable Instant time,
+            @Nullable DecisionNeeded answers,
+            DecisionScope scope,
+            @Nullable Integer supersedes) {
+        this(body, stage, author, time, answers, scope, supersedes, null);
+    }
+
+    /** A decision that overrules no earlier record and gives no signal. */
     public Decision(
             String body,
             @Nullable String stage,
@@ -82,16 +103,16 @@ public record Decision(
             @Nullable Instant time,
             @Nullable DecisionNeeded answers,
             DecisionScope scope) {
-        this(body, stage, author, time, answers, scope, null);
+        this(body, stage, author, time, answers, scope, null, null);
     }
 
     /**
      * A decision that answers no decision request — a reply to another escalation, or one written
-     * before decisions recorded their question — and overrules no earlier record.
+     * before decisions recorded their question — and overrules no earlier record and gives no signal.
      */
     public Decision(
             String body, @Nullable String stage, @Nullable String author, @Nullable Instant time, DecisionScope scope) {
-        this(body, stage, author, time, null, scope, null);
+        this(body, stage, author, time, null, scope, null, null);
     }
 
     /**

@@ -8,7 +8,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The JSON contract's {@code lastEscalation} section: one of the six {@code
+ * The JSON contract's {@code lastEscalation} section: one of the seven {@code
  * EscalationReport} kinds (spec.md). Every variant carries {@code stage}/{@code at}
  * per the canonical example's {@code decisionNeeded} envelope; the domain's {@code
  * EscalationReport} itself carries neither field, and no plumbing reachable from
@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  * escalation, so both render as JSON {@code null} for every variant — a known
  * gap in the mapper (see {@link StatusReportJsonMapper}), not fabricated data.
  *
- * <p>Implements FR11, M3 of add-manual-run; FR7 of define-executor-contract.
+ * <p>Implements FR11, M3 of add-manual-run; FR7 of define-executor-contract; FR7 of
+ * add-signal-transitions.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type")
 @JsonSubTypes({
@@ -25,7 +26,8 @@ import org.jspecify.annotations.Nullable;
     @JsonSubTypes.Type(value = EscalationDto.CannotVerify.class, name = EscalationKind.CANNOT_VERIFY),
     @JsonSubTypes.Type(value = EscalationDto.PipelineMismatch.class, name = EscalationKind.PIPELINE_MISMATCH),
     @JsonSubTypes.Type(value = EscalationDto.CannotExecute.class, name = EscalationKind.CANNOT_EXECUTE),
-    @JsonSubTypes.Type(value = EscalationDto.BudgetExhausted.class, name = EscalationKind.BUDGET_EXHAUSTED)
+    @JsonSubTypes.Type(value = EscalationDto.BudgetExhausted.class, name = EscalationKind.BUDGET_EXHAUSTED),
+    @JsonSubTypes.Type(value = EscalationDto.TransitionStopped.class, name = EscalationKind.TRANSITION_STOPPED)
 })
 public sealed interface EscalationDto {
 
@@ -144,4 +146,50 @@ public sealed interface EscalationDto {
      */
     record BudgetExhausted(
             String type, @Nullable String stage, @Nullable String at, String bound) implements EscalationDto {}
+
+    /**
+     * A signalled transition was not taken: a limit was spent or the rule's findings made no progress
+     * (FR7 of add-signal-transitions). It carries what an operator needs to decide what follows: the
+     * rule, the reason, the limit, and the transitions taken since the last human act, oldest first.
+     * The stage the task stands at is the document's {@code position}.
+     *
+     * @param type the discriminator, always {@link EscalationKind#TRANSITION_STOPPED}
+     * @param stage the stage the escalation pertains to; {@code null} — not
+     *     available from the reachable domain data (see type-level note)
+     * @param at ISO-8601 UTC instant of the escalation; {@code null} — not
+     *     available from the reachable domain data (see type-level note)
+     * @param rule the rule whose transition was not taken
+     * @param reason the reason's word: {@code ruleLimit}, {@code taskLimit} or {@code noProgress}
+     * @param limit the resolved value of the limit that stopped it
+     * @param transitions the transitions since the last human act, oldest first; possibly empty
+     */
+    record TransitionStopped(
+            String type,
+            @Nullable String stage,
+            @Nullable String at,
+            Rule rule,
+            String reason,
+            int limit,
+            List<Transition> transitions)
+            implements EscalationDto {}
+
+    /**
+     * A transition rule, named by the stage that declares it and the signal it answers. Not a kind:
+     * the {@code rule} of {@link TransitionStopped}.
+     *
+     * @param stage the name of the stage that declares the rule
+     * @param signal the name of the signal the rule answers
+     */
+    record Rule(String stage, String signal) {}
+
+    /**
+     * One transition taken: the visit it opened, the rule it followed and who gave the signal. Not a
+     * kind: an element of {@link TransitionStopped#transitions()}.
+     *
+     * @param visit the number of the visit the transition opened
+     * @param stage the name of the stage that declares the rule followed
+     * @param signal the name of the signal the rule answers
+     * @param source who gave the signal: {@code stage}, {@code arbiter} or {@code human}
+     */
+    record Transition(int visit, String stage, String signal, String source) {}
 }
