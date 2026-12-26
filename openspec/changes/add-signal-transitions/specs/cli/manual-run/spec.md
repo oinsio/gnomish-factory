@@ -42,6 +42,10 @@
 - **WHEN** `--resume --decision="x"` opens a task whose branch is at `AwaitingApproval(stage)`
 - **THEN** the approval commit records the reply as a decision and the task leaves the gate as `pipeline/stage-transitions` states for a reply at a gate
 
+#### Scenario: A mistyped signal at a gate is refused
+- **WHEN** `--resume --decision="Signal: <text>"` opens a task at `AwaitingApproval(stage)` and the first line is not a `Signal:` line the law gives a human at that stage
+- **THEN** the process prints the line with one warning, writes nothing to the branch, and exits 2
+
 #### Scenario: Resume excludes the fresh-start flags
 - **WHEN** `--resume` is combined with `--task`, `--task-file`, `--task-id` or `--from-stage`
 - **THEN** the process exits 2 with a usage error naming the conflict

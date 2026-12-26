@@ -2,7 +2,7 @@
 
 Traceability: FR/NFR/UX/M IDs from `proposal.md`; decisions D1 to D20 from `design.md`.
 Depends on `model-task-run-aggregate` being merged. TDD per `.claude/rules/testing.md`: every
-task's spec is written red first, and every scenario of the nine deltas gets its marker
+task's spec is written red first, and every scenario of the ten deltas gets its marker
 `// Scenario: <spec-id> / <title>` with the test that exercises it. Per-task verification follows
 `.claude/rules/verification-scope.md`; the root `check` runs once, in group 12.
 
@@ -145,15 +145,21 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
       `CHECKPOINT` return in `A/app/TakeLoadedBranchRoutes.resumeAtGate` through
       `order.tracker().collectDecisions`; its last entry is passed to `approveCheckpoint`, whose
       approval commit lands first, and the "acting on decision" ack follows it through
-      `A/app/DecisionAck.appendThenAcknowledge`, as on the `ESCALATION` path, before any stage
-      runs. A refused reply (row 23) is handed back to `resumeAtGate`: no ack, no commit, no stage
-      run, the task parked again as `CHECKPOINT` with the warning naming the line. The signature
-      of `resumeAtGate` is unchanged (NG10). Grep the callers of `CheckpointApproval.approve`
+      `A/app/take/DecisionAck.appendThenAcknowledge`, as on the `ESCALATION` path, before any stage
+      runs. A refused reply (row 23) keeps `A/app/port/LifecycleRefusal` as it is: the write throws
+      `A/app/port/ResumedWriteRefusedException` inside the ack's intent, so no ack posts;
+      `CheckpointApproval` writes the one WARN naming the line and rethrows; `resumeAtGate` catches
+      it and re-parks the task as `CHECKPOINT` through `order.tracker().park` with a report naming
+      the line (no commit, no stage run); `A/app/GitResumeRunner` and `A/app/ContainerResumeRunner`
+      catch it on `run --resume --decision` and exit 2. The signature of `resumeAtGate` is
+      unchanged (NG10). Grep the callers of `CheckpointApproval.approve`
       and `CheckpointApproval.continuePause` first; the list is as of `7c7332e5` (D12, D15; FR11).
       Verify: the scenarios of the same requirement from its third on; the scenarios "A reply at a gate is
       refused" and "A reply at a gate approves it as a decision" of `pipeline/stage-engine`;
-      "Decision without a question is a usage error" and "A decision at a gate is read" of
-      `cli/manual-run`; "Ack precedes acting" and "Reply consumed on resume" of
+      "Decision without a question is a usage error", "A decision at a gate is read" and "A
+      mistyped signal at a gate is refused" of `cli/manual-run`; "Returned checkpoint is approved
+      before the run continues" and "A returned checkpoint with a mistyped signal is parked again"
+      of the `tracker/tracker-take` delta; "Ack precedes acting" and "Reply consumed on resume" of
       `tracker/tracker-take` and "Kill between branch append and acknowledge" of
       `tracker/github-tracker`, for a returned checkpoint.
 - [ ] 7.6 Reset the working counts on a reply, a bare return and an approval (D6; FR8). Verify: the

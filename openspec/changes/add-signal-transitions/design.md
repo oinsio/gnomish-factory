@@ -198,15 +198,26 @@ the approval commit carrying the last reply lands first, through
 `DecisionAck.appendThenAcknowledge` as on the `ESCALATION` path (`TakeDecisionResume.ackAndResume`):
 the decision is durable on the branch before its acknowledge ("Kill-safe ordering of tracker write
 sequences" of `tracker/github-tracker`), and the ack still precedes any stage run. With no reply
-the approval is bare, as today. A reply the task run refuses (row 23) is an expected answer here,
-not the internal fault `AppliedRun.of` raises on other returns: `approveCheckpoint` hands
-`Refused(RunRefusal.REPLY_AT_GATE)` back to `resumeAtGate`, which posts no ack, writes nothing,
-runs no stage and parks the task again as `CHECKPOINT` with the warning naming the line, so the
-next reply the human posts is the one collected. `resumeAtGate`
-already holds the order, so its signature is unchanged (NG10). The stable requirement "Decision
-consumption always leaves an ack" of `tracker/tracker-take` covers this ack as written, and its
-scenario "The routing of a returned park reads the park reason from its one owner" concerns the
-kinds of escalation, which a gate is not, so neither needs a MODIFIED block. *Alternative rejected:* a target field on the gate
+the approval is bare, as today. A reply the task run refuses (row 23) keeps the one refusal
+mapping of `model-task-run-aggregate`: the write throws the `Refused(RunRefusal.REPLY_AT_GATE)`
+answer through `LifecycleRefusal.of`, unchanged, as a `ResumedWriteRefusedException` naming the
+recorded `paused` outcome, so `approveCheckpoint` still never returns `Refused`. The one WARN
+naming the line is written by `CheckpointApproval`, the one owner of the approval both media and
+both commands pass, when it sees that exception for an approval that carried a reply, before it
+rethrows, as the branch writer writes the WARN of a refused approval before it throws. On `take`
+the exception is raised inside the intent of `DecisionAck.appendThenAcknowledge`, so no ack
+posts; `resumeAtGate` catches it and parks the task again as `CHECKPOINT` through
+`order.tracker().park`, with a report naming the line, as `TakeDecisionResume` re-parks a
+question still open: no commit, no stage, and the next reply the human posts is the last one
+collected. On `run --resume --decision` the resume router (`GitResumeRunner`,
+`ContainerResumeRunner`) catches it, prints the line and that nothing was written, and exits 2 as
+for a usage error. `resumeAtGate` already holds the order, so its signature is unchanged (NG10).
+The stable requirement "Escalation parks and exits" of `tracker/tracker-take` approves every
+returned checkpoint, so this change narrows its scenario "Returned checkpoint is approved before
+the run continues" and adds the re-park of row 23 in a MODIFIED block. Its requirement "Decision
+consumption always leaves an ack" covers the ack as written, and its scenario "The routing of a
+returned park reads the park reason from its one owner" concerns the kinds of escalation, which a
+gate is not. *Alternative rejected:* a target field on the gate
 position. The position would then carry a fact about a
 signal, and the status contract's position tokens would change.
 
@@ -248,8 +259,9 @@ could be prepared once; the graph checks run once per law load.
   through the port method `ResumeMechanics.approveCheckpoint`). On `take` the reply passed there
   is collected at the `CHECKPOINT` return in `TakeLoadedBranchRoutes.resumeAtGate` and
   acknowledged after the approval commit lands, through `DecisionAck.appendThenAcknowledge`; a
-  refused reply (row 23) is acknowledged never and parks the task again as `CHECKPOINT` (D12); on
-  `run --resume` it is the `--decision` text.
+  refused reply (row 23) arrives as the `ResumedWriteRefusedException` the write throws, is
+  acknowledged never and parks the task again as `CHECKPOINT` (D12); on `run --resume` it is the
+  `--decision` text, and the same exception ends the run with exit 2 in both resume routers.
 - New parallel implementation: none.
 
 **D16. Single-owner mechanisms.**
@@ -272,7 +284,9 @@ could be prepared once; the graph checks run once per law load.
   scenarios "A reply at a gate is refused" (`pipeline/stage-engine`, requirement "A returned task
   continues by one rule") and "Decision without a question is a usage error" (`cli/manual-run`,
   requirement "Resume invocation"): narrowed by D12, through this change's MODIFIED blocks of both
-  requirements.
+  requirements; with them the stable scenario "Returned checkpoint is approved before the run
+  continues" (`tracker/tracker-take`, requirement "Escalation parks and exits"), narrowed by D12
+  through this change's MODIFIED block of that requirement.
 - `add-decision-arbiter` NG4 (the human protocol changes only by `Supersedes:`): amended by D9.
 - `make-checkpoint-gate-durable` Q1 (approval keyed by stage name, "revisit with
   `add-stage-iteration`"): met here, since a gate stage can now be entered twice. The approval

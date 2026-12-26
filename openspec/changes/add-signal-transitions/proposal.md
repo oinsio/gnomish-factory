@@ -56,6 +56,8 @@ touch requirements this change modifies and are layered on it (see "Impact").
 - `pipeline/stage-engine`: advancement on a pass that carries a signal; a seventh escalation kind;
   the return rule admits a reply at a gate.
 - `cli/manual-run`: `run --resume --decision` is accepted at a gate.
+- `tracker/tracker-take`: a returned checkpoint reads its reply, and one with a mistyped signal is
+  parked again.
 - `pipeline/decision-arbiter`: options the law attaches to a signal.
 - `executor/wire-contract`: the answer kind `signal`.
 - `executor/conformance-kit`: a case for the `signal` answer.
