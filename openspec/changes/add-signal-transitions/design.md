@@ -192,9 +192,17 @@ no longer a usage error. The stable scenarios "A reply at a gate is refused"
 are narrowed by this change's MODIFIED blocks. On `take`, a gate parks as `CHECKPOINT`, and
 today only `TakeDecisionResume.resume` collects a reply, for an `ESCALATION` park. The return of a
 `CHECKPOINT` park therefore collects the decisions posted after the last ack in
-`TakeLoadedBranchRoutes.resumeAtGate`, through `order.tracker().collectDecisions`, posts the
-"acting on decision" ack before acting, and passes the last reply to
-`ResumeMechanics.approveCheckpoint`; with no reply the approval is bare, as today. `resumeAtGate`
+`TakeLoadedBranchRoutes.resumeAtGate`, through `order.tracker().collectDecisions`. With a reply,
+the approval commit carrying the last reply lands first, through
+`ResumeMechanics.approveCheckpoint`, and the "acting on decision" ack follows it, through
+`DecisionAck.appendThenAcknowledge` as on the `ESCALATION` path (`TakeDecisionResume.ackAndResume`):
+the decision is durable on the branch before its acknowledge ("Kill-safe ordering of tracker write
+sequences" of `tracker/github-tracker`), and the ack still precedes any stage run. With no reply
+the approval is bare, as today. A reply the task run refuses (row 23) is an expected answer here,
+not the internal fault `AppliedRun.of` raises on other returns: `approveCheckpoint` hands
+`Refused(RunRefusal.REPLY_AT_GATE)` back to `resumeAtGate`, which posts no ack, writes nothing,
+runs no stage and parks the task again as `CHECKPOINT` with the warning naming the line, so the
+next reply the human posts is the one collected. `resumeAtGate`
 already holds the order, so its signature is unchanged (NG10). The stable requirement "Decision
 consumption always leaves an ack" of `tracker/tracker-take` covers this ack as written, and its
 scenario "The routing of a returned park reads the park reason from its one owner" concerns the
@@ -238,8 +246,10 @@ could be prepared once; the graph checks run once per law load.
   task: `GitResumeContinuation` ↔ `ContainerResumeOutcomes` (the `run --resume` pair, through
   `continuePause`) and `HostResumeMechanics` ↔ `ContainerResumeMechanics` (the `take` pair,
   through the port method `ResumeMechanics.approveCheckpoint`). On `take` the reply passed there
-  is collected and acknowledged at the `CHECKPOINT` return in `TakeLoadedBranchRoutes.resumeAtGate`
-  (D12); on `run --resume` it is the `--decision` text.
+  is collected at the `CHECKPOINT` return in `TakeLoadedBranchRoutes.resumeAtGate` and
+  acknowledged after the approval commit lands, through `DecisionAck.appendThenAcknowledge`; a
+  refused reply (row 23) is acknowledged never and parks the task again as `CHECKPOINT` (D12); on
+  `run --resume` it is the `--decision` text.
 - New parallel implementation: none.
 
 **D16. Single-owner mechanisms.**

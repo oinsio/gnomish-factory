@@ -143,15 +143,19 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
       `A/app/ContainerResumeMechanics` (the `take` pair, through the port method
       `A/app/ResumeMechanics.approveCheckpoint`). On `take`, the reply is collected at the
       `CHECKPOINT` return in `A/app/TakeLoadedBranchRoutes.resumeAtGate` through
-      `order.tracker().collectDecisions`, acknowledged ("acting on decision") before acting, and
-      its last entry passed to `approveCheckpoint`; the signature of `resumeAtGate` is unchanged
-      (NG10). Grep the callers of `CheckpointApproval.approve`
+      `order.tracker().collectDecisions`; its last entry is passed to `approveCheckpoint`, whose
+      approval commit lands first, and the "acting on decision" ack follows it through
+      `A/app/DecisionAck.appendThenAcknowledge`, as on the `ESCALATION` path, before any stage
+      runs. A refused reply (row 23) is handed back to `resumeAtGate`: no ack, no commit, no stage
+      run, the task parked again as `CHECKPOINT` with the warning naming the line. The signature
+      of `resumeAtGate` is unchanged (NG10). Grep the callers of `CheckpointApproval.approve`
       and `CheckpointApproval.continuePause` first; the list is as of `7c7332e5` (D12, D15; FR11).
-      Verify: the last four scenarios of the same requirement; the scenarios "A reply at a gate is
+      Verify: the scenarios of the same requirement from its third on; the scenarios "A reply at a gate is
       refused" and "A reply at a gate approves it as a decision" of `pipeline/stage-engine`;
       "Decision without a question is a usage error" and "A decision at a gate is read" of
       `cli/manual-run`; "Ack precedes acting" and "Reply consumed on resume" of
-      `tracker/tracker-take`, for a returned checkpoint.
+      `tracker/tracker-take` and "Kill between branch append and acknowledge" of
+      `tracker/github-tracker`, for a returned checkpoint.
 - [ ] 7.6 Reset the working counts on a reply, a bare return and an approval (D6; FR8). Verify: the
       three scenarios of "A human act resets the working counts".
 - [ ] 7.7 Copy the entry reason of the current visit into `StageExecutor.Request` and render the

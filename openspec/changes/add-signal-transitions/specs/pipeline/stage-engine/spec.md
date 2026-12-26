@@ -77,10 +77,10 @@ its state kept, the question is still open, or the return is refused. No caller 
 visit-opening transition itself.
 **Implements**: FR9, G5 of model-task-run-aggregate; FR7, FR11 of add-signal-transitions
 **Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION` or `CHECKPOINT`, which is the tracker protocol's rule and not this one.
-**Notes**: A reply at a gate is read since add-signal-transitions (its design D12), which narrows the refusal of model-task-run-aggregate's note of 2026-12-19 to rows 21 to 23 of its state table.
+**Notes**: A reply at a gate is read since add-signal-transitions (its design D12), which narrows the refusal of model-task-run-aggregate's note of 2026-12-19 to row 23 of its state table.
 
 #### Scenario: A reply on an escalation opens a decided visit
-- **WHEN** a task parked at a stage by an escalation of any kind is returned with a reply
+- **WHEN** a task parked at a stage by an escalation of any kind is returned with a reply that carries no `Signal:` line the law gives a human at that stage (the signalled case is `pipeline/stage-transitions`)
 - **THEN** the rule answers that a decision is recorded, with the attempt counter at zero in the next visit, opened `decided`
 
 #### Scenario: A bare return of an escalation that asks no question resumes

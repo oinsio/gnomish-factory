@@ -114,7 +114,8 @@ with one warning naming the task and the line.
 At a `manual` stage a passing round's signal SHALL be recorded as pending and the task SHALL stop
 at the gate. An approval SHALL move the task by the pending signal's rule, or to the stage's exit
 when none is pending. A reply at a gate SHALL be recorded as a decision; a first line
-`Signal: <name>` SHALL route by that signal in place of the pending one.
+`Signal: <name>` SHALL route by that signal in place of the pending one. A mistyped signal line SHALL
+approve nothing and leave no acknowledge.
 **Implements**: FR11 of add-signal-transitions
 
 #### Scenario: Approval follows the pending signal
@@ -136,6 +137,10 @@ when none is pending. A reply at a gate SHALL be recorded as a decision; a first
 #### Scenario: A mistyped signal at a gate approves nothing
 - **WHEN** a gate receives a reply whose first line is `Signal:needs-revision`
 - **THEN** no commit is written, the task stays at the gate, and one warning names the line
+
+#### Scenario: A mistyped signal returned through the tracker parks the gate again
+- **WHEN** `take` claims a returned checkpoint whose last reply after the last ack begins `Signal:needs-revision`
+- **THEN** no acknowledge is posted, no commit is written, no stage runs, and the task is parked again as `CHECKPOINT` with one warning naming the line
 
 #### Scenario: A reply at a gate may overrule a decision
 - **WHEN** a gate receives a reply whose first line is `Supersedes: #2`
