@@ -1,8 +1,8 @@
 # Tasks: add-signal-transitions
 
-Traceability: FR/NFR/UX/M IDs from `proposal.md`; decisions D1 to D19 from `design.md`.
+Traceability: FR/NFR/UX/M IDs from `proposal.md`; decisions D1 to D20 from `design.md`.
 Depends on `model-task-run-aggregate` being merged. TDD per `.claude/rules/testing.md`: every
-task's spec is written red first, and every scenario of the eight deltas gets its marker
+task's spec is written red first, and every scenario of the nine deltas gets its marker
 `// Scenario: <spec-id> / <title>` with the test that exercises it. Per-task verification follows
 `.claude/rules/verification-scope.md`; the root `check` runs once, in group 12.
 
@@ -45,17 +45,21 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 ## 3. Transitions in the domain
 
 - [ ] 3.1 Add the transition counts to `TaskState` (per rule, task, lifetime) with the reset on a
-      human act, and the `signalled` opening with its reason to the visit (D6, D7; FR6, FR7, FR8).
-      Verify: `TransitionCountsSpec` for rows 13, 17, 19, 21 and 22 of the state table and for the
+      human act, and the `signalled` opening with its reason to the visit; rows 17 to 23 are
+      answers of `TaskRun.handle`, and `RunCommand.ReturnWithReply` and `RunCommand.ArbiterDecided`
+      gain the pipeline definition (D6, D7; FR6, FR7, FR8). Verify: `TransitionCountsSpec` for rows 13, 17, 19, 21 and 22 of the state table and for the
       three resets.
 - [ ] 3.2 Extend `Advancement` to choose a position for a stage, an event and a signal, returning
       a chosen position or a refusal that names the limit (D1, D6, D16). Verify:
       `AdvancementSignalSpec`, one feature per row 2 and 13 to 23.
 - [ ] 3.3 Add `TransitionStopped` to `EscalationReport` and its word to `EscalationKind`. Give it
       its answer in the two owners of `model-task-run-aggregate`, design D8: `TaskRun.replyRequired`
-      answers yes and `TakeOutcomeMapper.parkReason` answers `ESCALATION` (D11; FR7). Verify:
-      `EscalationKindSpec`, `TaskRunSpec` and `ReturnRuleParkReasonSpec`, each over the permitted
-      subclasses of `EscalationReport`.
+      answers yes and `TakeOutcomeMapper.parkReason` answers `ESCALATION`. Widen
+      `RunChange.StillAsked` to carry the escalation report that asks, and print the
+      transition-stopped report in its two readers, `A/app/EscalationResume` and
+      `A/app/TakeDecisionResume` (D11; FR7). Verify: `EscalationKindSpec`, `TaskRunSpec` and
+      `ReturnRuleParkReasonSpec`, each over the permitted subclasses of `EscalationReport`; the
+      scenario "A bare return of a stopped transition leaves the question open".
 - [ ] 3.4 Add the engine events `TransitionTaken` and `TransitionRefused` and their operator lines
       with new catalogue codes (NFR-O1). Verify: the scenarios of "Every transition leaves an
       operator line"; the log-catalogue gate.
@@ -110,20 +114,46 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 
 ## 7. The arbiter, the human and the gate
 
-- [ ] 7.1 Build the consult's option list as a typed list with each option's origin and pass it to
+- [ ] 7.1 Preparatory: take up the refactoring-register entry "model-task-run-aggregate O4". Add
+      the query `TaskState.atGate()` and serve the three gate tests of `D/engine/TaskRun.java` with
+      it; `A/app/GitResumeRunner`, `A/app/ContainerResumeRunner` and
+      `CheckpointApproval.continuePause` ask the run state they already load; the destructuring
+      tests that need the gate's stage name stay. Delete the entry from
+      `docs/refactoring-register.md`. No behaviour changes. Verify: the existing specs of the
+      resume runners and `TaskRunSpec` stay green; `grep -n "instanceof Position.AwaitingApproval"`
+      over the four files prints only the destructuring tests.
+- [ ] 7.2 Build the consult's option list as a typed list with each option's origin and pass it to
       the consult request and to `A/app/DecisionNeededRender` (D8, D16; FR9, UX3). Verify: the six
       scenarios of the `pipeline/decision-arbiter` delta.
-- [ ] 7.2 Add `SignalLine` beside `D/engine/SupersedeLine.java` and read it in
-      `DecisionBuilder.answering` (D9, D16; FR10, NFR-S2). Verify: the three scenarios of "A human
-      reply names a signal"; `DecisionOwnerSpec` extended to ban the literal `Signal:` elsewhere.
-- [ ] 7.3 Record the pending signal at a gate and apply it in the approval transition (D12; FR11).
-      Verify: the first two scenarios of "A gate follows the pending signal and reads the reply".
-- [ ] 7.4 Read the reply at a gate in `A/app/CheckpointApproval` through the one decision builder.
-      Mirrored edit, in this task: the call at `A/app/GitResumeRunner` and `A/app/ContainerResumeRunner`,
-      and at `A/app/TakeResumeRunner` and `A/app/TakeContainerResumeRunner` (D12, D15). Verify: the
-      last four scenarios of the same requirement.
-- [ ] 7.5 Reset the working counts on a reply, a bare return and an approval (D6; FR8). Verify: the
+- [ ] 7.3 Add `SignalLine` beside `D/engine/SupersedeLine.java` and read it in
+      `DecisionBuilder.answering`; rows 17 to 20 are answers of `TaskRun.handle` to
+      `RunCommand.ArbiterDecided` and `RunCommand.ReturnWithReply` (D7, D9, D16; FR10, NFR-S2).
+      Verify: the three scenarios of "A human reply names a signal"; `DecisionOwnerSpec` extended
+      to ban the literal `Signal:` elsewhere.
+- [ ] 7.4 Record the pending signal at a gate and apply it in `TaskRun.handle`'s answer to
+      `RunCommand.Approve` (D7, D12; FR11). Verify: the first two scenarios of "A gate follows the
+      pending signal and reads the reply".
+- [ ] 7.5 Read the reply at a gate: `TaskRun.returnWithReply` admits it (rows 21 to 23) and
+      `RunRefusal.REPLY_AT_GATE` is narrowed to row 23; `A/app/ResumeDecisionGuard` follows the
+      rule and stops refusing `--decision` at a gate. The reply reaches the approval through
+      `A/app/CheckpointApproval.approve` and, on its gate branch only,
+      `CheckpointApproval.continuePause`, through the one decision builder. Mirrored edit, in this
+      task: `A/app/GitResumeContinuation` ↔ `A/app/ContainerResumeOutcomes` (the `run --resume`
+      pair, through `continuePause`) and `A/app/HostResumeMechanics` ↔
+      `A/app/ContainerResumeMechanics` (the `take` pair, through the port method
+      `A/app/ResumeMechanics.approveCheckpoint`). Grep the callers of `CheckpointApproval.approve`
+      and `CheckpointApproval.continuePause` first; the list is as of `7c7332e5` (D12, D15; FR11).
+      Verify: the last four scenarios of the same requirement; the scenarios "A reply at a gate is
+      refused" and "A reply at a gate approves it as a decision" of `pipeline/stage-engine`;
+      "Decision without a question is a usage error" and "A decision at a gate is read" of
+      `cli/manual-run`.
+- [ ] 7.6 Reset the working counts on a reply, a bare return and an approval (D6; FR8). Verify: the
       three scenarios of "A human act resets the working counts".
+- [ ] 7.7 Copy the entry reason of the current visit into `StageExecutor.Request` and render the
+      briefing's entry section from it, in `adapters/.../briefing/BriefingSections` alone: the
+      signal, the source, the stage it came from and the decision text (D13, D16; FR12). Verify:
+      the second and third scenarios of "A stage entered by a signal is told why", and of the
+      first scenario the signal, the stage `review` and the source `stage`.
 
 ## 8. Findings with a signal (cut line, see proposal "Impact")
 
@@ -133,9 +163,10 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 - [ ] 8.2 Add `FindingFingerprint` to `D/engine` and compute it for each result of a signal's
       findings (D10; FR13). Verify: the three scenarios of "Findings travel with a signal and
       carry a fingerprint".
-- [ ] 8.3 Carry the findings in the visit record and render them in the briefing's entry section,
-      in `adapters/.../briefing/BriefingSections` alone (D13, D16; FR12). Verify: the three
-      scenarios of "A stage entered by a signal is told why".
+- [ ] 8.3 Carry the findings in the visit record and the request's entry reason, and render them
+      in the briefing's entry section of task 7.7 (D13, D16; FR12). Verify: of the first
+      scenario of "A stage entered by a signal is told why", that the briefing names both
+      findings.
 
 ## 9. The no-progress exit (cut line)
 
@@ -145,7 +176,7 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 
 ## 10. Documentation
 
-- [ ] 10.1 Add the glossary entries of D19 to `docs/glossary.md`. Verify: eleven headwords found
+- [ ] 10.1 Add the glossary entries of D19 to `docs/glossary.md`. Verify: twelve headwords found
       by grep.
 - [ ] 10.2 Extend `docs/adr/0024-stage-transitions-by-signal.md` with the decisions D1, D2, D6 and
       D8, and write `docs/guides/operator-guide-transitions.md`: declaring rules and side stages,
@@ -167,8 +198,11 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 - [ ] 12.1 `openspec validate add-signal-transitions --strict` and
       `scripts/check-merged-specs.sh add-signal-transitions`.
 - [ ] 12.2 Measure M1's load time on the reference machine and record it.
-- [ ] 12.3 Run the kill-point matrix specs by name, then the root `./gradlew check`.
-- [ ] 12.4 Recommend a commit message from the diff; do not commit.
+- [ ] 12.3 Take the next MINOR version of `:gnomish-plugin-api` in `gnomish-plugin-api/build.gradle`,
+      run `updateApiCompatibilityBaseline`, and add the row to `gnomish-plugin-api/README.md`,
+      "Versioning" (D20). Verify: `./gradlew :gnomish-plugin-api:japicmpApiGate` is green.
+- [ ] 12.4 Run the kill-point matrix specs by name, then the root `./gradlew check`.
+- [ ] 12.5 Recommend a commit message from the diff; do not commit.
 
 ## Operator follow-up
 

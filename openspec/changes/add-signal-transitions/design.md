@@ -16,7 +16,9 @@ Facts read in the code on 2026-12-17 and 2026-12-18:
   the archived `add-decision-arbiter`).
 - A human reply's first non-blank line `Supersedes: #<n>` is read by `SupersedeLine`, with a
   mistyped form reported and the reply kept as an ordinary decision.
-- A return from a gate reads no reply (`add-decision-arbiter` NG8).
+- A return from a gate reads no reply (`add-decision-arbiter` NG8). Since `model-task-run-aggregate`
+  the task run refuses one (`TaskRun.returnWithReply`, `RunRefusal.REPLY_AT_GATE`), and
+  `ResumeDecisionGuard` refuses `run --resume --decision` at a gate (D12).
 - `ArtifactGraphRule` requires an input's producer to stand earlier in the list, and
   `StageConsistency` requires every stage directory to be named in `pipeline.yaml`.
 - A recorded position the law no longer knows already parks as `PipelineMismatch`.
@@ -34,8 +36,9 @@ Facts read in the code on 2026-12-17 and 2026-12-18:
 
 ### State table of the task run
 
-Rows 1 to 12 of `model-task-run-aggregate` stand. This change replaces row 2's condition and adds
-the rows below. "The rule holds" means: the law has a rule for the stage and the signal, the source
+Rows 1 to 15 of `model-task-run-aggregate` stand. This change replaces row 2's condition and adds
+the rows below. The rows below are this change's own; a citation names the change, as in "row 13
+of add-signal-transitions". "The rule holds" means: the law has a rule for the stage and the signal, the source
 is allowed, and neither limit nor the no-progress exit stops it (D6, D10).
 
 | #   | From                | Event                                              | Condition                         | Action                                                        | To                  |
@@ -118,7 +121,15 @@ cannot say which loop ran away.
 new position, the opened visit (`signalled`, with the rule, the source and the findings) and the
 raised counts. It is persisted by the commit that already records the cause: the round commit for
 rows 13 and 15, the decision commit for rows 17 and 19, the approval commit for rows 21 and 22.
-*Rationale:* crash-consistency items 4 and 12. *Alternative rejected:* a transition commit of its
+Rows 17 to 23 are answers of `TaskRun.handle`, the one place a lifecycle event is decided (design
+D17 of `model-task-run-aggregate`); no caller calls a visit-opening method of `TaskState` itself.
+`RunCommand.ReturnWithReply` and `RunCommand.ArbiterDecided` gain the pipeline definition, as
+`RunCommand.Approve` carries it, so `handle` can look up the rule and its limit; the signal a reply
+or a consult names travels in the `Decision`. A reply at a gate is a `ReturnWithReply` (rows 21 to
+23), a bare approval stays `Approve` (row 21). Row 23 answers `Refused` with
+`RunRefusal.REPLY_AT_GATE`, narrowed to a reply whose signal line the gate cannot follow (D12).
+For row 18 `handle` records the decision and opens no `signalled` visit, and the engine ends the
+run with `TransitionStopped`. *Rationale:* crash-consistency items 4 and 12. *Alternative rejected:* a transition commit of its
 own after the round commit. A kill between them freezes "passed with a signal, position
 unchanged", which a pickup would read as an ordinary pass.
 
@@ -158,20 +169,35 @@ task limit, no progress), the limit, and the transitions since the last human ac
 `EscalationKind` (the one owner of the words) and both wire forms. A human must decide what
 follows it, so the two owners of design D8 of `model-task-run-aggregate` answer for it:
 `TaskRun.replyRequired` answers yes, which makes a bare return leave the question open, and
-`TakeOutcomeMapper.parkReason` answers `ESCALATION`. *Alternative rejected:* reuse `AttemptsExhausted`. Its report promises a stage's rounds
+`TakeOutcomeMapper.parkReason` answers `ESCALATION`. Today `replyRequired` is true only for an
+`EscalationReport.DecisionNeeded`, and `RunChange.StillAsked` carries that type, so the answer
+widens: `StillAsked` carries the escalation report that asks, `DecisionNeeded` or
+`TransitionStopped`. Its two readers, `EscalationResume` (`run --resume`) and `TakeDecisionResume`
+(`take`), print for `TransitionStopped` the transition-stopped report: the rule, the reason, the
+limit and the `Signal:` lines a human may give at that stage; for `DecisionNeeded` they print the
+question and its options as today. *Alternative rejected:* reuse `AttemptsExhausted`. Its report promises a stage's rounds
 and findings, which is another history.
 
 **D12. A gate records the pending signal.** At a `manual` stage a passing round's signal is
 recorded with the round and the position stays at the gate. The approval write applies it (row
 21). A return from a gate reads the reply through the one decision builder, so a reply is recorded
 as a decision, `Supersedes: #<n>` works there, and a signal line routes (rows 21 to 23). This
-takes up NG8 of `add-decision-arbiter`, whose pickup condition this change meets. *Alternative
-rejected:* a target field on the gate position. The position would then carry a fact about a
+takes up NG8 of `add-decision-arbiter`, whose pickup condition this change meets. It reverses the
+note of 2026-12-19 of `model-task-run-aggregate` (archived `design.md:79-91`), which refused every
+reply at a gate with `RunRefusal.REPLY_AT_GATE` because a gate asked no question, and keeps that
+note's ground: the admission of a reply at a gate is decided in `TaskRun.returnWithReply`, in
+`:domain`, and `ResumeDecisionGuard` follows it, so `run --resume --decision` at a gate is read and
+no longer a usage error. The stable scenarios "A reply at a gate is refused"
+(`pipeline/stage-engine`) and "Decision without a question is a usage error" (`cli/manual-run`)
+are narrowed by this change's MODIFIED blocks. *Alternative rejected:* a target field on the gate
+position. The position would then carry a fact about a
 signal, and the status contract's position tokens would change.
 
 **D13. The target stage is told why it runs.** The one briefing renderer gains a section for a
 visit opened by a signal: the signal, the source, the stage it came from, the decision text when
-the source was the arbiter or a human, and the findings. It reads the visit record alone. The
+the source was the arbiter or a human, and the findings. The engine copies the entry reason of
+the current visit into `StageExecutor.Request` as a value of its own; the renderer reads that
+value and nothing else of the visit. The
 rework preamble that tests "attempt greater than zero" is unchanged for retries within a visit.
 *Alternative rejected:* the stage's instructions tell it to look for a report file. A file from an
 earlier visit is still on the branch (crash-consistency item 13).
@@ -196,27 +222,36 @@ could be prepared once; the graph checks run once per law load.
 - `GitAttemptPersistence` ↔ `EnvironmentAttemptPersistence`, `GitTaskRepository` ↔
   `GitObjectsTaskRepository`: both ends write the state a transition computed, through one mapper.
   No mirrored edit.
-- `GitResumeRunner` ↔ `ContainerResumeRunner` and the two take resume runners dispatch a paused
-  outcome. Reading the reply at a gate is added once, in the checkpoint approval both call. The
-  mirrored edit is the call's new argument at both ends, in one task.
+- The approval is `RunCommand.Approve`, applied in `CheckpointApproval.approve`, which has four
+  call paths. Reading the reply at a gate is added once, in `CheckpointApproval.approve` and, on
+  its gate branch only, `CheckpointApproval.continuePause` (its legacy `paused` branch, which no
+  gate holds, is unchanged). The mirrored edit is the reply argument at all four callers, in one
+  task: `GitResumeContinuation` ↔ `ContainerResumeOutcomes` (the `run --resume` pair, through
+  `continuePause`) and `HostResumeMechanics` ↔ `ContainerResumeMechanics` (the `take` pair,
+  through the port method `ResumeMechanics.approveCheckpoint`).
 - New parallel implementation: none.
 
 **D16. Single-owner mechanisms.**
 
 | Owner | Value (type) | Requires | Consumers | Old way removed | Enforced by |
 |---|---|---|---|---|---|
-| `Advancement`, position on a signal | a chosen position or a refusal (sealed type) | the pipeline definition, the counts | the pass, decision and approval transitions of `TaskState` | none: no other code chooses a position after `model-task-run-aggregate` | `PositionOwnerBoundarySpec` of that change, unchanged |
+| `Advancement`, position on a signal | a chosen position or a refusal (sealed type) | the pipeline definition, the counts | the pass transition of `TaskState` and `TaskRun.handle` | none: no other code chooses a position after `model-task-run-aggregate` | `PositionOwnerBoundarySpec` of that change, unchanged |
 | `TaskState`, transition counts | counts (value type) | none | `Advancement`; the state mapper; the status mapper; the escalation report | none (new) | the counts have no public constructor outside `TaskState` and the mapper; `TransitionCountIdentitySpec` on a real origin asserts a recovered transition counts once |
 | `SignalLine`, a human's signal | a parsed line (sealed: names, mistyped, absent) | none | `DecisionBuilder.answering`, the one builder every reply passes | none (new) | `DecisionOwnerSpec` already bans a second builder; the spec gains a ban on the literal `Signal:` outside `SignalLine` |
 | The consult's option list | options with their origin (gnome or law) | the stage definition | `DecisionTransition` (the consult request); `DecisionNeededRender` (the park report); the consult result mapping | none (new) | the consult request takes the typed list, never a `List<String>` |
 | `FindingFingerprint` | fingerprint (value type) | none | the no-progress check in `Advancement`; the briefing renderer | none (new) | the type's one factory method |
 | `TransitionGraphRule`, the law's graph | config errors | the pipeline definition | `PipelineValidator` | the positional test of `ArtifactGraphRule`; the "every directory is in the list" test of `StageConsistency` becomes "in the main line or in `side:`" | `PipelineValidatorRulesSpec` lists the rules the validator runs |
-| The briefing's entry section | rendered text | the visit record | `ExecutorPromptBuilder`, `JudgePromptBuilder`, `DecisionPromptBuilder` through `BriefingSections` | none (new) | the one briefing renderer (`BriefingSections`) is the only caller of the visit's reason |
+| The briefing's entry section | rendered text | the entry reason the engine copies into `StageExecutor.Request` | `ExecutorPromptBuilder` through `BriefingSections` (the judge and decision prompts render only the task goal and the decisions) | none (new) | the one briefing renderer (`BriefingSections`) is the only reader of the request's entry reason |
 
 **D17. Deferrals of archived proposals.**
 - `add-stage-engine` NG5 (no backtracking) and design D6 (no directives): reversed and amended,
   proposal NG7 and D9.
 - `add-decision-arbiter` NG8 (no veto at a checkpoint): taken up, D12.
+- `model-task-run-aggregate`, the note of 2026-12-19 on a reply at a gate, and the stable
+  scenarios "A reply at a gate is refused" (`pipeline/stage-engine`, requirement "A returned task
+  continues by one rule") and "Decision without a question is a usage error" (`cli/manual-run`,
+  requirement "Resume invocation"): narrowed by D12, through this change's MODIFIED blocks of both
+  requirements.
 - `add-decision-arbiter` NG4 (the human protocol changes only by `Supersedes:`): amended by D9.
 - `make-checkpoint-gate-durable` Q1 (approval keyed by stage name, "revisit with
   `add-stage-iteration`"): met here, since a gate stage can now be entered twice. The approval
@@ -257,6 +292,15 @@ The branch verifies in their place: the capability spec and `TaskStateVisitSpec`
 - **Pending signal**: the signal of a round that passed at a gate, applied by the approval.
 - **Entry reason**: what a visit opened by a signal records for the stage it reaches.
 - **Finding fingerprint**: the factory's stable name for a finding across firings of a rule.
+
+**D20. A breaking bump of the plugin API.** `:gnomish-plugin-api` publishes `:domain`, and
+`japicmpApiGate` compares it with `compat-baseline/`. This change adds components to public records
+(`TaskState`, `StageDefinition`, `PipelineDefinition`, `StageExecutor.Request`, `RunCommand`
+variants) and widens `RunChange.StillAsked`, which removes their current constructors. By the
+module's policy (`gnomish-plugin-api/build.gradle`: pre-1.0, a breaking change is a MINOR bump),
+the change takes the next MINOR version, regenerates `compat-baseline/` with
+`updateApiCompatibilityBaseline` and adds the row to `gnomish-plugin-api/README.md`, "Versioning",
+in one task before the root `check`. *Alternative rejected:* none; the gate admits no other way.
 
 ## Risks / Trade-offs
 

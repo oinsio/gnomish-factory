@@ -68,3 +68,53 @@ After verification passes, `auto` SHALL proceed to the stage's exit (Completed w
 #### Scenario: Every escalation kind word survives the wire
 - **WHEN** a report of each of the seven kinds is written to the state file and read back
 - **THEN** each reads back as its own kind, and an unknown kind word is a located read error
+
+### Requirement: A returned task continues by one rule
+What a parked or aborted task does when it is returned SHALL be decided by one rule of the domain,
+from the recorded outcome and from whether the return carries a reply. The rule SHALL answer with
+exactly one of: a decision is recorded, the task resumes with no reply, the task continues with
+its state kept, the question is still open, or the return is refused. No caller SHALL choose a
+visit-opening transition itself.
+**Implements**: FR9, G5 of model-task-run-aggregate; FR7, FR11 of add-signal-transitions
+**Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION`, which is the tracker protocol's rule and not this one.
+**Notes**: A reply at a gate is read since add-signal-transitions (its design D12), which narrows the refusal of model-task-run-aggregate's note of 2026-12-19 to rows 21 to 23 of its state table.
+
+#### Scenario: A reply on an escalation opens a decided visit
+- **WHEN** a task parked at a stage by an escalation of any kind is returned with a reply
+- **THEN** the rule answers that a decision is recorded, with the attempt counter at zero in the next visit, opened `decided`
+
+#### Scenario: A bare return of an escalation that asks no question resumes
+- **WHEN** a task parked by an escalation other than a question is returned with no reply
+- **THEN** the rule answers that the task resumes, with the attempt counter at zero in the next visit, opened `resumed`
+
+#### Scenario: A bare return of a question leaves the question open
+- **WHEN** a task parked by a question is returned with no reply
+- **THEN** the rule answers that the question is still open, carrying the question, and names no new state
+
+#### Scenario: A bare return of an abort keeps the state
+- **WHEN** a task whose recorded outcome is aborted is returned with no reply
+- **THEN** the rule answers that the task continues from the state as recorded, in the same visit
+
+#### Scenario: A reply on an outcome that is no escalation is refused
+- **WHEN** a task whose recorded outcome is aborted, paused or completed is returned with a reply
+- **THEN** the rule refuses the return
+
+#### Scenario: A reply at a gate is refused
+- **WHEN** a task whose position is a gate is returned with a reply whose first line begins with the word `signal` and is not a `Signal:` line the law gives a human at that stage
+- **THEN** the rule refuses the return and nothing is written
+
+#### Scenario: A reply at a gate approves it as a decision
+- **WHEN** a task whose position is a gate is returned with a reply that carries no signal line, or a `Signal:` line the law gives a human at that stage
+- **THEN** the rule answers that a decision is recorded and the gate is left by the reply's signal, else the pending signal's rule, else the stage's exit
+
+#### Scenario: A bare return of a stopped transition leaves the question open
+- **WHEN** a task parked by a stopped transition is returned with no reply
+- **THEN** the rule answers that the question is still open, carrying the transition-stopped report, and names no new state
+
+#### Scenario: Every escalation kind has an answer to both returns
+- **WHEN** the rule is asked about each kind of escalation the sealed report permits, with a reply and with none
+- **THEN** each kind has exactly one answer to each, and a kind added later fails to compile until it has both
+
+#### Scenario: A kind that needs a reply parks as an escalation
+- **WHEN** each kind of escalation the sealed report permits is asked whether a bare return leaves its question open
+- **THEN** every kind that answers yes has the park reason `ESCALATION`

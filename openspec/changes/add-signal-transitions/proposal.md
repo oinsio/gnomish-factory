@@ -53,7 +53,9 @@ touch requirements this change modifies and are layered on it (see "Impact").
 
 - `pipeline/pipeline-config`: stage order with side stages; inputs required or optional; the
   transition section and its load checks.
-- `pipeline/stage-engine`: advancement on a pass that carries a signal; a seventh escalation kind.
+- `pipeline/stage-engine`: advancement on a pass that carries a signal; a seventh escalation kind;
+  the return rule admits a reply at a gate.
+- `cli/manual-run`: `run --resume --decision` is accepted at a gate.
 - `pipeline/decision-arbiter`: options the law attaches to a signal.
 - `executor/wire-contract`: the answer kind `signal`.
 - `executor/conformance-kit`: a case for the `signal` answer.
@@ -88,6 +90,19 @@ touch requirements this change modifies and are layered on it (see "Impact").
   verify check of the producing stage"). This change reverses it; ADR 0024 records why.
 - NG8: records off the task branch (`harden-verification-integrity` NG11) stay deferred under its
   own condition. This change adds no branch shape.
+- NG9: the refactoring-register entry "model-task-run-aggregate O3" (a null outcome of `TaskRun`
+  means "no outcome is recorded"), met by file through `TaskRun.java`: re-deferred, since this
+  change adds no recorded outcome kind and no engine step that reads the recorded outcome. Pickup
+  condition, restated: the change that adds a recorded outcome kind, or an engine step that must
+  read the recorded outcome.
+- NG10: the refactoring-register entry "model-task-run-aggregate O2" (the take order, the loaded
+  branch and its state travel together), met by file through `ResumeMechanics.java`: re-deferred,
+  since this change adds a parameter to `ResumeMechanics.approveCheckpoint`, which is not one of
+  the eight signatures the entry lists, and adds no method to the port. Pickup condition,
+  restated: the change that adds a parameter to one of those signatures or a method to
+  `ResumeMechanics`, or that takes up NG2 of `model-task-run-aggregate`. If the reply has to widen
+  `TakeLoadedBranchRoutes.resumeAtGate`, the condition is met here and a preparatory task replaces
+  this non-goal.
 
 ## Users & Scenarios
 
