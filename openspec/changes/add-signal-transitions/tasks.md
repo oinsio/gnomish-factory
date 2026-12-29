@@ -478,7 +478,7 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
       the way `serve` does (`ObservabilityWiring.finalizeStopped`) and returns only after the
       writer's thread has ended. No longer wait, no retry, and the directory's cleanup stays on.
       Verify: the spec by name, 20 runs, all green.
-- [ ] 12.4 Run the kill-point matrix specs by name, then the root `./gradlew check`.
+- [x] 12.4 Run the kill-point matrix specs by name, then the root `./gradlew check`.
 - [x] 12.5 Recommend a commit message from the diff; do not commit.
 
 ## Operator follow-up

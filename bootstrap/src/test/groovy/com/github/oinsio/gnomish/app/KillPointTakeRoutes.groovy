@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
@@ -31,6 +32,7 @@ import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Path
+import java.util.function.Supplier
 import java.util.function.UnaryOperator
 
 /**
@@ -54,6 +56,16 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
 
     private static final SandboxProperties SANDBOX =
     new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
+
+    /** The time each slot's graph is built on. */
+    private final Supplier<TimeEquipment> slotTime
+
+    /** @param slotTime the time each slot's graph is built on; a fresh virtual one unless a spec chooses */
+    KillPointTakeRoutes(Supplier<TimeEquipment> slotTime = {
+        VirtualTimeEquipment.create()
+    }) {
+        this.slotTime = slotTime
+    }
 
     /**
      * @param clone the registered factory clone the task's worktree lives under
@@ -138,7 +150,7 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
             RegisteredClone clone, TaskGit git, Tracker tracker, FactoryProperties agent, ContainerTakeSupport support) {
         // The slot's one time, virtual: its abort stamps and its terminal-write retry derive from it.
         def assembly = newAssembly(new ByteArrayInputStream(new byte[0]),
-                new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8'), agent, VirtualTimeEquipment.create())
+                new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8'), agent, slotTime.get())
         new SlotWiring(assembly, git, clone, MDC_KEY,
                 new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [], support,
                 new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),

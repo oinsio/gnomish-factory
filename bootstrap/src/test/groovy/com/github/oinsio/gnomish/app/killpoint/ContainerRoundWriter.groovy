@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.*
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
+import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
@@ -45,16 +46,20 @@ final class ContainerRoundWriter {
     private final TakeKillPointWorld world
     private final Path root
     private final GitObjects objects
+    private final TimeEquipment roundTime
 
     /**
      * @param world the world whose task the round is written for
      * @param root the world's directory, where the box and the workspace are made
      * @param objects the clone's objects, which the round's persistence writes through
+     * @param roundTime the time the fake agent's rounds are waited for and measured on
      */
-    ContainerRoundWriter(TakeKillPointWorld world, Path root, GitObjects objects) {
+    ContainerRoundWriter(TakeKillPointWorld world, Path root, GitObjects objects,
+    TimeEquipment roundTime = VirtualTimeEquipment.on(new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)))) {
         this.world = world
         this.root = root
         this.objects = objects
+        this.roundTime = roundTime
     }
 
     /**
@@ -104,7 +109,7 @@ final class ContainerRoundWriter {
         }, new GitProcessRunner(), world.repoDir, world.taskId, rounds)
         def source = new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), new GitProcessRunner(), world.repoDir, world.taskId, rounds,
                 new VirtualClock())
-        def executor = ClaudeStageFixture.executor(FakeAgentSupport.propertiesFor(scenario), new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), TAKE_LAW, source)
+        def executor = ClaudeStageFixture.executorOn(roundTime, FakeAgentSupport.propertiesFor(scenario), ChildEnvAllowlist.none(), TAKE_LAW, source)
         // Behind the closing push, as ContainerRunSupport#persistence assembles it: the state commit
         // becomes the factory register (design D13 of tighten-spec-contract).
         def persistence = new PushBestEffortAttemptPersistence(
