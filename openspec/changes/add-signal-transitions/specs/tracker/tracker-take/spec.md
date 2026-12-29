@@ -45,3 +45,29 @@ An escalation SHALL end the take run identically with or without a TTY: park the
 #### Scenario: The routing of a returned park reads the park reason from its one owner
 - **WHEN** each kind of escalation the sealed report permits is recorded as the outcome of a returned task
 - **THEN** the task enters the decision dialog exactly when that kind's park reason is `ESCALATION`
+
+## ADDED Requirements
+
+### Requirement: A tracker report shows the visit and the transitions
+The checkpoint report and the finish report SHALL show the task's transitions as the status
+text shows them, from the same report model: each rule's count against its limit, the task count
+against its limit and the lifetime total. The checkpoint report SHALL also show the current visit
+and, at a gate with a pending signal, the signal and the stage an approval leads to. The limits
+and that stage SHALL be read from the law the reporting run is bound to.
+**Implements**: FR16 of add-signal-transitions
+
+#### Scenario: A checkpoint report names where an approval leads
+- **WHEN** a round of a `manual` stage passes with a signal whose rule targets `fix-code`
+- **THEN** the checkpoint report shows the pending signal and `fix-code` as the stage an approval leads to
+
+#### Scenario: A checkpoint report shows the counts against their limits
+- **WHEN** a task parks at a gate after two transitions of one rule whose limit is 5
+- **THEN** the checkpoint report shows that rule as 2 of 5 and the task count as 2 of its limit
+
+#### Scenario: A finish report shows the lifetime total
+- **WHEN** a task that took three transitions over its life is delivered
+- **THEN** the finish report shows the lifetime total 3
+
+#### Scenario: A report of a task with no transition has no transition section
+- **WHEN** a task that took no transition finishes
+- **THEN** the finish report carries no transition section

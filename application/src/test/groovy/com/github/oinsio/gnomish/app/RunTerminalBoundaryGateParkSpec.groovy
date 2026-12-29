@@ -69,7 +69,7 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
 
     /** The checkpoint render with the return path naming this clone and task, as the operator reads it. */
     private String pausedRender() {
-        TerminalOutcomeRender.paused('build', new TerminalOutcomeRender.ReturnPath(cloneDir, 'PROJ-1'))
+        TerminalOutcomeRender.paused('build', CheckpointMechanicsFixtures.gatedPipeline(), new TerminalOutcomeRender.ReturnPath(cloneDir, 'PROJ-1'))
     }
 
     /** The Engine's answer for the gate: the stage that passed, and the recorded state unchanged. */

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -29,6 +30,6 @@ final class StageExecutorRequests {
                 new AutonomyLimits(3), AdvancementMode.AUTO)
         new StageExecutor.Request(
                 new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stage, new DirectoryWorkspace(workspaceDir), 0, [])
+                stage, new DirectoryWorkspace(workspaceDir), 0, [], new EntryExplanation.NoReason())
     }
 }

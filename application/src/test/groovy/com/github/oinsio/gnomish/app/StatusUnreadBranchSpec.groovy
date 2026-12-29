@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRefs
 import com.github.oinsio.gnomish.adapter.git.PlumbingCommitFixture
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
@@ -112,7 +113,7 @@ class StatusUnreadBranchSpec extends Specification implements SeededCloneFixture
         ] + (rest as List)) as String[])
         int exit = 0
         try {
-            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console).run(args)
+            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console, TrackerValidatorStub.plainSource()).run(args)
         } catch (RuntimeException failure) {
             exit = new RunExitCodeMapper().getExitCode(failure)
         }

@@ -55,6 +55,11 @@ class StatusReportAdditiveFieldSpec extends Specification {
             ]
         }
 
+        and: 'the current visit, the law and the transitions are there, and no pending signal at a stage (FR16 of add-signal-transitions)'
+        [reference, serialized].every { doc ->
+            doc.currentStage.visit.opening == 'signalled' && doc.law.type == 'atCommit' && doc.transitions.lifetime == 3 && !doc.containsKey('pendingSignal')
+        }
+
         and: 'and neither document moved off version 1 to carry them'
         reference.version == 1
         serialized.version == 1

@@ -27,11 +27,12 @@ public enum RunRefusal {
     OUTCOME_RECORDED,
 
     /**
-     * A return with a reply while the position is a gate, whatever the outcome says: a gate asks no
-     * question, so a reply answers nothing there, the escalation a gate may carry included (the
-     * state table's note of 2026-12-19). A bare return at a gate is judged by the outcome. A reply
-     * whose signal has a rule for a human at the gate's stage is admitted (row 22 of
-     * add-signal-transitions); task 7.5 of that change narrows this refusal to row 23.
+     * A reply at a gate whose first line begins with the word {@code signal} and gives no signal a
+     * rule of the gate's stage takes from a human, whatever the outcome says (row 23 of
+     * add-signal-transitions' state table). Reading it as an approval would send the task forward
+     * when the human meant to send it elsewhere, so the gate stays closed and nothing is recorded.
+     * Every other reply at a gate is admitted: it approves the gate, or its signal moves the task
+     * (rows 21 and 22), or it meets a gate the law cannot open ({@link RunChange.Mismatched}).
      */
     REPLY_AT_GATE
 }

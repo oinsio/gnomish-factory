@@ -31,13 +31,18 @@ import java.util.List;
  *       (FR11, FR7);</li>
  *   <li>{@link ApiExecutorRule} — per-stage {@code api} executor rejection,
  *       fail-fast before any dialog (FR10, UX2, D6 of add-agent-executor);</li>
+ *   <li>{@link StageSignalExecutorRule} — a rule {@code by: stage} on a {@code command} stage, whose
+ *       built-in gives no signal (FR1, FR5, UX1 of add-signal-transitions);</li>
+ *   <li>{@link ArbiterOptionRule} — a rule {@code by: arbiter} on a stage with no {@code decisions:}
+ *       section, and an option text two rules of one stage share (FR1, FR9, UX1 of
+ *       add-signal-transitions);</li>
  *   <li>{@link ExecutorReferenceRule} — per-stage {@code executor.name} against the
  *       {@code executors:} declarations (FR9, FR10 of define-executor-contract);</li>
  *   <li>{@link VerdictCheckRule} — per-check {@code scm-status} expected contexts and the
  *       credentialed check's box (FR4, NFR-S1 of migrate-verify-to-executor-contract).</li>
  * </ol>
  *
- * <p>The four per-stage rules walk every stage, the main line's then the side list's
+ * <p>The per-stage rules walk every stage, the main line's then the side list's
  * ({@link PipelineStages#all}, FR2 of add-signal-transitions): a side stage is held to the same
  * per-stage rules as a main-line one. The transition graph rule judges the two lists as one graph.
  * The order and artifact rules see the main line only.
@@ -60,7 +65,9 @@ import java.util.List;
  * tier additionally implements FR10, UX2, D6 of add-agent-executor; the {@code ExecutorReferenceRule} tier implements FR9, FR10 of
  * define-executor-contract; the {@code VerdictCheckRule} tier implements FR4, NFR-S1 of
  * migrate-verify-to-executor-contract; the {@code TransitionGraphRule} tier implements FR3, NFR-P1,
- * UX1 of add-signal-transitions.
+ * UX1 of add-signal-transitions; the {@code StageSignalExecutorRule} tier implements FR1, FR5, UX1 of
+ * add-signal-transitions; the {@code ArbiterOptionRule} tier implements FR1, FR9, UX1 of
+ * add-signal-transitions.
  */
 public final class PipelineValidator {
 
@@ -87,6 +94,8 @@ public final class PipelineValidator {
         List<StageDefinition> everyStage = PipelineStages.all(model);
         errors.addAll(StageSanityRule.validate(everyStage));
         errors.addAll(ApiExecutorRule.validate(everyStage));
+        errors.addAll(StageSignalExecutorRule.validate(everyStage));
+        errors.addAll(ArbiterOptionRule.validate(everyStage));
         errors.addAll(ExecutorReferenceRule.validate(model));
         errors.addAll(VerdictCheckRule.validate(model));
         return List.copyOf(errors);

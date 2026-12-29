@@ -37,6 +37,8 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.status.LawReadings
+import com.github.oinsio.gnomish.status.RecordedTaskReport
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -115,7 +117,8 @@ class RoundTimeoutDenialReportSpec extends Specification implements BareGitRepoF
 
         and: 'status.json rendered from that branch shows the same denial under the same escalation'
         def result = new BranchStateReader(runner, VirtualTimeGitRetries.gitInfrastructure()).read(cloneDir, TASK_ID)
-        def statusJson = mapper.serialize((result as BranchStateResult.Found).report())
+        def found = result as BranchStateResult.Found
+        def statusJson = mapper.serialize(RecordedTaskReport.of(found.record(), found.state(), LawReadings.NOT_READ))
         statusJson.contains('"type" : "cannotExecute"')
         statusJson.contains('"message" : "egress denied: paste.example.com:443"')
         statusJson.contains('"location" : "paste.example.com:443/upload"')

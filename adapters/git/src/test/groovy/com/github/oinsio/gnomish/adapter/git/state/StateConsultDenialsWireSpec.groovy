@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
@@ -32,10 +34,10 @@ class StateConsultDenialsWireSpec extends Specification {
     private static final Instant STARTED = Instant.parse('2026-12-13T09:00:00Z')
     private static final Instant AT = Instant.parse('2026-12-13T09:05:00Z')
     private static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(UntrustedText.branchDocument('Ship it?'),
-    [
+    ConsultOptions.ofGnome([
         UntrustedText.branchDocument('yes'),
         UntrustedText.branchDocument('no')
-    ])
+    ]))
 
     private static final Denial IDENTIFIED = new Denial(
     new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null),
@@ -45,7 +47,7 @@ class StateConsultDenialsWireSpec extends Specification {
     private static final Denial ROUND_OWN = Denial.unidentified(new Finding('egress denied: gnome.example:443', null, null))
 
     private static final Map<Class, RecordedConsult.Outcome> SAMPLES = [
-        (RecordedConsult.Decided) : new RecordedConsult.Decided(UntrustedText.branchDocument('yes'),
+        (RecordedConsult.Decided) : new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.branchDocument('yes')),
         UntrustedText.branchDocument('rule 2 says ship')),
         (RecordedConsult.CannotDecide) : new RecordedConsult.CannotDecide(UntrustedText.branchDocument('no rule covers it')),
         (RecordedConsult.CannotConsult): new RecordedConsult.CannotConsult(UntrustedText.branchDocument('environment: box not created')),

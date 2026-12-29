@@ -35,7 +35,7 @@ class TransformInstructionsOwnerSpec extends Specification {
     /** The exemptions of the single-owner row: neither builds a stage round's prompt. */
     static final Map<String, String> EXEMPTIONS = [
         (AGENT + 'command/CommandExecutorFactory.java'): 'a command executor\'s shell command, which reads no briefing and cannot ask',
-        ('bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/CaseJudgement.java'): 'the conformance kit\'s fixed case text',
+        ('bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/CaseRequest.java'): 'the conformance kit\'s fixed case text',
     ]
 
     private static Map<String, String> productionCode() {

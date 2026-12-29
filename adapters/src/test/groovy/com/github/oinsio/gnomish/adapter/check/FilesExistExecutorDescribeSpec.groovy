@@ -111,7 +111,7 @@ class FilesExistExecutorDescribeSpec extends Specification {
     def "FR1, FR11 of add-decision-arbiter: a run in another role is failed/infrastructure, refused, naming the role, and nothing is judged"() {
         given:
         def request = new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(),
-                RoleInputs.transform('make it'), ExecutorContractJson.settingsTree([files: ['../escape']]),
+                RoleInputs.transform('make it', []), ExecutorContractJson.settingsTree([files: ['../escape']]),
                 Bounds.none(), [], null)
 
         when:

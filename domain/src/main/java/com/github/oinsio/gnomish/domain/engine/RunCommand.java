@@ -18,15 +18,19 @@ public sealed interface RunCommand
                 RunCommand.End {
 
     /**
-     * A parked task returned with a human's reply (row 9 of the state table; rows 19 and 22 of
-     * add-signal-transitions when the reply gives a signal). It carries the pipeline definition, as
-     * {@link Approve} does, so {@link TaskRun#handle} can look up the rule of the reply's signal
-     * (design D7 of add-signal-transitions).
+     * A parked task returned with a human's reply (row 9 of the state table; rows 19 to 23 of
+     * add-signal-transitions). It carries the pipeline definition, as {@link Approve} does, so {@link
+     * TaskRun#handle} can look up the rule of the reply's signal (design D7 of add-signal-transitions).
      *
-     * @param decision the reply, recorded as a decision; never null
+     * <p>It carries the whole answer of the one decision builder, not the decision alone: at a gate a
+     * reply that meant a signal and gives none must not count as an approval, and only the answer
+     * says that the line was there (design D9, D12; rows 21 and 23).
+     *
+     * @param answer the decision the reply makes, and the line it opened with when the decision does
+     *     not carry the line's directive, as {@link DecisionBuilder#answering} built both; never null
      * @param definition the pinned pipeline the stage's rules are read from; never null
      */
-    record ReturnWithReply(Decision decision, PipelineDefinition definition) implements RunCommand {}
+    record ReturnWithReply(DecisionBuilder.Answer answer, PipelineDefinition definition) implements RunCommand {}
 
     /** A parked or aborted task returned with no reply (rows 10, 14 and 15 of the state table). */
     record ReturnWithoutReply() implements RunCommand {}

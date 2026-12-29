@@ -153,6 +153,8 @@ public final class PinCheck {
                         SarifLevel.ERROR,
                         UntrustedText.manifest("pinned definition file '" + path + "' " + how),
                         UntrustedText.manifest(path),
+                        null,
+                        null,
                         null));
             }
         }

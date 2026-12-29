@@ -46,7 +46,9 @@ import org.slf4j.LoggerFactory;
  * ExecutionResult#decisionNeeded}, a file the live round would have refused is the failure the live
  * round would have had, and no answer resumes as {@code Completed} — the round is not replayed, no attempt is burned (FR15, NFR-R4 of
  * make-checkpoint-gate-durable, design D10; FR21, NFR-R5 of extract-agent-round-runner, design
- * D15).
+ * D15). Both media are alike here, since a host git-mode round's answer file rides its snapshot as a
+ * box round's does (design D22 of add-signal-transitions): a signal in it is given again and followed.
+ * Only a question never reaches this class from a host, whose asking round takes no snapshot.
  *
  * <p>A registered pending commit above the snapshot (design D21 of
  * migrate-verify-to-executor-contract) resumes the same way: the restored round's checks judge the

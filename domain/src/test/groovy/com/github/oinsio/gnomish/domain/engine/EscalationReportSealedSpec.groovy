@@ -25,7 +25,7 @@ class EscalationReportSealedSpec extends Specification {
         where:
         report | expected
         new EscalationReport.AttemptsExhausted(3) | 'exhausted: 3'
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), []) | 'decision: Q?'
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([])) | 'decision: Q?'
         new EscalationReport.CannotVerify(sampleCheck(), UntrustedText.subprocess('down'), UntrustedText.subprocess('')) | 'cannot-verify: down'
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('legacy'))) | 'mismatch: legacy'
         new EscalationReport.CannotExecute(UntrustedText.subprocess('boom'), []) | 'cannot-execute: boom'
@@ -51,7 +51,7 @@ class EscalationReportSealedSpec extends Specification {
     def "reports with the same components are equal values"() {
         expect: 'equal content is equal for each kind'
         new EscalationReport.AttemptsExhausted(2) == new EscalationReport.AttemptsExhausted(2)
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [UntrustedText.agent('a')]) == new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [UntrustedText.agent('a')])
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([UntrustedText.agent('a')])) == new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([UntrustedText.agent('a')]))
         new EscalationReport.CannotVerify(sampleCheck(), UntrustedText.subprocess('r'), UntrustedText.subprocess('d')) ==
                 new EscalationReport.CannotVerify(sampleCheck(), UntrustedText.subprocess('r'), UntrustedText.subprocess('d'))
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('s'))) == new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('s')))

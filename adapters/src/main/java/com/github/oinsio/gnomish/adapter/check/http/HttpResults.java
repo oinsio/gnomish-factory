@@ -88,6 +88,7 @@ final class HttpResults {
                 UntrustedText.manifest(finding.message()),
                 location == null ? null : UntrustedText.manifest(location),
                 null,
+                null,
                 details == null || details.isBlank() ? null : UntrustedText.manifest(details));
     }
 

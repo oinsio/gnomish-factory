@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.console.DialogConsole
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
@@ -14,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingBounds
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -95,7 +97,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         new DecisionRound() {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
-                        new ConsultOutcome.Decided(request.options().first(), UntrustedText.agent('rule 1 covers it'), ExecutorUsage.none(), [])
+                        new ConsultOutcome.Decided(request.options().all().first(), UntrustedText.agent('rule 1 covers it'), ExecutorUsage.none(), [])
                     }
 
                     @Override
@@ -144,12 +146,12 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         def outcome = new TaskOutcome.Paused(StartStates.at('deploy'), DECIDED_CONTEXT, 'build')
 
         when:
-        loop.dispatch(outcome, RETURN_PATH)
+        loop.dispatch(RuleFreeLaw.DEFINITION, outcome, RETURN_PATH)
 
         then:
         io.printed == [
             'Decisions:\n  - #1 (by claude) [stage: build]\n    use the refactor\n'
-            + TerminalOutcomeRender.paused('build', RETURN_PATH) + ConsoleIO.LINE_END
+            + TerminalOutcomeRender.paused('build', RuleFreeLaw.DEFINITION, RETURN_PATH) + ConsoleIO.LINE_END
         ]
     }
 
@@ -159,20 +161,20 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         def outcome = new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, report)
 
         when:
-        loop.dispatch(outcome, RETURN_PATH)
+        loop.dispatch(RuleFreeLaw.DEFINITION, outcome, RETURN_PATH)
 
         then:
         io.printed == [
             'Decisions:\n  - #1 (by claude) [stage: build]\n    use the refactor\n'
-            + TerminalOutcomeRender.escalated(report, RETURN_PATH) + ConsoleIO.LINE_END
+            + TerminalOutcomeRender.escalated(report, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, RETURN_PATH) + ConsoleIO.LINE_END
         ]
     }
 
     def "D17: a resume refused for want of a decision restates the question after the task's decisions"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres')
-        ])
+        ]))
         def resume = new EscalationResume(new DialogConsole(io), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), RETURN_PATH)
         def escalated = new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, asked)
 
@@ -183,7 +185,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         thrown(DecisionRequiredException)
         io.printed == [
             'Decisions:\n  - #1 (by claude) [stage: build]\n    use the refactor\n'
-            + TerminalOutcomeRender.escalated(asked, RETURN_PATH) + ConsoleIO.LINE_END
+            + TerminalOutcomeRender.escalated(asked, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, RETURN_PATH) + ConsoleIO.LINE_END
         ]
     }
 

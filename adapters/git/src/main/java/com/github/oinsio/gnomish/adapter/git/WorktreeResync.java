@@ -5,7 +5,7 @@ import java.nio.file.Path;
 /**
  * The second durable step of a replica-pair repair: brings a host-mode working tree to the tip its
  * ref was just moved to — tracked files via {@code reset --hard}, untracked leftovers of the old
- * line via {@code clean -fd} — and refuses the repair if either command fails.
+ * line via {@link RoundStaging#dropUntracked} — and refuses the repair if either command fails.
  *
  * <p>{@link ReplicaPairReconciler} decides which tip wins; this executes that decision in the
  * working tree and owns the refusal when it cannot. Both exit codes are read: a half-resynced tree
@@ -46,10 +46,9 @@ final class WorktreeResync {
         if (reset.exitCode() != 0) {
             throw failed(context, "git reset --hard " + remoteTip, reset);
         }
-        GitCommandResult clean = runner.run(worktreeRoot, "clean", "-fd");
-        if (clean.exitCode() != 0) {
-            throw failed(context, "git clean -fd", clean);
-        }
+        new RoundStaging(runner, worktreeRoot).dropUntracked().ifPresent(refused -> {
+            throw failed(context, refused.command(), refused.result());
+        });
     }
 
     private static GitResyncFailedException failed(String context, String command, GitCommandResult result) {

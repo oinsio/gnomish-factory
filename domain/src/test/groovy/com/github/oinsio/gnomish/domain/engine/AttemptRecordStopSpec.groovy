@@ -13,7 +13,7 @@ class AttemptRecordStopSpec extends Specification {
 
     private static final Instant STARTED = Instant.parse('2026-10-07T09:00:00Z')
 
-    private static final Stop DECISION = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [UntrustedText.agent('pg')])
+    private static final Stop DECISION = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), ConsultOptions.ofGnome([UntrustedText.agent('pg')]))
 
     private static final Stop CANNOT_VERIFY = new Stop.CannotVerify(new CheckRef(0, UntrustedText.manifest('builtin:x')),
     UntrustedText.subprocess('tool missing'), UntrustedText.subprocess(''))

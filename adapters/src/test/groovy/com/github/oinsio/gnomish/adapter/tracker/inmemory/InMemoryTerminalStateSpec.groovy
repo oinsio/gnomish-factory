@@ -72,6 +72,7 @@ class InMemoryTerminalStateSpec extends AbstractInMemoryTrackerSpec {
     def "harness reply posts a human reply the adapter then surfaces as a decision"() {
         given:
         def ref = seedWorking('fixture:harness-reply')
+        tracker.park(ref, ParkReason.ESCALATION, 'which plan?')
 
         when:
         harness.reply(ref, 'go ahead', Instant.parse('2026-01-01T00:00:00Z'))
@@ -83,6 +84,7 @@ class InMemoryTerminalStateSpec extends AbstractInMemoryTrackerSpec {
     def "a task with no reply posted surfaces no decision"() {
         given:
         def ref = seedWorking('fixture:harness-no-reply')
+        tracker.park(ref, ParkReason.ESCALATION, 'which plan?')
 
         expect:
         tracker.collectDecisions(ref).isEmpty()

@@ -34,7 +34,7 @@ class ConformanceKitCoreSpec extends Specification {
 
     def "FR12: a conforming subject passes every case; each case asks once, in its own role, workspace and settings"() {
         given:
-        def subject = new KitSubjectDouble(answer: { r, k ->
+        def subject = new KitSubjectDouble(described: signalling(), answer: { r, k ->
             r.settings().path('hold').asBoolean() ? held(InfrastructureReason.QUOTA, new ProviderHold(1_800_000_000L, ['opus']))
             : k == null && r.settings().path('defer').asBoolean() ? result(Status.PENDING, null, 'k1') : conforming(r)
         })
@@ -51,7 +51,7 @@ class ConformanceKitCoreSpec extends Specification {
                 'pending-poll:start:transform pending-poll:poll:transform pending-repoll:start:transform ' +
                 'pending-repoll:poll:transform pending-repoll:poll:transform quota-hold:start:transform ' +
                 'unknown-request-fields:start:transform ' +
-                'malformed-answer:start:decision'
+                'malformed-answer:start:decision signal:start:transform'
         subject.asked.every {
             it.request.workspace().path() == (it.op == 'poll' ? "/w/poll/${it.kase.word()}" : "/w/${it.kase.word()}").toString()
         }
@@ -77,12 +77,27 @@ class ConformanceKitCoreSpec extends Specification {
         }*.key == [new PendingKey('k1')] * 3
         subject.asked.find {
             it.kase == KitCase.DECISION
-        }.request.roleInputs().options() == CaseJudgement.OPTIONS
+        }.request.roleInputs().options() == CaseRequest.OPTIONS
+
+        and: 'FR17 of add-signal-transitions: the signal case alone offers a signal, and it offers one'
+        subject.asked.findAll {
+            !it.request.roleInputs().signals().empty
+        }.collect {
+            [
+                it.kase,
+                it.request.roleInputs().signals()
+            ]
+        } == [
+            [
+                KitCase.SIGNAL,
+                ['conformance-signal']
+            ]
+        ]
     }
 
     def "FR8, D19: off the wire exactly the four wire-only cases are not applicable"() {
         when:
-        def report = run(new KitSubjectDouble(wire: false), [:], [hold: true])
+        def report = run(new KitSubjectDouble(wire: false, described: signalling()), [:], [hold: true])
 
         then:
         report.verdicts().findAll {
@@ -105,8 +120,53 @@ class ConformanceKitCoreSpec extends Specification {
             'transform',
             'verdict',
             'decision',
-            'malformed-answer'
+            'malformed-answer',
+            'signal'
         ]
+    }
+
+    // Scenario: executor/conformance-kit / An executor that declares no signals skips the signal case
+    // Scenario: executor/conformance-kit / A verdict-only executor skips the signal case
+    // FR17 of add-signal-transitions (design D24): the describe's word decides whether the case applies
+    def "FR17: with roles #roles and capabilities #capabilities the signal case reports '#line', asking the candidate #requests times"() {
+        given:
+        def subject = new KitSubjectDouble(described: new KitSubject.Described(describeOf(roles, capabilities), null, [], []))
+
+        when:
+        def report = run(subject)
+
+        then:
+        report.verdicts()[KitCase.SIGNAL].line(KitCase.SIGNAL) == line
+        subject.asked.count { it.kase == KitCase.SIGNAL } == requests
+
+        where:
+        roles | capabilities || requests | line
+        LIVE | [Capability.SIGNALS] || 1 | 'pass signal'
+        LIVE | [Capability.POLL] || 0 | 'n/a  signal: the describe declares no signals capability'
+        [Role.TRANSFORM] | [] || 0 | 'n/a  signal: the describe declares no signals capability'
+        [Role.VERDICT] | [] || 0 | 'n/a  signal: the describe declares no signals capability'
+        [Role.VERDICT] | [Capability.SIGNALS] || 0 | 'n/a  signal: the describe lists no role transform'
+    }
+
+    // Scenario: executor/conformance-kit / An executor that declares signals and gives none fails the case
+    // FR17 of add-signal-transitions: a candidate that ignores roleInputs.signals fails this case alone
+    def "FR17: a subject that declares signals and completes with no answer fails the signal case, naming the missing answer"() {
+        given:
+        def subject = new KitSubjectDouble(described: signalling(), answer: { r, k ->
+            r.role() == Role.TRANSFORM ? result(Status.COMPLETED) : conforming(r)
+        })
+
+        when:
+        def report = run(subject)
+
+        then:
+        report.verdicts().findAll {
+            it.value instanceof CaseVerdict.Failed
+        }.keySet() - [
+            KitCase.PENDING_POLL,
+            KitCase.PENDING_REPOLL
+        ] == [KitCase.SIGNAL] as Set
+        report.lines().contains("FAIL signal: completed with no answer, although the request offered the signal 'conformance-signal' and asked for a 'signal' answer")
     }
 
     def "FR12: with roles #roles the undeclared-role case reports '#line'"() {

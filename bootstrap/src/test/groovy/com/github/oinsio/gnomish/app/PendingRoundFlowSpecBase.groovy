@@ -39,7 +39,7 @@ import java.util.Optional
  * through its production owners ({@link ExecutorAdapterSelector#stageRounds}) — on the host the host-git
  * decoration and {@link GitAttemptPersistence}; in a box the sandboxed round source over a {@link
  * LocalBoxEnvironment} and the container persistence behind its closing push — with a real bare origin.
- * The stage runs the {@code transform-scripted} stand-in, which declares {@code poll} and answers each
+ * The stage runs the {@code transform-scripted} stand-in, which declares {@code poll} and {@code signals} and answers each
  * request with the next line of its script: by default {@code start} answers {@code pending}, two polls
  * {@code pending} with the recorded key, the third {@code completed}; the round closes and its one
  * {@code files-exist} check runs. Every pending write records the branch tip, its register and origin's tip.

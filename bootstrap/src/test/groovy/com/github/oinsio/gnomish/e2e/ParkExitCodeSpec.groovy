@@ -2,7 +2,10 @@ package com.github.oinsio.gnomish.e2e
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.app.TerminalOutcomeRender
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -93,11 +96,11 @@ class ParkExitCodeSpec extends AbstractE2eProcessSpec {
 
         and: 'the question, its options and the stage\'s arbiter case are restated, followed by the return path'
         def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'),
-                [
+                ConsultOptions.ofGnome([
                     UntrustedText.agent('refactor'),
                     UntrustedText.agent('patch')
-                ])
-        result.stdout().contains(TerminalOutcomeRender.escalated(asked, returnPath))
+                ]))
+        result.stdout().contains(TerminalOutcomeRender.escalated(asked, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, returnPath))
 
         and: 'no round ran and no attempt was burned: the branch on origin is exactly the parked one'
         originTaskTip(clone) == parkedTip

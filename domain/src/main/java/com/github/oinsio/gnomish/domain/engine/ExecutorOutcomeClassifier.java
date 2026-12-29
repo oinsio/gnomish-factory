@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.Optional;
 
@@ -13,6 +14,10 @@ import java.util.Optional;
  *   <tr><td>{@code completed}, no answer</td><td>{@link AttemptAccounting.Proceed}</td></tr>
  *   <tr><td>{@code completed} + {@code decision-request}</td><td>{@link AttemptAccounting.EndStage}
  *       {@code DECISION_NEEDED}</td></tr>
+ *   <tr><td>{@code completed} + a signal the stage may give</td><td>{@link AttemptAccounting.Proceed}
+ *       with the signal</td></tr>
+ *   <tr><td>{@code completed} + any other signal</td><td>{@link AttemptAccounting.BurnAttempt}, from
+ *       {@link SignalAdmission}</td></tr>
  *   <tr><td>{@code failed/quality}</td><td>{@link AttemptAccounting.BurnAttempt}</td></tr>
  *   <tr><td>{@code failed/infrastructure}</td><td>{@link AttemptAccounting.Escalate}
  *       {@code CannotExecute}</td></tr>
@@ -50,7 +55,7 @@ import java.util.Optional;
  *
  * <p>Implements FR7, FR2 of define-executor-contract; FR2, FR19 of migrate-verify-to-executor-contract;
  * FR10 of extract-agent-round-runner;
- * FR10 of add-subscription-limit-gate.
+ * FR10 of add-subscription-limit-gate; FR5 of add-signal-transitions.
  */
 public final class ExecutorOutcomeClassifier {
 
@@ -66,14 +71,16 @@ public final class ExecutorOutcomeClassifier {
     private ExecutorOutcomeClassifier() {}
 
     /**
-     * Whether the engine goes on to verify the round: it completed and asked no question — the
-     * table's {@link AttemptAccounting.Proceed} row, read from {@link #classify} itself.
+     * Whether the engine goes on to verify the round: it completed, asked no question and gave no
+     * signal the law refuses — the table's {@link AttemptAccounting.Proceed} rows, read from {@link
+     * #classify} itself.
      *
      * @param result the round's result; never null
+     * @param stage the stage the round ran; never null
      * @return true exactly when the result classifies as proceed
      */
-    public static boolean verifiable(ExecutionResult result) {
-        return classify(result) instanceof AttemptAccounting.Proceed;
+    public static boolean verifiable(ExecutionResult result, StageDefinition stage) {
+        return classify(result, stage) instanceof AttemptAccounting.Proceed;
     }
 
     /**
@@ -109,19 +116,25 @@ public final class ExecutorOutcomeClassifier {
     }
 
     /**
-     * Classifies one executor result. Exhaustive switches, no {@code default}, so a new status or
-     * failure class is a compile error here and nowhere else.
+     * Classifies one executor result. Exhaustive switches, no {@code default}, so a new status,
+     * failure class or answer is a compile error here and nowhere else.
      *
      * @param result the round's result, reported or built from a thrown failure; never null
+     * @param stage the stage the round ran, whose rules say which signals it may give; never null
      * @return the attempt accounting the result implies; never null
      */
-    static AttemptAccounting classify(ExecutionResult result) {
+    static AttemptAccounting classify(ExecutionResult result, StageDefinition stage) {
         return switch (result.status()) {
             case ExecutionResult.Completed ignored ->
-                result.answer() instanceof ExecutionResult.DecisionRequest(var question, var options)
-                        ? new AttemptAccounting.EndStage(
-                                AttemptRecord.Result.DECISION_NEEDED, new Stop.DecisionNeeded(question, options))
-                        : new AttemptAccounting.Proceed();
+                switch (result.answer()) {
+                    case null -> new AttemptAccounting.Proceed(Optional.empty());
+                    case ExecutionResult.VerdictReply reply -> new AttemptAccounting.Proceed(Optional.empty());
+                    case ExecutionResult.DecisionRequest(var question, var options) ->
+                        new AttemptAccounting.EndStage(
+                                AttemptRecord.Result.DECISION_NEEDED,
+                                new Stop.DecisionNeeded(question, ConsultOptions.ofGnome(options)));
+                    case ExecutionResult.SignalReply reply -> SignalAdmission.of(reply, stage);
+                };
             case ExecutionResult.Failed(var failureClass, var reason, var findings, var details) ->
                 switch (failureClass) {
                     case QUALITY -> new AttemptAccounting.BurnAttempt(findings);

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.LifecycleEvents
 import com.github.oinsio.gnomish.app.take.AdvisoryNote
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -78,7 +79,7 @@ class DecisionLogSpec extends Specification {
         where:
         kind | answer | detail
         'Unchanged' | new RunChange.Unchanged(APPLIED) | 'changed nothing'
-        'StillAsked' | new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('q?'), [], [])) | 'is still asked'
+        'StillAsked' | new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('q?'), ConsultOptions.ofGnome([]), [])) | 'is still asked'
         'Refused' | new RunChange.Refused(RunRefusal.OUTCOME_RECORDED) | 'was refused OUTCOME_RECORDED'
     }
 

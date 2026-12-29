@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import java.time.Instant
 
 /**
@@ -71,6 +72,12 @@ final class AttemptRecords {
     static AttemptRecord identified(String taskId, String stage, RoundToken token, int round,
             AttemptRecord.Result result, Instant startedAt, List<CheckResult> checks, List<ParticipantUsage> usage,
             List<Denial> denials, Stop stop) {
-        new AttemptRecord(taskId, stage, token, round, result, startedAt, checks, usage, denials, stop)
+        new AttemptRecord(taskId, stage, token, round, result, startedAt, checks, usage, denials, stop, Optional.empty())
+    }
+
+    /** {@code round}, a passed one no visit was stamped on, as the round that gave {@code signal} (FR5 of add-signal-transitions). */
+    static AttemptRecord signalling(AttemptRecord round, Signal signal) {
+        new AttemptRecord(round.taskId(), round.stage(), round.roundToken(), round.round(), round.result(), round.startedAt(),
+                round.checkResults(), round.usage(), round.denials(), round.stop(), Optional.of(signal))
     }
 }

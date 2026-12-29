@@ -96,6 +96,7 @@ class BuiltInCandidateSpec extends Specification {
             'pending-repoll',
             'poll',
             'quota-hold',
+            'signal',
             'transform',
             'unknown-role',
             'verdict'
@@ -141,6 +142,7 @@ class BuiltInCandidateSpec extends Specification {
         KitCase.PENDING_REPOLL | "a re-poll of the ended run's key 'in-process-deferred' answered failed/infrastructure"
         KitCase.QUOTA_HOLD | 'reported a quota hold with no resumeAt the factory can read'
         KitCase.MALFORMED_ANSWER | 'answered a malformed answer'
+        KitCase.SIGNAL | 'signal.name'
     }
 
     def "FR8, D19: a wire-only case named to the double has nothing in process to break: #kase.word stays not applicable"() {

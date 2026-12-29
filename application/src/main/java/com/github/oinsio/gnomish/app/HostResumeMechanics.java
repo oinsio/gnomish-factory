@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -59,12 +60,8 @@ record HostResumeMechanics(TakeResumeRunner resumeRunner, TaskGit git, Registere
     }
 
     @Override
-    public TaskState approveCheckpoint(TakeOrder order, ResumeBootstrap branch) {
-        return CheckpointApproval.approve(
-                git.store().taskRepository(registeredClone),
-                branch.taskId(),
-                branch.recorded().stateOrStart(order.run().definition()),
-                order.run().definition());
+    public RunChange approveCheckpoint(TakeOrder order, ResumeBootstrap branch, Optional<String> reply) {
+        return resumeRunner.approveCheckpoint(branch, order.run().definition(), reply);
     }
 
     @Override

@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.DoNotMutate;
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +20,8 @@ import org.jspecify.annotations.Nullable;
  * the engine re-escalates from the record (FR6, task 1.4), the same shape a spent attempt limit
  * already has.
  *
- * <p>Implements FR5 of make-checkpoint-gate-durable; FR7 of define-executor-contract.
+ * <p>Implements FR5 of make-checkpoint-gate-durable; FR7 of define-executor-contract; FR9 of
+ * add-signal-transitions.
  */
 public sealed interface Stop permits Stop.None, Stop.DecisionNeeded, Stop.CannotVerify, Stop.BudgetExhausted {
 
@@ -44,23 +46,42 @@ public sealed interface Stop permits Stop.None, Stop.DecisionNeeded, Stop.Cannot
      * every round recorded before the field existed.
      *
      * @param question the question the executor asked; never blank
-     * @param options the answer options offered; defensively copied, possibly empty
+     * @param options the answer options with their origin: the gnome's own and, once the asking
+     *     round is routed, those the stage's law added for its arbiter (design D8, D16 of
+     *     add-signal-transitions); possibly empty
      * @param consult the arbiter's recorded consult of this request, or {@code null} when none was
      *     issued
      */
     record DecisionNeeded(
             UntrustedText question,
-            List<UntrustedText> options,
+            ConsultOptions options,
             @Nullable RecordedConsult consult) implements Stop {
 
         public DecisionNeeded {
             question = requireNonBlank(question, "Stop.DecisionNeeded.question");
-            options = List.copyOf(options);
         }
 
-        /** A request no consult was issued for: the stop as the round that asked raised it. */
-        public DecisionNeeded(UntrustedText question, List<UntrustedText> options) {
+        /** A request no consult was issued for. */
+        public DecisionNeeded(UntrustedText question, ConsultOptions options) {
             this(question, options, null);
+        }
+
+        /**
+         * This request with the list {@code stage}'s arbiter chooses from ({@link
+         * ConsultOptions#offeredAt}), the question and the consult unchanged.
+         *
+         * <p>{@code @DoNotMutate} for the JVMTI redefinition limit (hcoles/pitest#1285): PIT's
+         * null-return mutation of this method crashes its minion (RUN_ERROR) instead of reaching a
+         * test. The method holds no decision; ArbiterLawOptionSpec asserts the request it builds, and
+         * ConsultOptionsSpec the list.
+         *
+         * @param stage the stage whose round asked; never null
+         * @return the request as the consult offers it, the round records it and a report shows it;
+         *     never null
+         */
+        @DoNotMutate
+        DecisionNeeded offeredAt(StageDefinition stage) {
+            return new DecisionNeeded(question, options.offeredAt(stage), consult);
         }
 
         /**

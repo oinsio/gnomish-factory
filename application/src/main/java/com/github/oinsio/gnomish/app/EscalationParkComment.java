@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.status.DecisionLines;
@@ -62,46 +63,30 @@ final class EscalationParkComment {
     private EscalationParkComment() {}
 
     /**
-     * The park comment of {@code escalation} for a task whose decision list is {@code decisions}.
+     * The park comment of {@code escalation} for a task whose decision list is {@code decisions}. A
+     * stopped transition's report is followed by the {@code Signal:} lines a human may give at its
+     * stage, read from {@code definition} (design D11, FR7 of add-signal-transitions).
      *
      * @param escalation the escalation the task parks on; never null
-     * @param decisions the task's full decision list, in order — the list the numbers count in; never
+     * @param position where the task stopped, whose stage a question was asked at; never null
+     * @param definition the task's pipeline, whose rules name the signals; never null
+     * @param decisions the task's full decision list, in order: the list the numbers count in; never
      *     null
      * @param note the park's delivery note, a part after the return path, or an empty string for a
      *     write no delivery fence precedes; never null
      * @return the comment text; never null
      */
-    static String compose(EscalationReport escalation, List<Decision> decisions, String note) {
-        return composed(question(escalation), escalation, decisions, note);
-    }
-
-    /**
-     * The park comment of {@code escalation} as {@link #compose(EscalationReport, List, String)}
-     * gives it, with — for a stopped transition — the {@code Signal:} lines a human may give at its
-     * stage, read from {@code definition}, after the report (design D11 of add-signal-transitions).
-     * The re-park of a returned task that still has no answer composes through it.
-     *
-     * <p>Implements FR7 of add-signal-transitions.
-     *
-     * @param escalation the escalation the task parks on; never null
-     * @param definition the task's pipeline, whose rules name the signals; never null
-     * @param decisions the task's full decision list, in order; never null
-     * @param note the park's delivery note, or an empty string; never null
-     * @return the comment text; never null
-     */
     static String compose(
-            EscalationReport escalation, PipelineDefinition definition, List<Decision> decisions, String note) {
-        List<Part> question = new ArrayList<>(question(escalation));
-        String signals = TerminalOutcomeRender.humanSignals(escalation, definition, ReportPlane.COMMENT);
+            EscalationReport escalation,
+            Position position,
+            PipelineDefinition definition,
+            List<Decision> decisions,
+            String note) {
+        List<Part> parts = new ArrayList<>(question(escalation));
+        String signals = TerminalOutcomeRender.humanSignals(escalation, position, definition);
         if (!signals.isEmpty()) {
-            question.add(Part.fixed(signals));
+            parts.add(Part.fixed(signals));
         }
-        return composed(question, escalation, decisions, note);
-    }
-
-    private static String composed(
-            List<Part> question, EscalationReport escalation, List<Decision> decisions, String note) {
-        List<Part> parts = new ArrayList<>(question);
         parts.add(Part.fixed(SECTION_BREAK));
         parts.add(TrackerCommentFit.decisionList(decisions, ReportPlane.COMMENT, "\n"));
         parts.add(Part.fixed(returnPath(escalation)));

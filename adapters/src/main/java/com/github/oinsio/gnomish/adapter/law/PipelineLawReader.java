@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw.Content;
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw.Entry;
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -56,7 +57,7 @@ public final class PipelineLawReader {
      */
     public static PipelineLaw freeze(LawSource lawSource, PipelineDefinition definition) {
         Map<String, Entry> byRef = new LinkedHashMap<>();
-        for (StageDefinition stage : definition.stages()) {
+        for (StageDefinition stage : PipelineStages.all(definition)) {
             capture(byRef, lawSource, stage.instructionsRef());
             for (VerifyCheck check : stage.verify()) {
                 if (check instanceof VerifyCheck.Judge judge) {

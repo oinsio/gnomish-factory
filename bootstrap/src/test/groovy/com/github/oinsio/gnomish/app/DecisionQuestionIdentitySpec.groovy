@@ -83,7 +83,7 @@ class DecisionQuestionIdentitySpec extends Specification implements AppAssemblyF
 
         then: 'the gnome asked what the fake agent scripts'
         asked.question() == UntrustedText.agent('Refactor or patch?')
-        asked.options() == [
+        asked.options().gnome() == [
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
         ]
@@ -98,7 +98,7 @@ class DecisionQuestionIdentitySpec extends Specification implements AppAssemblyF
         and: "the next round's prompt renders the decision the record holds, question, options and reply"
         nextPrompt.contains(rendered(decidedContext, decision.stage()))
         nextPrompt.contains("- question: ${asked.question().forConsole()}\n")
-        asked.options().every {
+        asked.options().gnome().every {
             nextPrompt.contains("    * ${it.forConsole()}\n")
         }
         nextPrompt.contains("reply (operator): ${REPLY}\n")

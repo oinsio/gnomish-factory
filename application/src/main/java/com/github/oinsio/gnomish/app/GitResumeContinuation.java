@@ -9,10 +9,12 @@ import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * interrupted round's leftovers through {@link NoSalvageOverVerification} before continuing; both apply
  * the return of the escalation, and land its decision or resumed commit, through {@link
  * EscalationResume#resume}; both open the gate by applying the approval through {@code
- * TaskRepository.apply} (via {@link CheckpointApproval#continuePause}) before continuing; {@code completed} lands a lost
+ * TaskRepository.apply} (via {@link CheckpointApproval#continuePause}), the {@code --decision} with it as a
+ * {@link GateReply} when one was given, before continuing; {@code completed} lands a lost
  * cleanup through {@link DeliveredCleanup}, the owner {@code take} uses, then prints the one
  * {@link CompletedResume} report with no engine run. Every continuing arm but {@code null} lands exactly one
  * lifecycle commit before the engine runs. What differs is what follows that commit: the container
@@ -114,26 +117,40 @@ final class GitResumeContinuation {
 
     /**
      * A gate (any outcome) or outcome {@code paused}: a manual checkpoint is not a question, so the
-     * resume is the approval — nothing printed, nothing reset, no decision appended (FR5 of
-     * make-run-headless). The approval commit lands first, then the engine continues from the
-     * approved state (FR4, design D2 of make-checkpoint-gate-durable).
+     * resume is the approval, and nothing is printed (FR5 of make-run-headless). A {@code --decision}
+     * is recorded by the same commit, and its signal, when it gives one, decides where the task goes
+     * (FR10, FR11 of add-signal-transitions). The approval commit lands first, then the engine
+     * continues from the applied run, its decisions included (FR4, design D2 of
+     * make-checkpoint-gate-durable). At a gate the law cannot open nothing lands: the engine ends the run
+     * as the mismatch, and the output says that the decision was not recorded (FR15, {@link
+     * PauseContinuation}).
      *
      * <p>Implements FR8, UX2 of add-git-workflow; FR5 of make-run-headless; FR4 of
-     * make-checkpoint-gate-durable.
+     * make-checkpoint-gate-durable; FR10, FR11 of add-signal-transitions.
+     *
+     * @param decision the operator's {@code --decision}, or {@code null} when none was given
+     * @throws GateReplyRefusedException when the decision's signal line gives no signal; nothing was
+     *     written
      */
-    void resumePaused(RunOrder order, TaskState finalState) {
-        TaskState approved =
-                CheckpointApproval.continuePause(taskRepository, bootstrap.taskId(), finalState, order.definition());
-        runToTerminalBoundary(order, bootstrap.context(), approved, null);
+    void resumePaused(RunOrder order, TaskState finalState, @Nullable String decision) {
+        PauseContinuation pause = CheckpointApproval.continuePause(
+                taskRepository,
+                bootstrap.run(finalState),
+                order.definition(),
+                Optional.ofNullable(decision)
+                        .map(text -> GateReply.fromOperator(
+                                text, assembly.timeEquipment().clock().instant())));
+        TaskRun run = pause.run();
+        pause.drive(assembly.dialogConsole(), () -> runToTerminalBoundary(order, run.context(), run.state(), null));
     }
 
     /**
      * Outcome {@code completed}: a lost cleanup lands ({@code run} has no tracker to ask), then the
      * summary prints. Implements FR8, UX2 of add-git-workflow; FR4 of fix-terminal-receipt-convergence.
      */
-    void reportCompleted(TaskState finalState) {
+    void reportCompleted(RunOrder order, TaskState finalState) {
         deliveredCleanup.cleanUp(cloneDir, bootstrap.branch());
-        CompletedResume.print(assembly, bootstrap.context(), finalState);
+        CompletedResume.print(assembly, order.definition(), bootstrap.context(), finalState);
     }
 
     /**

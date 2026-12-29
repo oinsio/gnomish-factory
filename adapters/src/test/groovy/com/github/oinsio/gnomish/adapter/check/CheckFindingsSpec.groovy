@@ -131,7 +131,7 @@ class CheckFindingsSpec extends Specification {
 
         then: 'one error result: the legacy file names no level'
         findings.collect { SarifResultReading.toDomain(it.asSarif()) } == [
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('a real finding', 'a.txt:3', 'd'))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('a real finding', 'a.txt:3', 'd'), Optional.empty())
         ]
         logs.list.every { it.level != Level.WARN }
 

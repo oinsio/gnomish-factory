@@ -27,7 +27,7 @@ class WireObservationSpec extends Specification {
     private final TaskExecutionEnvironment delegate = Mock(TaskExecutionEnvironment)
 
     private static final String REQUEST = ExecutorContractJson.writer().writeValueAsString(
-    CaseJudgement.request(Role.TRANSFORM, new Workspace('/w/transform'), ExecutorContractJson.settingsTree([:])))
+    CaseRequest.of(KitCase.TRANSFORM, Role.TRANSFORM, new Workspace('/w/transform'), ExecutorContractJson.settingsTree([:])))
 
     private static ExecCommand operation(String word, String stdin = null) {
         new ExecCommand(['/opt/candidate', word], [

@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR10, UX2, D7 of add-manual-run; UX1 of make-checkpoint-gate-durable; UX4 of
  * define-executor-contract; NFR-O1, UX2 of add-decision-arbiter; FR19, UX6, FR22, UX7 of
- * fix-egress-denial-channel; FR13 of fix-untruthful-operator-reports.
+ * fix-egress-denial-channel; FR13 of fix-untruthful-operator-reports; FR16, UX4 of
+ * add-signal-transitions.
  */
 public final class StatusTextRenderer {
 
@@ -44,7 +45,8 @@ public final class StatusTextRenderer {
 
     /**
      * Renders {@code report} as a readable multi-line block: task id/title,
-     * current stage (or "pipeline complete"), a summary line per attempt,
+     * current stage (or "pipeline complete"), the visit, the law and the transitions
+     * ({@link StandingLines}), a summary line per attempt,
      * decisions, cumulative totals, last escalation (if any), and last decision
      * (if any).
      *
@@ -60,7 +62,7 @@ public final class StatusTextRenderer {
                 + lastDecision(report, true);
     }
 
-    /** The lines before the decisions: the task, its stage, the state's attempts, the interrupted round. */
+    /** The lines before the decisions: the task, its stage, its visit, law and transitions, the state's attempts, the interrupted round. */
     String opening(StatusReport report) {
         StringBuilder out = new StringBuilder();
         out.append("Task: ")
@@ -69,6 +71,11 @@ public final class StatusTextRenderer {
                 .append(plane.render(report.title()))
                 .append('\n');
         appendStage(out, report);
+        if (report.currentStage() != null) {
+            // No stage is visited at the pipeline's end; the JSON document says the same by a null currentStage.
+            out.append(StandingLines.visit(report.visit(), plane));
+        }
+        out.append(StandingLines.of(report.standing(), plane));
         appendAttempts(out, report);
         // What a round that was not finished was refused, apart from every finished round's (FR19, UX6).
         out.append(DenialLines.interruptedRound(report.interruptedRoundDenials(), plane));
@@ -116,13 +123,15 @@ public final class StatusTextRenderer {
     /**
      * The stage line, naming the position exhaustively: the stage at {@code atStage}, the gate at
      * {@code awaitingApproval} — "awaiting approval after '&lt;stage&gt;'" (UX1 of
-     * make-checkpoint-gate-durable) — and "pipeline complete" at {@code pipelineEnd}.
+     * make-checkpoint-gate-durable) — and "pipeline complete" at {@code pipelineEnd}. A stage name
+     * is read back from the task branch, so it leaves through the plane's one-line rendering.
      */
-    private static void appendStage(StringBuilder out, StatusReport report) {
+    private void appendStage(StringBuilder out, StatusReport report) {
         String line =
                 switch (report.position()) {
-                    case Position.AtStage(String name) -> name;
-                    case Position.AwaitingApproval(String stage) -> "awaiting approval after '" + stage + "'";
+                    case Position.AtStage(String name) -> plane.line(name);
+                    case Position.AwaitingApproval(String stage) ->
+                        "awaiting approval after '" + plane.line(stage) + "'";
                     case Position.PipelineEnd() -> "pipeline complete";
                 };
         out.append("Stage: ").append(line).append('\n');
@@ -164,6 +173,10 @@ public final class StatusTextRenderer {
             // under, so they hang under the escalation instead — the only place in the
             // render they can appear (FR2, UX1 of fix-denial-attribution-durability).
             out.append(DenialLines.indented(cannotExecute.denials(), plane));
+        }
+        if (escalation instanceof EscalationReport.TransitionStopped stopped) {
+            // FR14 of add-signal-transitions: what the rule keeps finding, under the reason it stopped for.
+            out.append(RepeatedFindingLines.of(stopped, "  repeated finding: ", plane));
         }
         if (escalation instanceof EscalationReport.DecisionNeeded asked) {
             // Which case parked the request, from the escalation render's one owner, without the

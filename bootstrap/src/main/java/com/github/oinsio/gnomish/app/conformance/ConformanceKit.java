@@ -23,9 +23,10 @@ import org.jspecify.annotations.Nullable;
  * own and starts one request — in its role, in a role the describe does not list, or in the first
  * role it lists — judged by {@link CaseJudgement}, the two pending cases continuing their run by poll
  * ({@link PendingCases}), the quota-hold case judged by {@link QuotaHoldCase}. A role the describe
- * does not list, a pending case of a candidate without {@code poll}, the quota-hold case when no hold
- * settings were given, and a wire-only case of a subject off the wire are not applicable; when the factory refused the describe answer, no run reaches the candidate. An
- * executor that throws from {@code start} or {@code poll} fails the case: the contract reports every
+ * does not list, a case whose capability the describe does not declare ({@link KitCase#capability()}:
+ * {@code poll} for the pending cases, {@code signals} for the signal case), the quota-hold case when
+ * no hold settings were given, and a wire-only case of a subject off the wire are not applicable; when
+ * the factory refused the describe answer, no run reaches the candidate. An executor that throws from {@code start} or {@code poll} fails the case: the contract reports every
  * outcome as a result.
  *
  * <p>The pending cases start under the operator's pending settings, the quota-hold case under the
@@ -36,7 +37,8 @@ import org.jspecify.annotations.Nullable;
  * D18 of migrate-verify-to-executor-contract).
  *
  * <p>Implements FR8, FR12, FR23, FR24, M4 of define-executor-contract; FR1, FR11, FR12, FR13 of
- * migrate-verify-to-executor-contract; FR3 of add-subscription-limit-gate.
+ * migrate-verify-to-executor-contract; FR3 of add-subscription-limit-gate; FR17 of
+ * add-signal-transitions.
  */
 @NullMarked
 public final class ConformanceKit {
@@ -107,8 +109,9 @@ public final class ConformanceKit {
         if (kase.wireOnly() && !subject.onWire()) {
             return new CaseVerdict.NotApplicable("the case exists only on the wire, and this executor runs in process");
         }
-        if (kase.pending() && !answer.capabilities().contains(Capability.POLL)) {
-            return new CaseVerdict.NotApplicable("the describe declares no poll capability");
+        Capability needed = kase.capability();
+        if (needed != null && !answer.capabilities().contains(needed)) {
+            return new CaseVerdict.NotApplicable("the describe declares no " + needed.wire() + " capability");
         }
         if (kase == KitCase.QUOTA_HOLD && holdSettings.isEmpty()) {
             return new CaseVerdict.NotApplicable("no hold settings were given");
@@ -125,7 +128,7 @@ public final class ConformanceKit {
         }
         try (KitSubject.CaseRun run = subject.open(kase, answer)) {
             ObjectNode settings = ExecutorContractJson.settingsTree(settings(subject, kase));
-            ExecutorRequest request = CaseJudgement.request(role, run.workspace(), settings);
+            ExecutorRequest request = CaseRequest.of(kase, role, run.workspace(), settings);
             ExecutorResult result;
             try {
                 result = run.executor().start(request);

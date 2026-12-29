@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException
 import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.ModelScope
@@ -289,7 +290,7 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
         def returnPath = new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-7')
         def refused = new DecisionRequiredException(
                 new TaskOutcome.Escalated(StartStates.at('build'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [])), returnPath)
+                new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([]))), returnPath)
 
         when:
         def output = reportOf({

@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType;
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox;
 import com.github.oinsio.gnomish.domain.pipeline.Signal;
+import com.github.oinsio.gnomish.domain.pipeline.SignalGrammar;
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageExit;
@@ -78,8 +79,8 @@ final class StageDefinitionMapper {
      * A stage's {@code on:} rules in declaration order (FR1 of add-signal-transitions). A rule's own
      * {@code limit} below 1 is a located error at {@code on.<signal>.limit} (FR7); it is resolved
      * against the configured rule limit by {@code TransitionLimits.ruleLimitFor}, never here. Total
-     * on a manifest the structural tier refused: a key with no rule maps to nothing, an unknown
-     * source word is dropped and an absent {@code goto} maps to blank, since those errors are
+     * on a manifest the structural tier refused: a key with no rule and a key that is not a signal name
+     * ({@link #declaresMisnamedRule}) map to nothing, an unknown source word is dropped and an absent {@code goto} maps to blank, since those errors are
      * already reported.
      *
      * @return the typed rules; empty when the stage declares none
@@ -101,6 +102,9 @@ final class StageDefinitionMapper {
                 errors.add(new ConfigError(
                         manifest, "on.%s.limit".formatted(signal), nonPositive("transition rule limit", limit)));
             }
+            if (!SignalGrammar.admits(signal)) {
+                continue;
+            }
             rules.add(new TransitionRule(
                     new Signal(signal),
                     PipelineMapper.orEmpty(rule.target()),
@@ -109,6 +113,15 @@ final class StageDefinitionMapper {
                     rule.option()));
         }
         return rules;
+    }
+
+    /**
+     * Whether {@code on} declares a rule under a key that is not a signal name. {@link
+     * #mapTransitionRules} leaves such a rule out, so the mapped stage lacks a transition its author
+     * wrote, and a model holding the stage must not be judged.
+     */
+    static boolean declaresMisnamedRule(@Nullable Map<String, @Nullable TransitionRuleDto> on) {
+        return on != null && !on.keySet().stream().allMatch(SignalGrammar::admits);
     }
 
     /** The message of a resolved transition limit below 1, naming which limit (FR7 of add-signal-transitions). */

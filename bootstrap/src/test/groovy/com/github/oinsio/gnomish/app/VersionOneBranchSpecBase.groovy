@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.adapter.tracker.FixedTrackerAdapterFactory
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
@@ -73,7 +74,7 @@ abstract class VersionOneBranchSpecBase extends Specification implements TwoInst
         def scope = RegisteredCloneFixture.scope(registeredClone)
         try {
             command == 'status'
-                    ? new StatusCommand(TaskGitFixture.realClaimless(), scope, console).run(args)
+                    ? new StatusCommand(TaskGitFixture.realClaimless(), scope, console, TrackerValidatorStub.plainSource()).run(args)
                     : new UsageCommand(TaskGitFixture.realClaimless(), scope, console, new VirtualClock()).run(args)
             [printed: console.printed.join(''), exit: 0, failure: null]
         } catch (RuntimeException failure) {

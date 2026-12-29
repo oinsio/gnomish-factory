@@ -30,7 +30,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         arbiter.consults.size() == 1
         def (round, request, persistedAtConsult) = arbiter.consults[0]
         request.question().forLog() == 'Keep the old endpoint?'
-        request.options()*.forLog() == ['keep it', 'remove it']
+        request.options().gnome()*.forLog() == ['keep it', 'remove it']
         round.stage().name() == 'plan'
         round.workspace().is(WORKSPACE)
         round.context() == CONTEXT
@@ -53,7 +53,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
 
         and: 'the asking round was committed with the consult on its stop, the decision built from that record'
         persistence.entries[0].state.attempts()[0].stop() == request.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT,
-                new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1')), []))
+                new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1')), []))
         decision == DecisionBuilder.consulted('plan', persistence.entries[0].state.attempts()[0].stop() as Stop.DecisionNeeded).get()
 
         and: 'the next round is briefed with the decision and numbered from the reset'
@@ -82,7 +82,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         outcome instanceof TaskOutcome.Escalated
         def report = outcome.report() as EscalationReport.DecisionNeeded
         report.question().forLog() == 'Keep the old endpoint?'
-        report.options()*.forLog() == ['keep it', 'remove it']
+        report.options().gnome()*.forLog() == ['keep it', 'remove it']
         report.consults() == [
             new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(cannot.reason()), [])
         ]

@@ -45,7 +45,10 @@ import org.jspecify.annotations.Nullable;
  * add-signal-transitions). Both additive and written only when present: absent in every document
  * written before the fields existed, in every task that took no signalled transition and in every
  * state with no pending signal, so such a state writes the bytes it wrote before (NFR-R3); an absent
- * {@code transitions} reads as zero counts, an absent {@code pendingSignal} as none.
+ * {@code transitions} reads as zero counts, an absent {@code pendingSignal} as none. {@code
+ * refusedTransition} is additive in the same way ({@link StateRefusedSignalDto}): the commit that records
+ * a signal, a round's or a decision's, writes it when the signal's transition was refused, so a pickup
+ * before the park raises the same stop (design D11, FR7 of add-signal-transitions).
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract; FR2, FR20 of
  * migrate-verify-to-executor-contract; FR6, NFR-C1 of add-decision-arbiter; FR10 of
@@ -68,6 +71,8 @@ import org.jspecify.annotations.Nullable;
  * @param transitions the task's transition counts; {@code null} (omitted) when the task took no
  *     signalled transition in its life
  * @param pendingSignal the signal recorded at the gate; {@code null} (omitted) when none is
+ * @param refusedTransition the signal whose transition was refused, with its findings, until the
+ *     next recorded round or the next visit; {@code null} (omitted) when there is none
  */
 public record StateJsonDto(
         int version,
@@ -80,7 +85,8 @@ public record StateJsonDto(
         @JsonInclude(JsonInclude.Include.NON_DEFAULT) int consultsUsed,
         StateVisitDto visit,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StateTransitionsDto transitions,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StatePendingSignalDto pendingSignal) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StatePendingSignalDto pendingSignal,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StateRefusedSignalDto refusedTransition) {
 
     /**
      * Refuses a document with no visit: the binder hands the absent field over as {@code null},

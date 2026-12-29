@@ -8,11 +8,12 @@ import java.util.function.Function;
  * How a written answer document becomes an {@link Answer}: the kind selects the reading, the
  * fields are read by their JSON type, and the answer types' own invariants judge the values. Any
  * refusal on the way — a missing kind, an unknown one, a field of the wrong type, a decision request
- * with fewer than two options, a verdict that is not SARIF 2.1.0 — is a {@link
+ * with fewer than two options, a verdict that is not SARIF 2.1.0, a signal with a blank name — is a {@link
  * AnswerReading.Malformed} carrying the refusal as its reason. Every text the answer carries, and
  * the reason, which quotes the document, is minted in the writer's family (NFR-S2).
  *
- * <p>Implements FR3, NFR-S2 of define-executor-contract; FR5 of migrate-verify-to-executor-contract.
+ * <p>Implements FR3, NFR-S2 of define-executor-contract; FR5 of migrate-verify-to-executor-contract;
+ * FR5 of add-signal-transitions.
  */
 final class AnswerReader {
 
@@ -53,6 +54,10 @@ final class AnswerReader {
                         texts.text(written, "question", "the decision-request answer"),
                         texts.texts(written, "options", "the decision-request answer"),
                         WrittenNodes.optionalText(written, "continuationKey", "the decision-request answer"));
+            case SIGNAL ->
+                new Answer.Signal(
+                        texts.text(written, "name", "the signal answer"),
+                        SarifReader.findings(written.path("findings"), texts));
         };
     }
 }

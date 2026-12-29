@@ -61,7 +61,8 @@ import org.slf4j.LoggerFactory;
  * the import refusing a box range that changed an owned path and a merge that would; there from the
  * registered commit itself — and, past the guard that tolerates a base with no state directory, FAIL
  * the salvage when that restore fails, rather than letting the working copy's factory files ride
- * into the commit. And the salvage commit is a closing commit in both media, landed
+ * into the commit. Both take the staging and the question about leftovers from {@link RoundStaging}, here
+ * as its script and there as calls. And the salvage commit is a closing commit in both media, landed
  * with its register in one ref transaction (design D13 of tighten-spec-contract): the host end
  * through {@link WorktreeClosingCommit}, this end through the pair's owner ({@link PairCommitWrite}),
  * the factory writing it from the box's content on the tip, over the range above the register it
@@ -103,10 +104,10 @@ public record EnvironmentSalvage(TaskExecutionEnvironment environment, ClaimEpoc
     // argument carries it verbatim with no quoting rule to get right.
     private static final String COMMIT_SCRIPT = "if git cat-file -e \"HEAD:$1\" 2>/dev/null; then"
             + " git -c core.hooksPath= checkout HEAD -- \"$1\" \"$2\" || exit 1;"
-            + " git clean -fd -- \"$1\" \"$2\" >/dev/null || exit 1;"
+            + " git clean -fdx -- \"$1\" \"$2\" >/dev/null || exit 1;"
             + " fi;"
-            + " [ -n \"$(git status --porcelain)\" ] || exit " + NOTHING_LEFT + ";"
-            + " git add -A && git -c core.hooksPath= commit -m \"$3\"";
+            + " [ -n \"$(" + RoundStaging.LEFTOVERS_SCRIPT + ")\" ] || exit " + NOTHING_LEFT + ";"
+            + " " + RoundStaging.STAGE_SCRIPT + " && git -c core.hooksPath= commit -m \"$3\"";
 
     /**
      * The in-box salvage script: put the factory-owned {@code .gnomish-task/} paths back the way
@@ -117,7 +118,7 @@ public record EnvironmentSalvage(TaskExecutionEnvironment environment, ClaimEpoc
      * <p>A tip carrying no state directory has nothing of the factory's to restore, so both restore
      * commands run only behind a {@code cat-file -e} guard on the state directory — and past that
      * guard a failing restore exits the script non-zero, failing the salvage. Swallowing it would
-     * be silent, not harmless: the {@code git add -A} below stages whatever the restore failed to
+     * be silent, not harmless: the staging below ({@link RoundStaging#STAGE_SCRIPT}) takes whatever the restore failed to
      * put back, so a half-written {@code state.json} would ride into the salvage commit. The host
      * twin {@link WorktreeSalvage#salvage} makes the same guarded-then-fatal distinction. The
      * leftovers are re-probed afterwards, because a working copy whose only dirt WAS a factory file

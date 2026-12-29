@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
@@ -41,7 +42,7 @@ class ResumeVerificationRecordQuestionSpec extends Specification {
                 new TaskContext('T-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 new StageDefinition(stageName, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO),
-                new FakeWorkspace(), attempt, [])
+                new FakeWorkspace(), attempt, [], new EntryExplanation.NoReason())
     }
 
     def "D19: the request of the interrupted verification's stage and round is answered from the record, and asking reaches no executor"() {

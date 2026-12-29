@@ -181,6 +181,8 @@ class PipelineLoaderSideStageSpec extends Specification implements GnomishTreeWr
         'ProtectedDeclarations' | AGENT + COMMAND_CHECK + 'allows-protected: true\n' | false || 'allows-protected'
         'StageSanityRule' | 'executor:\n  type: agent-cli\n  model: " "\n' + COMMAND_CHECK | false || 'executor.model'
         'ApiExecutorRule' | 'executor:\n  type: api\n  model: some-model\n' + COMMAND_CHECK | false || 'executor.type'
+        'StageSignalExecutorRule' | 'executor:\n  type: command\n  command: make it\non:\n  again: {goto: plan, by: [stage]}\n' | false || 'on.again.by'
+        'ArbiterOptionRule' | AGENT + COMMAND_CHECK + 'on:\n  again: {goto: plan, by: [arbiter], option: "Again"}\n' | false || 'on.again.by'
         'ExecutorReferenceRule' | 'executor:\n  type: program\n' + COMMAND_CHECK | false || 'executor.name'
         'VerdictCheckRule' | AGENT + external('no-such-executor', 'poll: status') | false || 'verify[0].provider'
     }

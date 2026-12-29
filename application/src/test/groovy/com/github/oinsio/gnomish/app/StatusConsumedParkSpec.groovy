@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -25,6 +26,7 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -81,7 +83,7 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
             case 'decision':
                 create(implement)
                 repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
-                repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
+                repository.apply(TASK, Replies.returned(new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
                 break
             case 'approval':
                 create(gated())
@@ -118,7 +120,7 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
     /** The {@code status --json} document the command printed for the task, parsed. */
     private Map statusJson() {
         def console = new ScriptedConsoleIO()
-        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console)
+        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console, TrackerValidatorStub.plainSource())
                 .run(new DefaultApplicationArguments('status', '--dir=' + cloneDir, TASK, '--json'))
         new ObjectMapper().readValue(console.printedMachine.first(), Map)
     }

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationKind
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -40,8 +41,8 @@ import spock.lang.Specification
  * {@code isEscalationDecision} asks it. Whether a return with no reply may continue is the task
  * run's return rule ({@code TaskRun.handle}, with {@code TaskRun.replyRequired} as its test of a
  * question): every kind but DecisionNeeded resumes with the attempts reset and no decision, and a
- * question is asked again. {@code EscalationResume.resume} applies that return and keeps one rule of
- * {@code run} alone: PipelineMismatch is an internal error. {@code ReturnRuleParkReasonSpec}
+ * question is asked again. {@code EscalationResume.resume} applies that return and keeps no rule of
+ * its own (D25 of add-signal-transitions). {@code ReturnRuleParkReasonSpec}
  * asserts that the two owners cannot disagree unseen. The features pin each site as it is.
  */
 class EscalationAsksHumanCharacterisationSpec extends Specification {
@@ -49,10 +50,10 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
     /** One sample report per kind, keyed by the kind's word. */
     private static final Map<String, EscalationReport> SAMPLES = [
         new EscalationReport.AttemptsExhausted(3),
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
-        ]),
+        ])),
         new EscalationReport.CannotVerify(
         new CheckRef(0, UntrustedText.manifest('command:./gradlew test')),
         UntrustedText.subprocess('timeout'), UntrustedText.subprocess('trace')),
@@ -90,15 +91,14 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
 
     /**
      * {@code EscalationResume.decide} with no {@code --decision}: {@code asks} (refused with
-     * {@code DecisionRequiredException}), {@code resumes} (attempts reset, no decision) or {@code
-     * internal-error} ({@code InternalErrorException}).
+     * {@code DecisionRequiredException}) or {@code resumes} (attempts reset, no decision).
      */
     private static final Map<String, String> RUN_RESUME_WITHOUT_DECISION = [
         (EscalationKind.ATTEMPTS_EXHAUSTED): 'resumes',
         (EscalationKind.DECISION_NEEDED) : 'asks',
         (EscalationKind.CANNOT_VERIFY) : 'resumes',
         (EscalationKind.CANNOT_EXECUTE) : 'resumes',
-        (EscalationKind.PIPELINE_MISMATCH) : 'internal-error',
+        (EscalationKind.PIPELINE_MISMATCH) : 'resumes',
         (EscalationKind.BUDGET_EXHAUSTED) : 'resumes',
         (EscalationKind.TRANSITION_STOPPED): 'asks',
     ]
@@ -186,8 +186,6 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
             return 'resumes'
         } catch (DecisionRequiredException ignored) {
             return 'asks'
-        } catch (InternalErrorException ignored) {
-            return 'internal-error'
         }
     }
 }

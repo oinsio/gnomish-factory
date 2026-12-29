@@ -72,7 +72,7 @@ class DecisionRequestOwnerSpec extends Specification {
         RepoSourceTree.code(sources.find {
             RepoSourceTree.relative(it) == COMPLETED_ANSWER
         }).replaceAll(/\s+/, ' ').contains(
-        'if (reading instanceof AnswerReading.Parsed(Answer.DecisionRequest request)) { '
-        + 'return ExecutionResult.decisionNeeded(request.question(), request.options(),')
+        'case AnswerReading.Parsed(Answer.DecisionRequest request) -> '
+        + 'ExecutionResult.decisionNeeded(request.question(), request.options(),')
     }
 }

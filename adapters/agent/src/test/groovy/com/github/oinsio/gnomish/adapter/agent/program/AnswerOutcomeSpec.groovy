@@ -102,6 +102,7 @@ class AnswerOutcomeSpec extends Specification {
             UntrustedText.agent('b')
         ], 'forged') || '{"kind":"decision-request","question":"q?","options":["a","b"]}'
         new Answer.Select(UntrustedText.agent('a'), [UntrustedText.agent('a')], null) || '{"kind":"select","chosen":"a","ranking":["a"]}'
+        new Answer.Signal(UntrustedText.agent('needs-revision'), []) || '{"kind":"signal","name":"needs-revision"}'
     }
 
     def "FR20, FR21: a #role answer the read refused is the refused mapping's failed/infrastructure, with the round's usage"() {

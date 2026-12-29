@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.status.json
 
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -11,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -36,10 +38,10 @@ class StatusReportVariantWireSpec extends Specification {
 
     static final Map<Class, Stop> STOPS = [
         (Stop.None) : Stop.none(),
-        (Stop.DecisionNeeded): new Stop.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
+        (Stop.DecisionNeeded): new Stop.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), ConsultOptions.ofGnome([
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
-        ]),
+        ])),
         (Stop.CannotVerify) : new Stop.CannotVerify(
         new CheckRef(1, UntrustedText.manifest('external:ci')),
         UntrustedText.subprocess('timeout'),
@@ -171,6 +173,6 @@ class StatusReportVariantWireSpec extends Specification {
 
     private static StatusReport build(TaskState state) {
         def context = new TaskContext('task-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), [])
-        StatusReport.build(context, state, null, null, [])
+        StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])
     }
 }

@@ -94,7 +94,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
     def statusCommand = new StatusCommand(
     TaskGitFixture.realClaimless(), RegisteredCloneFixture.lazyScope {
         registeredClone()
-    }, LiveConsoleIO.onStdout())
+    }, LiveConsoleIO.onStdout(), TrackerValidatorStub.plainSource())
 
     def usageCommand = new UsageCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.lazyScope {
         registeredClone()

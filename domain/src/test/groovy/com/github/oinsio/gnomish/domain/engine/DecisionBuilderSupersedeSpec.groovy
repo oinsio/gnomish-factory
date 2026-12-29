@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import java.time.Instant
 import spock.lang.Specification
 
@@ -26,7 +27,7 @@ class DecisionBuilderSupersedeSpec extends Specification {
     }
 
     private static DecisionBuilder.Answer answer(String reply, int recordedCount = 3) {
-        DecisionBuilder.answering(AT_BUILD, null, recorded(recordedCount), reply, HumanAuthor.TRACKER, AT)
+        DecisionBuilder.answering(RuleFreeLaw.DEFINITION, AT_BUILD, null, recorded(recordedCount), reply, HumanAuthor.TRACKER, AT)
     }
 
     // FR8, FR9: the line names record n of the decisions recorded so far; the body is the whole reply
@@ -41,7 +42,7 @@ class DecisionBuilderSupersedeSpec extends Specification {
         answer.decision().supersedes() == n
         answer.decision().body() == reply
         answer.decision().scope() == DecisionScope.TASK
-        answer.mistypedLine() == null
+        answer.unhonoured() == Optional.empty()
 
         where:
         n | count
@@ -61,7 +62,7 @@ class DecisionBuilderSupersedeSpec extends Specification {
         then:
         answer.decision().supersedes() == null
         answer.decision().body() == reply
-        answer.mistypedLine() == "Supersedes: #${n}"
+        answer.unhonoured() == Optional.of(new UnhonouredLine.OfSupersede("Supersedes: #${n}"))
 
         where:
         n | count
@@ -79,7 +80,7 @@ class DecisionBuilderSupersedeSpec extends Specification {
         then:
         answer.decision().supersedes() == null
         answer.decision().body() == reply
-        answer.mistypedLine() == line
+        answer.unhonoured() == Optional.of(new UnhonouredLine.OfSupersede(line))
 
         where:
         shape | reply || line
@@ -107,7 +108,7 @@ class DecisionBuilderSupersedeSpec extends Specification {
         then:
         answer.decision().supersedes() == null
         answer.decision().body() == reply
-        answer.mistypedLine() == null
+        answer.unhonoured() == Optional.empty()
 
         where:
         shape | reply
@@ -153,7 +154,7 @@ class DecisionBuilderSupersedeSpec extends Specification {
         then:
         answer.decision().supersedes() == 3
         answer.decision().body() == reply
-        answer.mistypedLine() == null
+        answer.unhonoured() == Optional.empty()
 
         where:
         shape | reply
@@ -170,7 +171,7 @@ class DecisionBuilderSupersedeSpec extends Specification {
         then:
         answer.decision().supersedes() == 3
         answer.decision().body() == reply
-        answer.mistypedLine() == null
+        answer.unhonoured() == Optional.empty()
 
         where:
         shape | reply

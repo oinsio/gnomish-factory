@@ -56,8 +56,8 @@ class PassFindingsFeedbackSpec extends Specification {
     def "FR7: a pass with findings is recorded with them and feeds nothing into the next attempt"() {
         given: 'round 0: lint passes with two warnings, tests fail; round 1: lint cannot verify'
         def warnings = new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.WARNING, new Finding('w1', 'src/A.java:1', null)),
-            new VerdictAnswer.Result(ResultLevel.WARNING, new Finding('w2', 'src/B.java:2', null)),
+            new VerdictAnswer.Result(ResultLevel.WARNING, new Finding('w1', 'src/A.java:1', null), Optional.empty()),
+            new VerdictAnswer.Result(ResultLevel.WARNING, new Finding('w2', 'src/B.java:2', null), Optional.empty()),
         ], null)
         def failed = new Verdict.Fail([
             new Finding('red test', null, null)

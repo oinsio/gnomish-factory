@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.ParkTransition
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -67,10 +68,10 @@ class ParkDeliveryNoteBudgetSpec extends Specification {
     def "an escalation park comment filling the budget is published within it with the delivery note whole and no cut"() {
         given:
         def logs = LogCaptureSupport.attach(CommentBudgetTracker, Level.WARN)
-        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [
+        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([
             UntrustedText.agent('A'),
             UntrustedText.agent('B')
-        ])
+        ]))
         String posted = null
 
         when:
@@ -112,7 +113,7 @@ class ParkDeliveryNoteBudgetSpec extends Specification {
         }
         posted.length() <= TrackerCommentLimit.BUDGET_CHARS
         posted.contains('decisions not listed here')
-        posted.endsWith('Review the work, then move the task back to ready to continue.\n' + NOTE)
+        posted.endsWith('Review the work, then move the task back to ready to continue. A reply in the tracker is optional and is recorded as a decision.\n' + NOTE)
         (result as TakeResult.AwaitingHuman).report() == posted
 
         and:

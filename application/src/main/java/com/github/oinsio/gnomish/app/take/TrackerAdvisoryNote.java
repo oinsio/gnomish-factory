@@ -87,10 +87,12 @@ public final class TrackerAdvisoryNote implements AdvisoryNote {
 
     /**
      * The pickup's re-drive of a note a kill may have lost (D12 step 5): posts the note when the
-     * loaded tip records no outcome, a decision opened its visit and no round of the visit ran ({@link
-     * TaskState#decisionOpenedVisitWithNoRound}, the one query, design D4 of model-task-run-aggregate),
-     * and an arbiter wrote its last decision ({@link HumanAuthor#arbiterWrote}); does nothing
-     * otherwise. The opening is read from the visit record, never inferred from the decisions, so a
+     * loaded tip records no outcome, nothing ran since its last decision, and an arbiter wrote its last decision ({@link HumanAuthor#arbiterWrote}); does nothing
+     * otherwise. Nothing ran since when a decision opened the tip's visit and no round of the visit ran
+     * ({@link TaskState#decisionOpenedVisitWithNoRound}, design D4 of model-task-run-aggregate), or when
+     * a limit refused the signal the decision gave and the park is not recorded yet ({@link
+     * TaskState#refusedTransition}, FR9 of add-signal-transitions). A refused signal of a round is
+     * recorded there too, and it says the opposite: a round ran since the decision. The opening is read from the visit record, never inferred from the decisions, so a
      * bare return after an older arbiter decision owes no note, and neither does a state that records
      * no visit. The empty-decisions guard only protects the read of the last decision. Authorship
      * is read from the record alone, never from the current law, so a human's decision is never
@@ -104,7 +106,11 @@ public final class TrackerAdvisoryNote implements AdvisoryNote {
      */
     public void repostIfOwed(String taskId, TaskContext context, TaskState state, @Nullable RecordedOutcome outcome) {
         List<Decision> decisions = context.decisions();
-        if (outcome != null || !state.decisionOpenedVisitWithNoRound() || decisions.isEmpty()) {
+        boolean nothingRanSince = state.decisionOpenedVisitWithNoRound()
+                || state.refusedTransition()
+                        .filter(refused -> refused.reason().source().givenByDecision())
+                        .isPresent();
+        if (outcome != null || !nothingRanSince || decisions.isEmpty()) {
             return;
         }
         if (HumanAuthor.arbiterWrote(decisions.getLast())) {

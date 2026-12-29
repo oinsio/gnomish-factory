@@ -2,11 +2,14 @@ package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -26,9 +29,9 @@ class DecisionPromptBuilderSpec extends Specification {
     new TaskContext('task-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('the widget body'), [])
 
     static Stop.DecisionNeeded request(String question, List<String> options) {
-        new Stop.DecisionNeeded(UntrustedText.agent(question), options.collect {
+        new Stop.DecisionNeeded(UntrustedText.agent(question), ConsultOptions.ofGnome(options.collect {
             UntrustedText.agent(it)
-        })
+        }))
     }
 
     static String input(Stop.DecisionNeeded request, Map<String, String> law = ['rules.md': RULES]) {
@@ -107,5 +110,27 @@ class DecisionPromptBuilderSpec extends Specification {
         then:
         def e = thrown(UnreadableLawFileException)
         e.message.contains('rules.md')
+    }
+
+    // FR9 of add-signal-transitions, D16, NFR-S2: the law's options are instructions of the law, not the gnome's data
+    def "FR9 of add-signal-transitions: the options the law adds stand outside the data block, after the rules, with the rest of the prompt unchanged"() {
+        given:
+        def asked = request('Keep the old endpoint?', ['keep it', 'remove it'])
+        def offered = new Stop.DecisionNeeded(asked.question(), new ConsultOptions(asked.options().gnome(), [
+            new ConsultOption.Law(UntrustedText.manifest('Return the plan'), new Signal('plan-invalid')),
+            new ConsultOption.Law(UntrustedText.manifest('Split the task'), new Signal('split-task'))
+        ]), null)
+        def section = '=== Options of the pipeline ===\n' +
+                "The pipeline adds these options to the request's own. Choosing one sends the task to the stage " +
+                'the pipeline names for it, instead of continuing this stage. They are chosen under the same ' +
+                'decision rules and copied verbatim like any other option.\n' +
+                '- Return the plan\n- Split the task\n\n'
+
+        when:
+        def prompt = input(offered)
+
+        then:
+        prompt.contains(section + '=== Decision ===\n')
+        prompt.replace(section, '') == input(asked)
     }
 }

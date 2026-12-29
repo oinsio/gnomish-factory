@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -24,10 +25,10 @@ class JudgePromptDecisionQuestionSpec extends Specification {
     // FR9: the judge grades against the reply in the light of the question it answered
     def "the judge prompt carries a decision's question, options and reply"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), ConsultOptions.ofGnome([
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
-        ])
+        ]))
         def context = new TaskContext('task-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker(''),
                 [
                     new Decision('refactor', 'build', 'operator', null, asked, DecisionScope.TASK)

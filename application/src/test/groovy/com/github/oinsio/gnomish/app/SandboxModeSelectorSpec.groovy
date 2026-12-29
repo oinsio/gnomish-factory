@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
@@ -242,5 +243,16 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
         binding | boxed
         'host' | false
         'container' | true
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so its binding is planned too
+    def "FR2: a side stage bound to another adapter than the main line is a mixed pipeline"() {
+        when:
+        plan(SideStageLaw.aside(pipeline(stage('a'))), new BindingProperties('host', [a: 'container']),
+        sandbox('img:1'), registry(), false)
+
+        then:
+        def e = thrown(UsageException)
+        e.message.startsWith('mixed host/container stage bindings within one pipeline are not supported')
     }
 }

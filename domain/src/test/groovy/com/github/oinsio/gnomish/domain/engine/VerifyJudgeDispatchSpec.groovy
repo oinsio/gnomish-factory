@@ -28,7 +28,7 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
 
     static VerdictAnswer failing(String... messages) {
         new VerdictAnswer.Sarif(messages.collect {
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding(it, null, null))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding(it, null, null), Optional.empty())
         }, null)
     }
 

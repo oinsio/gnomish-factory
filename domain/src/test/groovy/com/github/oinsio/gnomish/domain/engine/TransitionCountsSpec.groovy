@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
+import com.github.oinsio.gnomish.domain.engine.fake.SignalledVisits
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -23,8 +25,9 @@ import spock.lang.Specification
  * the one place a lifecycle event is decided; row 13 through the pass transition the engine calls.
  *
  * <p>Whether a limit stops a transition (rows 14 and 18) is {@code Advancement}'s answer, asserted
- * in {@code AdvancementSignalSpec}; the pending signal of a gate (rows 15 and 21's pending branch) task 7.4's, and the reply at a
- * gate with no signal (rows 21 and 23) task 7.5's: none is asserted here.
+ * in {@code AdvancementSignalSpec}; the counts of an approval that follows a pending signal (row 21's pending
+ * branch) in {@code TaskStatePendingSignalSpec}, and the reply at a gate that opens with no signal, or
+ * with a mistyped one (rows 21 and 23), in {@code GateReplySpec}: none is asserted here.
  *
  * <p>Implements FR6, FR7, FR8 of add-signal-transitions (task 3.1).
  */
@@ -94,7 +97,7 @@ class TransitionCountsSpec extends Specification {
 
     /** The visit {@code number} opened by a transition of {@code rule} that {@code source} gave. */
     static StageVisit opened(int number, RuleRef rule, SignalSource source = SignalSource.STAGE) {
-        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(rule, source))
+        SignalledVisits.opened(number, rule, source)
     }
 
     /** Two transitions of review's needs-revision (visits 1 and 2) and one of the gate's rule (visit 3) since the last human act; four in the task's life. */
@@ -133,7 +136,7 @@ class TransitionCountsSpec extends Specification {
         def review = LAW.findStage('review')
 
         when:
-        def next = at(new Position.AtStage('review')).recordSignalledPass(passed(), review, NEEDS_REVISION, LAW, ExecutorVersions.none())
+        def next = at(new Position.AtStage('review')).recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), review, LAW, ExecutorVersions.none())
 
         then: 'the position is the rule target, in a visit opened signalled naming the rule and the source stage'
         next.position() == new Position.AtStage('implement')
@@ -154,7 +157,7 @@ class TransitionCountsSpec extends Specification {
 
     def "row 13: a signal no rule allows the stage to give is refused: #why"() {
         when:
-        at(new Position.AtStage(stage)).recordSignalledPass(passed(), LAW.findStage(stage), signal, LAW, ExecutorVersions.none())
+        at(new Position.AtStage(stage)).recordPassAndAdvance(AttemptRecords.signalling(passed(), signal), LAW.findStage(stage), LAW, ExecutorVersions.none())
 
         then:
         thrown(IllegalArgumentException)
@@ -166,12 +169,14 @@ class TransitionCountsSpec extends Specification {
         'the stage declares no rule at all' | 'plan' | NEEDS_REVISION
     }
 
-    def "row 13: a signalled pass of a manual stage is refused, since it waits at its gate (row 15)"() {
+    def "row 15: a signalled pass of a manual stage counts no transition: it waits at its gate"() {
         when:
-        at(new Position.AtStage('review-plan')).recordSignalledPass(passed(), LAW.findStage('review-plan'), PLAN_INVALID, LAW, ExecutorVersions.none())
+        def next = at(new Position.AtStage('review-plan')).recordPassAndAdvance(AttemptRecords.signalling(passed(), PLAN_INVALID), LAW.findStage('review-plan'), LAW, ExecutorVersions.none())
 
         then:
-        thrown(IllegalStateException)
+        next.position() == new Position.AwaitingApproval('review-plan')
+        next.visit().number() == 4
+        next.transitions() == EARLIER
     }
 
     // --- Row 17: at stage S --round stopped, the arbiter chose a rule's option, the rule holds--> at the target ---
@@ -188,7 +193,7 @@ class TransitionCountsSpec extends Specification {
         run.context() == CONTEXT.withDecision(decided)
         run.outcome() == null
         run.state().position() == new Position.AtStage('plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER), OptionalInt.of(1))
 
         and: 'the earlier counts are kept and the new rule counts one'
         run.state().transitions().ofRule(REVIEW_REVISION) == 2
@@ -229,15 +234,15 @@ class TransitionCountsSpec extends Specification {
         def reply = decision(NEEDS_REVISION)
 
         when:
-        def change = parked(at(new Position.AtStage('review'))).handle(new RunCommand.ReturnWithReply(reply, LAW))
+        def change = parked(at(new Position.AtStage('review'))).handle(Replies.returned(reply, LAW))
 
         then:
         change == new RunChange.Applied(new TaskRun(CONTEXT.withDecision(reply),
-                at(new Position.AtStage('review')).signalled(new PositionChoice.Chosen(new Position.AtStage('implement'), new EntryReason(REVIEW_REVISION, SignalSource.HUMAN))),
+                at(new Position.AtStage('review')).signalled(new PositionChoice.Chosen(new Position.AtStage('implement'), new EntryReason(REVIEW_REVISION, SignalSource.HUMAN)), 1),
                 null, QUESTION, false))
         def state = applied(change)
         state.position() == new Position.AtStage('implement')
-        state.visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.HUMAN))
+        state.visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.HUMAN), OptionalInt.of(1))
 
         and: 'the working counts start over from the reset: the rule and the task count one, the lifetime total is raised'
         state.transitions().ofRule(REVIEW_REVISION) == 1
@@ -248,7 +253,7 @@ class TransitionCountsSpec extends Specification {
 
     def "row 19: a reply at a side stage follows the side stage's rule"() {
         when:
-        def state = applied(parked(at(new Position.AtStage('revise-plan'))).handle(new RunCommand.ReturnWithReply(decision(AGAIN), LAW)))
+        def state = applied(parked(at(new Position.AtStage('revise-plan'))).handle(Replies.returned(decision(AGAIN), LAW)))
 
         then:
         state.position() == new Position.AtStage('plan')
@@ -261,7 +266,7 @@ class TransitionCountsSpec extends Specification {
         def state = at(position)
 
         when:
-        def next = applied(parked(state).handle(new RunCommand.ReturnWithReply(decision(signal), LAW)))
+        def next = applied(parked(state).handle(Replies.returned(decision(signal), LAW)))
 
         then:
         next == state.humanDecided()
@@ -300,7 +305,7 @@ class TransitionCountsSpec extends Specification {
         def gated = new TaskRun(CONTEXT, at(new Position.AwaitingApproval('review-plan')), new RecordedOutcome.Paused('review-plan'), null, true)
 
         when:
-        def change = gated.handle(new RunCommand.ReturnWithReply(reply, LAW))
+        def change = gated.handle(Replies.returned(reply, LAW))
 
         then:
         def run = (change as RunChange.Applied).run()
@@ -308,76 +313,96 @@ class TransitionCountsSpec extends Specification {
         run.outcome() == null
         !run.trackerWriteOwed()
         run.state().position() == new Position.AtStage('revise-plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded([
             opened(5, GATE_PLAN_INVALID, SignalSource.HUMAN)
         ], 5)
-    }
-
-    def "row 23 (until task 7.5): a reply at a gate whose signal no rule gives a human is still refused"() {
-        given:
-        def gated = new TaskRun(CONTEXT, at(new Position.AwaitingApproval('review-plan')), new RecordedOutcome.Paused('review-plan'), null, true)
-
-        expect:
-        gated.handle(new RunCommand.ReturnWithReply(decision(signal), LAW)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
-
-        where:
-        signal << [null, NEEDS_REVISION]
     }
 
     // --- The three resets of a human act, and the lifetime total ---
 
     def "a reply with no signal resets the working counts and keeps the lifetime total (row 9)"() {
         when:
-        def state = applied(parked(at(new Position.AtStage('review'))).handle(new RunCommand.ReturnWithReply(decision(null), LAW)))
+        def state = applied(parked(at(new Position.AtStage('review'))).handle(Replies.returned(decision(null), LAW)))
 
         then:
         state.visit() == new StageVisit(5, VisitOpening.DECIDED)
         state.transitions() == TransitionCounts.recorded([], 4)
     }
 
-    def "a bare return resets the working counts and keeps the lifetime total (row 10)"() {
+    def "a bare return of a #kind park resets the working counts and keeps the lifetime total (row 10)"() {
         given:
-        def exhausted = new TaskRun(CONTEXT, at(new Position.AtStage('review')),
-                new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)), null, true)
+        def stopped = new TaskRun(CONTEXT, at(new Position.AtStage('review')), new RecordedOutcome.Escalated(report), null, true)
 
         when:
-        def state = applied(exhausted.handle(new RunCommand.ReturnWithoutReply()))
+        def state = applied(stopped.handle(new RunCommand.ReturnWithoutReply()))
 
         then:
         state.visit() == new StageVisit(5, VisitOpening.RESUMED)
         state.transitions() == TransitionCounts.recorded([], 4)
+
+        where: 'every kind that leaves no question open'
+        report << EscalationKindSpec.SAMPLES.values().findAll {
+            !TaskRun.replyRequired(it)
+        }
+        kind = report.class.simpleName
     }
 
+    // Scenario: pipeline/stage-transitions / A return of an aborted task resets nothing
     def "a bare return of an abort continues from the state as recorded, its counts included (row 14)"() {
         given:
         def state = at(new Position.AtStage('review'))
         def aborted = new TaskRun(CONTEXT, state, new RecordedOutcome.Aborted('TASK-1/review/0', UntrustedText.subprocess('disk full')), null, false)
 
         expect:
-        applied(aborted.handle(new RunCommand.ReturnWithoutReply())) == state
+        def next = applied(aborted.handle(new RunCommand.ReturnWithoutReply()))
+        next == state
+        next.visit() == state.visit()
+        next.transitions().ofRule(REVIEW_REVISION) == 2
     }
 
     // Scenario: pipeline/stage-transitions / The lifetime total survives the reset
-    def "six transitions before a reply and one after it make a lifetime total of seven"() {
+    def "six transitions before a reply and one after it make a lifetime total of seven: the one after is given by #source"() {
         given: 'six stage signals of review, under a rule limit that lets them all through'
         def roomy = new PipelineDefinition('1', LIMITS, LAW.stages(), null, [], [], LAW.sideStages(), new TransitionLimits(10, 15))
-        def review = LAW.findStage('review')
         def state = at(new Position.AtStage('review'), TransitionCounts.none())
         6.times {
-            state = state.recordSignalledPass(passed(), review, NEEDS_REVISION, roomy, ExecutorVersions.none())
-            state = new TaskState(new Position.AtStage('review'), state.visit(), 0, [], UsageSnapshot.EMPTY,
-            ExecutorVersions.none(), [], 0, state.transitions())
+            state = backAtReview(signalledPass(state, roomy))
         }
         assert state.transitions().ofRule(REVIEW_REVISION) == 6
 
-        when: 'a human replies with a signal'
-        state = applied(parked(state).handle(new RunCommand.ReturnWithReply(decision(NEEDS_REVISION), LAW)))
+        when: 'a human replies'
+        state = applied(parked(state).handle(Replies.returned(decision(replied), LAW)))
+
+        then: 'a plain reply leaves the working counts at zero, a reply with a signal at its own transition'
+        state.transitions().task() == counted
+        state.transitions().lifetime() == 6 + counted
+
+        when: 'the rule fires again when the reply itself gave no signal'
+        if (replied == null) {
+            state = signalledPass(state, roomy)
+        }
 
         then:
         state.transitions().ofRule(REVIEW_REVISION) == 1
         state.transitions().task() == 1
         state.transitions().lifetime() == 7
+
+        where:
+        source | replied || counted
+        'the next round' | null || 0
+        'the reply itself' | NEEDS_REVISION || 1
+    }
+
+    /** A round of review that passes with needs-revision. */
+    private static TaskState signalledPass(TaskState state, PipelineDefinition law) {
+        state.recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), law.findStage('review'), law, ExecutorVersions.none())
+    }
+
+    /** The task back at review after the work of implement, its visit and its counts kept. */
+    private static TaskState backAtReview(TaskState state) {
+        new TaskState(new Position.AtStage('review'), state.visit(), 0, [], UsageSnapshot.EMPTY,
+        ExecutorVersions.none(), [], 0, state.transitions())
     }
 
     // --- The counts value ---
@@ -425,13 +450,13 @@ class TransitionCountsSpec extends Specification {
     def "the counts keep each transition since the last human act with its rule, its source and its visit, oldest first"() {
         given: 'three transitions: a stage signal, an arbiter signal and another stage signal'
         def state = at(new Position.AtStage('review'), TransitionCounts.none())
-        state = state.recordSignalledPass(passed(), LAW.findStage('review'), NEEDS_REVISION, LAW, ExecutorVersions.none())
+        state = state.recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), LAW.findStage('review'), LAW, ExecutorVersions.none())
         state = new TaskState(new Position.AtStage('review'), state.visit(), 0, [], UsageSnapshot.EMPTY,
         ExecutorVersions.none(), [], 0, state.transitions())
         state = applied(live(state).handle(new RunCommand.ArbiterDecided(decision(REPLAN), LAW)))
         state = new TaskState(new Position.AtStage('review'), state.visit(), 0, [], UsageSnapshot.EMPTY,
         ExecutorVersions.none(), [], 0, state.transitions())
-        state = state.recordSignalledPass(passed(), LAW.findStage('review'), NEEDS_REVISION, LAW, ExecutorVersions.none())
+        state = state.recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), LAW.findStage('review'), LAW, ExecutorVersions.none())
 
         expect:
         state.transitions().sinceHumanAct() == [
@@ -444,7 +469,7 @@ class TransitionCountsSpec extends Specification {
 
     def "a human act clears the transitions with the working counts, and a human's signal starts the list over"() {
         when:
-        def state = applied(parked(at(new Position.AtStage('review'))).handle(new RunCommand.ReturnWithReply(decision(NEEDS_REVISION), LAW)))
+        def state = applied(parked(at(new Position.AtStage('review'))).handle(Replies.returned(decision(NEEDS_REVISION), LAW)))
 
         then:
         state.transitions().sinceHumanAct() == [
@@ -466,6 +491,9 @@ class TransitionCountsSpec extends Specification {
         'a visit not opened by a signal' | [
             new StageVisit(2, VisitOpening.ADVANCED)
         ] | 1 | 'opens a signalled visit, not one opened ADVANCED'
+        'a returned visit that keeps the reason of a signal' | [
+            opened(2, REVIEW_REVISION).next(VisitOpening.RESUMED)
+        ] | 1 | 'opens a signalled visit, not one opened RESUMED'
         'a visit repeated' | [
             opened(2, REVIEW_REVISION),
             opened(2, REVIEW_REVISION)

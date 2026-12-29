@@ -155,7 +155,7 @@ class HttpExecutorDescribeSpec extends Specification implements HttpCheckFixture
         given:
         def exchange = new ScriptedExchange(200, 'ok')
         def request = new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(),
-                RoleInputs.transform('make it'), ExecutorContractJson.settingsTree([url: URL]), Bounds.none(), [], null)
+                RoleInputs.transform('make it', []), ExecutorContractJson.settingsTree([url: URL]), Bounds.none(), [], null)
 
         when:
         def result = built(exchange).start(request)

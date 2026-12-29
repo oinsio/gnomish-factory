@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
@@ -41,10 +42,10 @@ class TakeReplySupersedeSpec extends TakeResumeSpecBase {
     private static final String REPLY = 'Supersedes: #3\nMove the schema to postgres after all.'
 
     private static TaskContext threeRecorded(String taskId) {
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('which schema?'), [
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('which schema?'), ConsultOptions.ofGnome([
             UntrustedText.agent('sqlite'),
             UntrustedText.agent('postgres')
-        ])
+        ]))
         new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), [
             new Decision('Decision one stands.', 'build', 'tracker', AT, DecisionScope.TASK),
             new Decision('Decision two stands.', 'build', 'tracker', AT, DecisionScope.TASK),
@@ -61,10 +62,10 @@ class TakeReplySupersedeSpec extends TakeResumeSpecBase {
                 TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         def escalated = StartStates.inFirstVisit(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalated, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -81,7 +82,7 @@ class StatusRunUrlLineSpec extends Specification {
     def "NFR-O2: the full report lists the run line under its round's summary line"() {
         given:
         def report = new StatusReport('PROJ-1', UntrustedText.tracker('Fix'), UntrustedText.tracker('body'),
-                new Position.PipelineEnd(), 1, [
+                new Position.PipelineEnd(), StageVisit.first(), LawReadings.NO_TRANSITIONS, 1, [
                     round([
                         check('external:ci', new Verdict.Pass(RUN_URL, []))
                     ])

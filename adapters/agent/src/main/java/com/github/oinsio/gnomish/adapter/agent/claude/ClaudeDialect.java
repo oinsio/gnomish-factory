@@ -43,7 +43,7 @@ import org.jspecify.annotations.Nullable;
  * TOOL_GATE}; the credentials, configuration-directory variable and repo-policy-disabling flags of
  * {@link ClaudeEnvironment}; the one egress host, that of the configured base URL; and the settings
  * schema of {@link ClaudeSettings}. Answers (task 2.4, FR3, FR4; FR19, design D15): schema-enforced
- * in every role ({@link ClaudeAnswerSchema#FORM}) — the argv ends with {@code --json-schema} and {@link
+ * in every role ({@link ClaudeTransformInstruction#FORM}) — the argv ends with {@code --json-schema} and {@link
  * ClaudeAnswerSchema}'s reply schema, {@link ClaudeAnswer} judges the reply, and the runner writes the
  * answer it states to the round's answer path. No session (task 2.5, FR9, NFR-R2, design D4 as amended
  * 2026-11-21): the CLI's session lives on the worker, so no argv carries a session flag and the stdin
@@ -105,7 +105,7 @@ public final class ClaudeDialect implements AgentDialect<AgentEvent> {
                 Describe.SPOKEN_PROTOCOL_VERSION,
                 version,
                 List.of(Role.TRANSFORM, Role.VERDICT, Role.DECISION),
-                List.of(Capability.STREAMS_PROGRESS, Capability.CANCEL),
+                List.of(Capability.STREAMS_PROGRESS, Capability.CANCEL, Capability.SIGNALS),
                 ClaudeSettings.schema(),
                 ClaudeEnvironment.CREDENTIALS,
                 List.of(egressHost.host()),
@@ -149,7 +149,7 @@ public final class ClaudeDialect implements AgentDialect<AgentEvent> {
 
     @Override
     public AnswerForm answerForm(Role role) {
-        return ClaudeAnswerSchema.FORM;
+        return ClaudeTransformInstruction.FORM;
     }
 
     @Override

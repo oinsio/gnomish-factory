@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
@@ -33,13 +34,16 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.GitObjects
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.Outcome
+import com.github.oinsio.gnomish.status.RecordedTaskReport
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.status.StatusReportReferenceFixture
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
@@ -54,8 +58,8 @@ import spock.lang.TempDir
 /**
  * FR4, M2 of add-git-workflow: the equivalence contract test. A {@link StatusReport} built in
  * memory from a task's context, state and recorded escalation/outcome must render byte-identically
- * to the {@link StatusReport} {@link BranchStateReader} builds from the same task's persisted
- * {@code .gnomish-task/} state files — every field is state-derived, so there is nothing to except
+ * to the {@link StatusReport} built from what {@link BranchStateReader} reads of the same task's
+ * persisted {@code .gnomish-task/} state files — every field is state-derived, so there is nothing to except
  * (FR6 of make-run-headless withdrew the live-only {@code activity} and {@code attemptLimit}). Both
  * renderings are anchored against the same
  * task/attempt data that backs {@code status-report-v1.reference.json} ({@link
@@ -107,7 +111,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         // FR4 of harden-task-branch-contract: the decision's own commit carries the attempt-counter
         // reset, so the round the answered stage then runs is what puts the reference state back on
         // the branch — the same order a real resume writes these commits in.
-        taskRepository.apply(taskId, new RunCommand.ReturnWithReply(context.decisions().first(), RuleFreeLaw.DEFINITION))
+        taskRepository.apply(taskId, Replies.returned(context.decisions().first(), RuleFreeLaw.DEFINITION))
         def trace = new ToolTrace(new AttemptKey(taskId, 'implement', 1), [
             new ToolCall(0, 'Edit', Instant.parse('2026-07-16T14:35:10Z'), Duration.ofMillis(2100))
         ])
@@ -122,14 +126,14 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         assert objectsRepository().append(taskId, StatusReportReferenceFixture.referenceInterruptedRoundDenials())
 
         def result = new BranchStateReader(runner, VirtualTimeGitRetries.gitInfrastructure()).read(cloneDir, taskId)
-        def stateFileReport = (result as BranchStateResult.Found).report()
+        def stateFileReport = reportOf(result)
         def stateFileJson = mapper.serialize(stateFileReport)
 
         then: 'the in-memory rendering matches the shared reference fixture (the ground truth anchor)'
         memoryJson == referenceJsonText()
 
-        and: 'the state-file rendering is byte-identical to it, the decision round\'s consult denial and the task\'s interrupted-round denial included (FR22, FR19 of fix-egress-denial-channel)'
-        stateFileJson == memoryJson
+        and: 'the state-file rendering is byte-identical to the in-memory one read against the same law, the decision round\'s consult denial and the task\'s interrupted-round denial included (FR22, FR19 of fix-egress-denial-channel)'
+        stateFileJson == mapper.serialize(StatusReportReferenceFixture.referenceReport(LawReadings.NOT_READ))
         stateFileJson.contains('"consultDenials"')
         stateFileJson.contains('"interruptedRoundDenials"')
         !stateFileJson.contains('guard-start-2')
@@ -151,7 +155,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
                 [check], ExecutorUsage.none(), [denial], Stop.none())
         def state = new TaskState(new Position.AtStage('implement'), StageVisit.first(), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         def context = new TaskContext(taskId, UntrustedText.tracker('Fix flaky OrderServiceSpec'), UntrustedText.tracker('body'), [])
-        def memoryReport = StatusReport.build(context, state, null, null, [])
+        def memoryReport = StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])
 
         and: 'the round committed to the task branch exactly as the git adapters would'
         def taskRepository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
@@ -164,7 +168,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         when: 'the branch is read back and both renderings go through the same mapper'
         registerTip(cloneDir, taskId)
         def result = new BranchStateReader(runner, VirtualTimeGitRetries.gitInfrastructure()).read(cloneDir, taskId)
-        def stateFileReport = (result as BranchStateResult.Found).report()
+        def stateFileReport = reportOf(result)
 
         then: 'the denial came back with the attempt, and the attempt is still passed (FR2)'
         stateFileReport.attempts()[0].denials() == [denial]
@@ -186,13 +190,13 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
                 new RecordedConsult.CannotDecide(UntrustedText.agent('no recorded decision covers it')), [])
         def attempt = AttemptRecords.of(
                 0, AttemptRecord.Result.DECISION_NEEDED, Instant.parse('2026-07-16T14:40:00Z'),
-                [], ExecutorUsage.none(), [], new Stop.DecisionNeeded(UntrustedText.agent('Pin or vendor?'), [
+                [], ExecutorUsage.none(), [], new Stop.DecisionNeeded(UntrustedText.agent('Pin or vendor?'), ConsultOptions.ofGnome([
                     UntrustedText.agent('pin'),
                     UntrustedText.agent('vendor')
-                ], consult))
+                ]), consult))
         def state = new TaskState(new Position.AtStage('implement'), StageVisit.first(), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         def context = new TaskContext(taskId, UntrustedText.tracker('Fix flaky OrderServiceSpec'), UntrustedText.tracker('body'), [])
-        def memoryReport = StatusReport.build(context, state, null, null, [])
+        def memoryReport = StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])
 
         and: 'the round committed to the task branch exactly as the git adapters would'
         def taskRepository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
@@ -205,7 +209,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         when: 'the branch is read back and both renderings go through the same mapper'
         registerTip(cloneDir, taskId)
         def result = new BranchStateReader(runner, VirtualTimeGitRetries.gitInfrastructure()).read(cloneDir, taskId)
-        def stateFileReport = (result as BranchStateResult.Found).report()
+        def stateFileReport = reportOf(result)
         def stateFileJson = mapper.serialize(stateFileReport)
 
         then: 'the consult came back with the request, and the request carries no consultDenials field'
@@ -231,7 +235,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out after 15m'), [denial])
         def state = StartStates.at('implement')
         def context = new TaskContext(taskId, UntrustedText.tracker('Fix flaky OrderServiceSpec'), UntrustedText.tracker('body'), [])
-        def memoryReport = StatusReport.build(context, state, escalation, new Outcome.Escalated(escalation), [])
+        def memoryReport = StatusReport.build(context, state, LawReadings.NOT_READ, escalation, new Outcome.Escalated(escalation), [])
 
         and: 'the park committed to the task branch exactly as the git adapters would'
         def taskRepository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
@@ -241,7 +245,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         when: 'the branch is read back and both renderings go through the same mapper'
         registerTip(cloneDir, taskId)
         def result = new BranchStateReader(runner, VirtualTimeGitRetries.gitInfrastructure()).read(cloneDir, taskId)
-        def stateFileReport = (result as BranchStateResult.Found).report()
+        def stateFileReport = reportOf(result)
 
         then: 'the escalation came back carrying its denial'
         (stateFileReport.lastEscalation() as EscalationReport.CannotExecute).denials() == [denial]
@@ -267,7 +271,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         def state = StartStates.at('implement')
         def escalation = new EscalationReport.AttemptsExhausted(1)
         def context = new TaskContext(taskId, UntrustedText.tracker('Fix flaky OrderServiceSpec'), UntrustedText.tracker('body'), [])
-        def memoryReport = StatusReport.build(context, state, escalation, new Outcome.Escalated(escalation), [denial])
+        def memoryReport = StatusReport.build(context, state, LawReadings.NOT_READ, escalation, new Outcome.Escalated(escalation), [denial])
 
         and: 'the park and the denials commit landed by the bare-object writer, as the container path writes them'
         def repository = objectsRepository()
@@ -277,7 +281,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
 
         when: 'the branch is read back and both renderings go through the same mapper'
         def result = new BranchStateReader(runner, VirtualTimeGitRetries.gitInfrastructure()).read(cloneDir, taskId)
-        def stateFileReport = (result as BranchStateResult.Found).report()
+        def stateFileReport = reportOf(result)
 
         then: 'the report carries the denial as the record holds it'
         stateFileReport.interruptedRoundDenials() == [denial]
@@ -289,6 +293,12 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
             'paste.example.com:443/upload'
         ]
         !stateFileJson.contains('fedcba9876543210')
+    }
+
+    /** The report of what the branch reader read, against a law neither side of the comparison holds. */
+    private static StatusReport reportOf(BranchStateResult result) {
+        def found = result as BranchStateResult.Found
+        RecordedTaskReport.of(found.record(), found.state(), LawReadings.NOT_READ)
     }
 
     /** The container's bare-object writer over this spec's clone: the one writer of the denials commit. */

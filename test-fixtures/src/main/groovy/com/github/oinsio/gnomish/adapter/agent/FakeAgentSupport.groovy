@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -199,6 +200,6 @@ final class FakeAgentSupport {
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'claude-fake-main-1', settings),
                 'instructions.md', [],
                 new AutonomyLimits(3), AdvancementMode.AUTO)
-        new StageExecutor.Request(defaultTaskContext(), stage, new DirectoryWorkspace(workspaceDir), 0, [])
+        new StageExecutor.Request(defaultTaskContext(), stage, new DirectoryWorkspace(workspaceDir), 0, [], new EntryExplanation.NoReason())
     }
 }

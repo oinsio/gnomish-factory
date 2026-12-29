@@ -52,7 +52,7 @@ final class ShellResult {
      */
     static ShellResult legacy(
             UntrustedText message, @Nullable UntrustedText location, @Nullable UntrustedText details) {
-        return new ShellResult(new SarifResult(null, SarifLevel.ERROR, message, location, null), details);
+        return new ShellResult(new SarifResult(null, SarifLevel.ERROR, message, location, null, null, null), details);
     }
 
     /**
@@ -83,6 +83,7 @@ final class ShellResult {
                 sarif.message(),
                 sarif.uri(),
                 sarif.startLine(),
+                sarif.symbol(),
                 details == null || details.isBlank() ? null : details);
     }
 }

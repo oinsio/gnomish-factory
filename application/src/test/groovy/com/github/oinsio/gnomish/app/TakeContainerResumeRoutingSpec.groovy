@@ -24,6 +24,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -289,6 +290,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 takeOrder(heldByUs(), tracker, runOrder(manual(completingPipeline()))), new BranchShape.Run(new RunState.AwaitingApproval()))
 
         then:
+        1 * tracker.collectDecisions(REF) >> []
         1 * builtSupport.disposeExistingEnvironment() >> { calls << 'dispose' }
         1 * repository.apply('PROJ-1', {
             it instanceof RunCommand.Approve && it.gate() == new Position.AwaitingApproval('build')
@@ -541,7 +543,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def branches = Mock(TaskBranchGit) {
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [])
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), ConsultOptions.ofGnome([]))
         def repository = Mock(TaskLifecycleStore)
         def record = new TaskRecord(
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
@@ -564,7 +566,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         then: 'FR12: the decision is durable on the branch before the acknowledge posts'
         1 * repository.apply('PROJ-1', {
-            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'go left' && it.decision().stage() == 'build'
+            it instanceof RunCommand.ReturnWithReply && it.answer().decision().body() == 'go left' && it.answer().decision().stage() == 'build'
         }) >> { String id, RunCommand command ->
             RunRepositoryDouble.answer(record.run(StartStates.at('build')), id, command)
         }
@@ -589,7 +591,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def branches = Mock(TaskBranchGit) {
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [])
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), ConsultOptions.ofGnome([]))
         def record = new TaskRecord(
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         builtSupport = Mock(SandboxRunSupport) {
@@ -627,7 +629,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def branches = Mock(TaskBranchGit) {
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [])
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), ConsultOptions.ofGnome([]))
         def record = new TaskRecord(
                 taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         RunChange answer = null

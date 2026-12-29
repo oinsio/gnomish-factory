@@ -48,7 +48,7 @@ class ConsultFailureParkSpec extends ConsultRoundSpecBase {
 
     /** One task run: a gnome round that asks, routed by the real engine to a consult in {@code boxes}. */
     private TaskOutcome run(FreshBoxSource boxes) {
-        gnome.scripted << ExecutionResult.decisionNeeded(REQUEST.question(), REQUEST.options(), ExecutorUsage.none(),
+        gnome.scripted << ExecutionResult.decisionNeeded(REQUEST.question(), REQUEST.options().gnome(), ExecutorUsage.none(),
                 new ToolTrace(new AttemptKey(CONTEXT.taskId(), 'plan', 0), []), [])
         def dialect = new FakeDialect()
         def arbiter = consults(AgentCheckBinding.inFreshBoxes(runners(dialect), boxes), dialect,

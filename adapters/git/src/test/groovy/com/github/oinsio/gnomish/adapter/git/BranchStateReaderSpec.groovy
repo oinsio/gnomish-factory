@@ -7,10 +7,12 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.RunState
@@ -24,7 +26,6 @@ import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
-import com.github.oinsio.gnomish.status.Outcome
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -34,8 +35,9 @@ import spock.lang.TempDir
 
 /**
  * FR13, NFR-O1 of add-git-workflow: reads {@code .gnomish-task/} files straight from the task
- * branch tip via {@code git show} — no worktree, no checkout, no local branch — and renders them
- * through the shared {@code StatusReport} pure function, every field read from the tip.
+ * branch tip via {@code git show} — no worktree, no checkout, no local branch — and hands over
+ * the task's record and state, both read from the one tip. The base the task is pinned to comes with
+ * the record (design D21 of add-signal-transitions).
  */
 class BranchStateReaderSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
 
@@ -71,7 +73,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         persistence.persist(taskId, RoundStates.withRound(state, trace.key()), trace)
     }
 
-    def "FR13: a task with only task.json (no rounds yet) reads back into a StatusReport with no outcome"() {
+    def "FR13: a task with only task.json (no rounds yet) reads back as a record with no outcome"() {
         given:
         def context = new TaskContext('PROJ-1', UntrustedText.tracker('Fix the thing'), UntrustedText.tracker('Body text'), [])
         taskRepository().createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
@@ -83,16 +85,20 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
 
         then:
         result instanceof BranchStateResult.Found
-        def report = (result as BranchStateResult.Found).report()
-        report.taskId() == 'PROJ-1'
-        report.title().forLog() == 'Fix the thing'
-        report.currentStage() == 'implement'
+        def found = result as BranchStateResult.Found
+        found.record().context().taskId() == 'PROJ-1'
+        found.record().context().title().forLog() == 'Fix the thing'
+        found.state().position() == new Position.AtStage('implement')
+
+        and: 'the pinned base comes from the same read, for the command that reads the law (FR16 of add-signal-transitions)'
+        found.record().pin() == TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD)
+        found.record().baseCommit() == gitOutput(cloneDir, 'rev-parse', 'HEAD')
 
         and: 'outcome is null — the visit is still in progress'
-        report.outcome() == null
+        found.record().outcome() == null
     }
 
-    def "FR13: interrupted task (rounds present, task.json outcome null) renders as in-progress, with the null mid-run outcome of contract v1"() {
+    def "FR13: interrupted task (rounds present, task.json outcome null) reads back in progress, with no outcome"() {
         given: 'a task that recorded a round but crashed before any recordOutcome call'
         taskRepository().createTask(new TaskContext('PROJ-2', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         persistRound('PROJ-2', StartStates.at('implement'))
@@ -102,9 +108,9 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         def result = reader.read(cloneDir, 'PROJ-2')
 
         then:
-        def report = (result as BranchStateResult.Found).report()
-        report.outcome() == null
-        report.currentStage() == 'implement'
+        def found = result as BranchStateResult.Found
+        found.record().outcome() == null
+        found.state().position() == new Position.AtStage('implement')
     }
 
     def "FR5: a task with a recorded terminal outcome surfaces it, unlike the interrupted case"() {
@@ -118,19 +124,19 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         def result = reader.read(cloneDir, 'PROJ-3')
 
         then:
-        def report = (result as BranchStateResult.Found).report()
-        report.outcome() instanceof Outcome.Paused
-        (report.outcome() as Outcome.Paused).passedStage() == 'implement'
+        def found = result as BranchStateResult.Found
+        found.record().outcome() instanceof RecordedOutcome.Paused
+        (found.record().outcome() as RecordedOutcome.Paused).passedStage() == 'implement'
     }
 
     def "FR5: an escalated task surfaces both outcome and lastEscalation from durable state"() {
         given:
         taskRepository().createTask(new TaskContext('PROJ-4', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         persistRound('PROJ-4', StartStates.at('implement'))
-        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         taskRepository().apply('PROJ-4', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, escalation)), TrackerWrite.OWED))
 
         when:
@@ -138,13 +144,12 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         def result = reader.read(cloneDir, 'PROJ-4')
 
         then:
-        def report = (result as BranchStateResult.Found).report()
-        report.outcome() instanceof Outcome.Escalated
-        (report.outcome() as Outcome.Escalated).report() == escalation
-        report.lastEscalation() == escalation
+        def found = result as BranchStateResult.Found
+        found.record().outcome() instanceof RecordedOutcome.Escalated
+        found.record().lastEscalation() == escalation
     }
 
-    def "FR13: decisions recorded on the branch round-trip into the report"() {
+    def "FR13: decisions recorded on the branch round-trip into the record"() {
         given:
         taskRepository().createTask(new TaskContext('PROJ-5', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         persistRound('PROJ-5', StartStates.at('implement'))
@@ -155,9 +160,8 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         def result = reader.read(cloneDir, 'PROJ-5')
 
         then:
-        def report = (result as BranchStateResult.Found).report()
-        report.decisions().size() == 1
-        report.lastDecision().body() == 'proceed'
+        def found = result as BranchStateResult.Found
+        found.record().context().decisions()*.body() == ['proceed']
     }
 
     // FR13 of tighten-spec-contract (D13, amended 2026-10-13): a full `git clone` brings the branch
@@ -197,7 +201,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
 
         then:
         result instanceof BranchStateResult.Found
-        (result as BranchStateResult.Found).report().taskId() == 'PROJ-6'
+        (result as BranchStateResult.Found).record().context().taskId() == 'PROJ-6'
 
         and: 'no local branch was created — only the remote-tracking ref from the narrow fetch'
         runner.run(observerClone, 'rev-parse', '--verify', '--quiet', 'refs/heads/gnomish/PROJ-6').exitCode() != 0

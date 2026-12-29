@@ -58,6 +58,8 @@ public sealed interface EscalationReportDto {
      * @param type the discriminator, always {@link EscalationKind#DECISION_NEEDED}
      * @param question what the human must decide
      * @param options the candidate answers, free text
+     * @param lawOptions the options the law added, with the signal each gives (add-signal-transitions,
+     *     design D16); null and omitted when it added none, and in documents written before the field
      * @param consults the arbiter consults that preceded the escalation, oldest first; possibly empty,
      *     absent in documents written before the field existed
      * @param capReached the spent decision cap, or null when the cap was not what parked the request
@@ -66,6 +68,9 @@ public sealed interface EscalationReportDto {
             String type,
             String question,
             List<String> options,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            List<StateLawOptionDto> lawOptions,
 
             @JsonInclude(JsonInclude.Include.NON_EMPTY) List<StateConsultDto> consults,
 
@@ -106,14 +111,16 @@ public sealed interface EscalationReportDto {
     record CannotVerify(String type, String check, String reason, String details) implements EscalationReportDto {}
 
     /**
-     * The recorded task no longer matches the run: exactly one of the two causes is present, the
-     * other absent from the document (each omitted when null, so a stale-stage report written before
+     * The recorded task no longer matches the run: exactly one of the three causes is present, the
+     * others absent from the document (each omitted when null, so a stale-stage report written before
      * the executor cause existed keeps its bytes).
      *
      * @param type the discriminator, always {@link EscalationKind#PIPELINE_MISMATCH}
      * @param staleStage the recorded stage name absent from the pipeline, or null
      * @param executorVersion the executor whose describe version changed since the pin, or null (FR13
      *     of define-executor-contract)
+     * @param goneRule the rule of a recorded signal the pipeline no longer holds, or null (FR15 of
+     *     add-signal-transitions)
      */
     record PipelineMismatch(
             String type,
@@ -122,7 +129,10 @@ public sealed interface EscalationReportDto {
             String staleStage,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
-            ExecutorVersion executorVersion)
+            ExecutorVersion executorVersion,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            Rule goneRule)
             implements EscalationReportDto {}
 
     /**
@@ -174,7 +184,9 @@ public sealed interface EscalationReportDto {
      * word ({@code ruleLimit}, {@code taskLimit}, {@code noProgress}, the words of {@code
      * TransitionStopped.Reason#wire()}), the limit and the transitions since the last human act, each
      * as the visit it opened, written as {@code state.json} writes a visit ({@link StateVisitDto},
-     * through {@link StateVisitMapper}): the visit has one wire form on the branch.
+     * through {@link StateVisitMapper}): the visit has one wire form on the branch. For {@code
+     * noProgress} the findings that repeat (FR14) are written as {@code state.json} writes a signal's,
+     * through {@link StateSignalFindingMapper}.
      *
      * <p>{@code rule}, {@code reason} and {@code transitions} are {@code null} only when a document
      * lacks them, which {@link TaskEscalationMapper} refuses.
@@ -185,19 +197,23 @@ public sealed interface EscalationReportDto {
      * @param limit the resolved value of the limit that stopped it
      * @param transitions the visits the transitions since the last human act opened, oldest first;
      *     possibly empty
+     * @param findings the findings that repeat; {@code null} (omitted) when there are none
      */
     record TransitionStopped(
             String type,
             @Nullable Rule rule,
             @Nullable String reason,
             int limit,
-            @Nullable List<StateVisitDto> transitions)
+            @Nullable List<StateVisitDto> transitions,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            List<@Nullable StateSignalFindingDto> findings)
             implements EscalationReportDto {}
 
     /**
      * A transition rule, named by the stage that declares it and the signal it answers. Not a kind:
-     * the {@code rule} of {@link TransitionStopped}. Each field is {@code null} only when a document
-     * lacks it, which {@link TaskEscalationMapper} refuses.
+     * the {@code rule} of {@link TransitionStopped} and the {@code goneRule} of {@link
+     * PipelineMismatch}. Each field is {@code null} only when a document lacks it, which {@link TaskEscalationMapper} refuses.
      *
      * @param stage the name of the stage that declares the rule
      * @param signal the name of the signal the rule answers

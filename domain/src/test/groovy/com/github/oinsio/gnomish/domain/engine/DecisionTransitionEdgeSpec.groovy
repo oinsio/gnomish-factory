@@ -30,10 +30,10 @@ class DecisionTransitionEdgeSpec extends DecisionTransitionSpecBase {
         then:
         arbiter.consults.isEmpty()
         outcome.report() == new EscalationReport.DecisionNeeded(UntrustedText.agent('Keep the old endpoint?'),
-                [
+                ConsultOptions.ofGnome([
                     UntrustedText.agent('keep it'),
                     UntrustedText.agent('remove it')
-                ])
+                ]))
         (outcome.report() as EscalationReport.DecisionNeeded).consults().isEmpty()
         outcome.finalState().attemptsUsed() == 0
         outcome.finalState().attempts()[0].usage()*.role() == [ExecutorRole.TRANSFORM]

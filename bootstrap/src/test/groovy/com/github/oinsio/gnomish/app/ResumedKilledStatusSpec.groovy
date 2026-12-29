@@ -1,12 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.github.oinsio.gnomish.app.port.git.TaskGit
-import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
-import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
-import com.github.oinsio.gnomish.app.project.RegisteredClone
-import com.github.oinsio.gnomish.domain.engine.RunChange
-import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import java.nio.file.Path
 import org.springframework.boot.DefaultApplicationArguments
 import spock.lang.Specification
@@ -45,7 +40,7 @@ class ResumedKilledStatusSpec extends Specification implements StdoutCaptureFixt
         history.state(park).attemptsUsed() == 1
 
         when: 'run --resume without a decision dies right after its resumed commit'
-        medium.resume(TASK, definition, 'plain-round', null, killedAfterResumedWrite(TaskGitFixture.real()))
+        medium.resume(TASK, definition, 'plain-round', null, ReturnKills.killedAfterReturn(TaskGitFixture.real()))
 
         then: 'the kill came after the resumed write, and that write is the tip on origin'
         thrown(RunKills.SimulatedKill)
@@ -56,7 +51,7 @@ class ResumedKilledStatusSpec extends Specification implements StdoutCaptureFixt
         def args = new DefaultApplicationArguments('status', '--dir=' + medium.registeredClone().clonePath(), TASK, '--json')
         def output = captureStdout {
             new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(medium.registeredClone()),
-            liveConsole()).run(args)
+            liveConsole(), TrackerValidatorStub.plainSource()).run(args)
         }
         def report = new ObjectMapper().readValue(output.substring(0, output.lastIndexOf('Worktree:')), Map)
 
@@ -85,7 +80,7 @@ class ResumedKilledStatusSpec extends Specification implements StdoutCaptureFixt
         assert history.outcome(park).report().getClass().simpleName == report
 
         when: 'run --resume without a decision dies right after its first write'
-        medium.resume(TASK, definition, 'plain-round', null, killedAfterResumedWrite(TaskGitFixture.real()))
+        medium.resume(TASK, definition, 'plain-round', null, ReturnKills.killedAfterReturn(TaskGitFixture.real()))
 
         then: 'that write is the one commit on top of the park: outcome null, attempts reset, no round yet'
         thrown(RunKills.SimulatedKill)
@@ -110,43 +105,5 @@ class ResumedKilledStatusSpec extends Specification implements StdoutCaptureFixt
         report | definition || burned
         'AttemptsExhausted' | ParkPipelines.escalating() || 1
         'CannotVerify' | ParkPipelines.cannotVerifying() || 0
-    }
-
-    /** {@code git} whose lifecycle store dies right after a resumed write lands; nothing else changes. */
-    private static TaskGit killedAfterResumedWrite(TaskGit git) {
-        new TaskGit(new KillAfterResumeStoreGit(git.store()), git.branches(), git.worktrees(), git.midRoundPush(),
-                git.baseRefs(), git.epochs())
-    }
-
-    private static final class KillAfterResumeStoreGit implements TaskStoreGit {
-        @Delegate
-        private final TaskStoreGit inner
-
-        KillAfterResumeStoreGit(TaskStoreGit inner) {
-            this.inner = inner
-        }
-
-        @Override
-        TaskLifecycleStore taskRepository(RegisteredClone clone) {
-            new KillAfterResumeStore(inner.taskRepository(clone))
-        }
-    }
-
-    private static final class KillAfterResumeStore implements TaskLifecycleStore {
-        @Delegate
-        private final TaskLifecycleStore inner
-
-        KillAfterResumeStore(TaskLifecycleStore inner) {
-            this.inner = inner
-        }
-
-        @Override
-        RunChange apply(String taskId, RunCommand command) {
-            def answer = inner.apply(taskId, command)
-            if (command instanceof RunCommand.ReturnWithoutReply && answer instanceof RunChange.Applied) {
-                throw new RunKills.SimulatedKill('after the resumed commit, before any round')
-            }
-            answer
-        }
     }
 }

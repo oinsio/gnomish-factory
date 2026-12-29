@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -27,10 +28,10 @@ class TaskJsonDecisionQuestionSpec extends Specification {
 
     private static final EscalationReport.DecisionNeeded ASKED = new EscalationReport.DecisionNeeded(
     UntrustedText.agent(HOSTILE),
-    [
+    ConsultOptions.ofGnome([
         UntrustedText.agent('refactor'),
         UntrustedText.agent('patch')
-    ])
+    ]))
 
     private static TaskContext contextWith(Decision decision) {
         new TaskContext('task-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [decision])
@@ -60,7 +61,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
         and: 'the reader gives back the same decision, its text minted as the branch document'
         read == decision
         read.answers().question().provenance() == Provenance.BRANCH_DOCUMENT
-        read.answers().options()*.provenance() == [
+        read.answers().options().gnome()*.provenance() == [
             Provenance.BRANCH_DOCUMENT,
             Provenance.BRANCH_DOCUMENT
         ]
@@ -69,7 +70,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
     // FR9: an open question (no options) round-trips with an empty option list
     def "an open question round-trips with no options"() {
         given:
-        def open = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which?'), [])
+        def open = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which?'), ConsultOptions.ofGnome([]))
         def decision = new Decision('either', 'build', 'tracker', AT, open, DecisionScope.TASK)
 
         expect:

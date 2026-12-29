@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.fake.TrackerFixtureText
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
@@ -76,7 +77,7 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         dto.decisions() == [
-            new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null, null, null)
+            new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null, null, null, null, null)
         ]
     }
 
@@ -91,7 +92,7 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         dto.decisions() == [
-            new TaskDecisionDto("just a note", null, null, null, null, null, null, null)
+            new TaskDecisionDto("just a note", null, null, null, null, null, null, null, null, null)
         ]
     }
 
@@ -173,10 +174,10 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto renders lastEscalation independently of outcome"() {
         given:
-        def lastEscalation = new EscalationReport.DecisionNeeded(UntrustedText.agent("Refactor or patch?"), [
+        def lastEscalation = new EscalationReport.DecisionNeeded(UntrustedText.agent("Refactor or patch?"), ConsultOptions.ofGnome([
             UntrustedText.agent("refactor"),
             UntrustedText.agent("patch")
-        ])
+        ]))
 
         when:
         def dto = documentOf(null, lastEscalation)
@@ -184,7 +185,7 @@ class TaskJsonMapperSpec extends Specification {
         then:
         dto.outcome() == null
         dto.lastEscalation() ==
-                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"], [], null)
+                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"], null, [], null)
     }
 
     def "toDto maps every EscalationReport kind"() {
@@ -194,19 +195,19 @@ class TaskJsonMapperSpec extends Specification {
         where:
         report | expected
         new EscalationReport.AttemptsExhausted(3) | new EscalationReportDto.AttemptsExhausted("attemptsExhausted", 3)
-        new EscalationReport.DecisionNeeded(UntrustedText.agent("Q?"), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent("Q?"), ConsultOptions.ofGnome([
             UntrustedText.agent("a"),
             UntrustedText.agent("b")
-        ]) | new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"], [], null)
+        ])) | new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"], null, [], null)
         new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), UntrustedText.subprocess("timeout"), UntrustedText.subprocess("detail")) | new EscalationReportDto.CannotVerify("cannotVerify", "command:./gradlew test", "timeout", "detail")
-        new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument("removed-stage"))) | new EscalationReportDto.PipelineMismatch("pipelineMismatch", "removed-stage", null)
+        new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument("removed-stage"))) | new EscalationReportDto.PipelineMismatch("pipelineMismatch", "removed-stage", null, null)
         new EscalationReport.CannotExecute(UntrustedText.subprocess("adapter crashed"), []) | new EscalationReportDto.CannotExecute("cannotExecute", "adapter crashed", [])
         new EscalationReport.BudgetExhausted(UntrustedText.agent("token bound 1000")) | new EscalationReportDto.BudgetExhausted("budgetExhausted", "token bound 1000")
         new EscalationReport.TransitionStopped(new RuleRef("review", new Signal("revise")), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 2, [
-            new StageVisit(3, VisitOpening.SIGNALLED, new EntryReason(new RuleRef("review", new Signal("revise")), SignalSource.HUMAN))
+            new StageVisit(3, VisitOpening.SIGNALLED, new EntryReason(new RuleRef("review", new Signal("revise")), SignalSource.HUMAN), OptionalInt.of(2))
         ]) | new EscalationReportDto.TransitionStopped("transitionStopped", new EscalationReportDto.Rule("review", "revise"), "ruleLimit", 2, [
-            new StateVisitDto(3, "signalled", new StateEntryReasonDto("review", "revise", "human"))
-        ])
+            new StateVisitDto(3, "signalled", new StateEntryReasonDto("review", "revise", "human"), 2, null)
+        ], null)
     }
 
     def "round-trip: serialize then deserialize a full TaskJsonDto tree is equal"() {
@@ -220,12 +221,12 @@ class TaskJsonMapperSpec extends Specification {
                 "2026-07-18T09:00:00Z",
                 "abc123",
                 [
-                    new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null, null, null)
+                    new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null, null, null, null, null)
                 ],
                 new TaskOutcomeDto.Escalated(
                         "escalated",
                         new EscalationReportDto.CannotVerify("cannotVerify", "external:ci", "timeout", "poll exceeded")),
-                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"], [], null),
+                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"], null, [], null),
                 null, null, null, null, [])
 
         when:
@@ -288,9 +289,9 @@ class TaskJsonMapperSpec extends Specification {
         where:
         escalation << [
             new EscalationReportDto.AttemptsExhausted("attemptsExhausted", 3),
-            new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"], [], null),
+            new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"], null, [], null),
             new EscalationReportDto.CannotVerify("cannotVerify", "command:./gradlew test", "timeout", "detail"),
-            new EscalationReportDto.PipelineMismatch("pipelineMismatch", "removed-stage", null),
+            new EscalationReportDto.PipelineMismatch("pipelineMismatch", "removed-stage", null, null),
             new EscalationReportDto.BudgetExhausted("budgetExhausted", "token bound 1000"),
             new EscalationReportDto.CannotExecute("cannotExecute", "adapter crashed", []),
             new EscalationReportDto.CannotExecute("cannotExecute", "adapter crashed", [

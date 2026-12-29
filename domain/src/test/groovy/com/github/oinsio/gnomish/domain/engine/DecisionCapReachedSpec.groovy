@@ -76,9 +76,9 @@ class DecisionCapReachedSpec extends Specification {
         def cap = new DecisionCapReached(1, [])
 
         expect:
-        new EscalationReport.DecisionNeeded(question, []).capReached() == null
-        new EscalationReport.DecisionNeeded(question, [], []).capReached() == null
-        new EscalationReport.DecisionNeeded(question, [], [], cap).capReached() == cap
-        new EscalationReport.DecisionNeeded(question, [], [], cap) != new EscalationReport.DecisionNeeded(question, [], [])
+        new EscalationReport.DecisionNeeded(question, ConsultOptions.ofGnome([])).capReached() == null
+        new EscalationReport.DecisionNeeded(question, ConsultOptions.ofGnome([]), []).capReached() == null
+        new EscalationReport.DecisionNeeded(question, ConsultOptions.ofGnome([]), [], cap).capReached() == cap
+        new EscalationReport.DecisionNeeded(question, ConsultOptions.ofGnome([]), [], cap) != new EscalationReport.DecisionNeeded(question, ConsultOptions.ofGnome([]), [])
     }
 }

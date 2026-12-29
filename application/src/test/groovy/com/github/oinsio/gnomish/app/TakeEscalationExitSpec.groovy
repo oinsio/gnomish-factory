@@ -7,16 +7,19 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -78,10 +81,10 @@ class TakeEscalationExitSpec extends Specification {
     def "exit parks DecisionNeeded escalation as ESCALATION with the rendered question and a reply-and-return report"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([
             UntrustedText.agent('A'),
             UntrustedText.agent('B')
-        ])
+        ]))
         def escalated = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, report)
 
         when:
@@ -98,6 +101,25 @@ class TakeEscalationExitSpec extends Specification {
         (result as TakeResult.AwaitingHuman).reason() == ParkReason.ESCALATION
     }
 
+    // D11 of add-signal-transitions: the fresh park names the signals a reply may give, read from the order's law
+    def "FR7 of add-signal-transitions: a stopped transition parks as ESCALATION with its transitions, the Signal: lines and the reply-required path"() {
+        given:
+        tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
+        def escalated = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, TransitionStoppedRenderSpec.STOPPED)
+
+        when:
+        def result = TakeEscalationExit.exit(escalated,
+                TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE, TransitionStoppedRenderSpec.LAW), VirtualTimeRetries.terminalWrite())
+
+        then:
+        1 * tracker.park(REF, ParkReason.ESCALATION, TransitionStoppedRender.head(TransitionStoppedRenderSpec.STOPPED, ReportPlane.COMMENT) + '\n' +
+                TransitionStoppedRender.signals(TransitionStoppedRenderSpec.STOPPED, TransitionStoppedRenderSpec.LAW) +
+                '\n\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH)
+
+        and:
+        (result as TakeResult.AwaitingHuman).reason() == ParkReason.ESCALATION
+    }
+
     // FR8, D9 of add-decision-arbiter (task 6.3): the park a human is asked to act on lists every
     // decision the task carries, numbered and attributed, after the question — from the outcome's
     // final context (D15), so a decision made in this run is listed too.
@@ -105,10 +127,10 @@ class TakeEscalationExitSpec extends Specification {
     def "the escalation park comment lists the task's two decisions with numbers and authors after the question"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [
+        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([
             UntrustedText.agent('A'),
             UntrustedText.agent('B')
-        ])
+        ]))
         def context = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [
             new Decision('use postgres', 'plan', 'claude@built-in', AT, DecisionScope.TASK),
             new Decision('keep the schema', 'build', 'tracker', AT, DecisionScope.TASK)
@@ -160,6 +182,7 @@ class TakeEscalationExitSpec extends Specification {
         'CannotVerify' | new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('command:test')), UntrustedText.subprocess('timed out'), UntrustedText.subprocess(''))
         'CannotExecute' | new EscalationReport.CannotExecute(UntrustedText.subprocess('executor crashed'), [])
         'PipelineMismatch' | new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('old-stage')))
+        'PipelineMismatch of a gone rule' | new EscalationReport.PipelineMismatch(new MismatchCause.RuleGone(new RuleRef('build', new Signal('needs-revision'))))
     }
 
     // FR7 of add-claim-heartbeat: the park write is git-unfenced, so a claim reaped/taken over

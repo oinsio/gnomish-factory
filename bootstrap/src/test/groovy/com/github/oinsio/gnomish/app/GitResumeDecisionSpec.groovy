@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -16,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.testfixtures.logging.AllowsUnexpectedLogEvents
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 
@@ -46,10 +48,10 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = new TaskState(new Position.AtStage('build'), StageVisit.first(), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, afterRound)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         def parkTip = gitOutput(cloneDir, 'rev-parse', branch).trim()
         def out = new ByteArrayOutputStream()
@@ -130,7 +132,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [UntrustedText.agent('yes')])
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([UntrustedText.agent('yes')]))
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         def tipBefore = gitOutput(cloneDir, 'rev-parse', branch).trim()
         def out = new ByteArrayOutputStream()
@@ -150,9 +152,11 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         Files.isDirectory(expectedWorktree(taskId))
     }
 
-    // FR9 of make-run-headless; FR4 of make-checkpoint-gate-durable: a --decision over a task paused
-    // at a gate is a usage error naming the conflict, raised before any branch write.
-    def "run() with --decision over a task paused at a gate is a usage error that writes nothing"() {
+    // Row 23 of add-signal-transitions: a gate reads a --decision, and one whose signal line gives no
+    // signal is a usage error naming the line, before any branch write. The one warning is
+    // CheckpointApprovalReplySpec's subject.
+    @AllowsUnexpectedLogEvents(reason = 'the warning naming the refused line is pinned by CheckpointApprovalReplySpec')
+    def "run() with a --decision whose signal is mistyped over a task paused at a gate is a usage error that writes nothing"() {
         given:
         def taskId = 'PROJ-15'
         def branch = TaskIdSanitizer.branchName(taskId)
@@ -164,13 +168,13 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
 
         when:
         newResumeRunner(new ByteArrayInputStream(new byte[0]), System.out)
-                .run(new RunOrder(cloneDir, null, pipeline(), false), taskId, 'nobody asked')
+                .run(new RunOrder(cloneDir, null, pipeline(), false), taskId, 'Signal: go-back')
 
         then:
         def e = thrown(UsageException)
         e.message.contains('--decision')
         e.message.contains(taskId)
-        e.message.contains("awaiting approval after stage 'build'")
+        e.message.contains("'Signal: go-back'")
 
         and:
         gitOutput(cloneDir, 'rev-parse', branch).trim() == tipBefore

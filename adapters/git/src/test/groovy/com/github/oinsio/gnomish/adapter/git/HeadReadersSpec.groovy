@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressEvent
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
+import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.RefTables
@@ -118,7 +119,7 @@ class HeadReadersSpec extends Specification implements RefStoreDamageFixture {
         deleteTheBranch()
 
         when:
-        def verdict = new HostRoundBoundary(runner, worktree, TASK).committed(opened)
+        def verdict = new HostRoundBoundary(runner, worktree, TASK).committed(opened, new AttemptKey(TASK, 'implement', 0), RoundToken.of(opened))
 
         then: 'the commit of the tag is not judged as the round'
         verdict instanceof RangeVerdict.CannotVerify
@@ -138,7 +139,7 @@ class HeadReadersSpec extends Specification implements RefStoreDamageFixture {
         }, answer)
 
         when:
-        def verdict = new HostRoundBoundary(git, worktree, TASK).committed(opened)
+        def verdict = new HostRoundBoundary(git, worktree, TASK).committed(opened, new AttemptKey(TASK, 'implement', 0), RoundToken.of(opened))
 
         then:
         verdict instanceof RangeVerdict.CannotVerify

@@ -12,7 +12,7 @@ import java.util.Optional;
  * #wire()}), and {@link #fromWire(String)} is its one reader, so the token set lives in one place
  * and the round trip is pinned by a spec over every constant.
  *
- * <p>Implements FR1 of add-signal-transitions.
+ * <p>Implements FR1, FR12 of add-signal-transitions.
  */
 public enum SignalSource {
     STAGE("stage"),
@@ -28,6 +28,17 @@ public enum SignalSource {
     /** The token a manifest's {@code by} list spells this source with. */
     public String wire() {
         return wire;
+    }
+
+    /**
+     * Whether a signal of this source is given by a decision the task records: the arbiter's and a
+     * human's are, a round's own signal is none. The one answer to that question (design D13 of
+     * add-signal-transitions): a visit such a signal opened names the decision by its number.
+     *
+     * @return {@code true} for {@link #ARBITER} and {@link #HUMAN}
+     */
+    public boolean givenByDecision() {
+        return this != STAGE;
     }
 
     /**

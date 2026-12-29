@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.agent.TerminalClose
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -64,7 +65,7 @@ class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture
                 new AutonomyLimits(3), AdvancementMode.AUTO)
         new StageExecutor.Request(
                 new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stage, new DirectoryWorkspace(workspace), attempt, [])
+                stage, new DirectoryWorkspace(workspace), attempt, [], new EntryExplanation.NoReason())
     }
 
     /** Points the worktree's HEAD at an unborn branch, so no commit is checked out. */
@@ -124,10 +125,26 @@ class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture
 
         then:
         delegate.round.environment.is(round.environment())
-        round.answerFilePath() == Path.of('decision.json')
-        round.answerEnvFragment() == [GNOMISH_ANSWER_FILE: 'decision.json']
         delegate.round.closed
         delegate.round.discarded
+    }
+
+    // FR5, NFR-R1 of add-signal-transitions (design D22); FR9 of extract-agent-round-runner: host git
+    //     mode is a branch mode, so the round's answer file is the envelope's, named by the round's
+    //     stage, attempt and token — never the wrapped host source's scratch path
+    def "FR5: a git-mode host round names its answer file in the envelope, by its own attempt and token"() {
+        given:
+        def rounds = new CurrentRound()
+        def source = new MidRoundPushRounds(new PassThroughRounds(), runner, new VirtualClock(), rounds)
+
+        when:
+        def round = source.openRound(request(2))
+
+        then:
+        def named = ".gnomish-task/decisions/implement-a2-${currentHead(repo)}.json".toString()
+        rounds.opened().commit() == currentHead(repo)
+        round.answerFilePath() == Path.of(named)
+        round.answerEnvFragment() == [GNOMISH_ANSWER_FILE: named]
     }
 
     // NFR-P1: cost per tool event is the listener's one read of HEAD, which is two git processes

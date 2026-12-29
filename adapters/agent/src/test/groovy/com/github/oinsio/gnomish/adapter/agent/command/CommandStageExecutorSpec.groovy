@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.adapter.agent.command
 import com.github.oinsio.gnomish.adapter.command.CommandRun
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
-import com.github.oinsio.gnomish.executorcontract.Capability
 import com.github.oinsio.gnomish.executorcontract.Describe
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
@@ -134,14 +133,15 @@ class CommandStageExecutorSpec extends Specification {
         result.answer() == null
     }
 
-    def "FR8: describe lists transform alone, no poll, no credentials and no usage report"() {
+    def "FR8: describe lists transform alone, no capability, no credentials and no usage report"() {
         when:
         Describe describe = new CommandStageExecutor(Stub(TaskExecutionEnvironment), new CommandRun(CommandRun.POSIX_SHELL, new VirtualClock()), ProgramBounds.DEFAULTS).describe()
 
         then:
         describe.protocolVersion() == Describe.SPOKEN_PROTOCOL_VERSION
         describe.roles() == [Role.TRANSFORM]
-        !describe.capabilities().contains(Capability.POLL)
+        // no poll, and no signals (D24 of add-signal-transitions): a command round writes no answer
+        describe.capabilities() == []
         describe.credentials().isEmpty()
         describe.egress().isEmpty()
         describe.reportsUsage()

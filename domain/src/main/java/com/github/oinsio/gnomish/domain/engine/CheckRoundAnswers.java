@@ -39,10 +39,16 @@ final class CheckRoundAnswers {
         if (ExecutorOutcomeClassifier.pending(result).isPresent()) {
             throw new IllegalArgumentException("a pending check round has not ended");
         }
-        return result.answer() instanceof ExecutionResult.VerdictReply(VerdictAnswer answer)
-                ? answer
-                : new VerdictAnswer.Malformed(
-                        UntrustedText.factory("the check round completed with no verdict answer"));
+        return switch (result.answer()) {
+            case ExecutionResult.VerdictReply(VerdictAnswer answer) -> answer;
+            case null -> noVerdict();
+            case ExecutionResult.DecisionRequest ignored -> noVerdict();
+            case ExecutionResult.SignalReply ignored -> noVerdict();
+        };
+    }
+
+    private static VerdictAnswer noVerdict() {
+        return new VerdictAnswer.Malformed(UntrustedText.factory("the check round completed with no verdict answer"));
     }
 
     /**

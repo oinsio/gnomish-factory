@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe;
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.sandbox.AdapterBinding;
 import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry;
@@ -105,7 +106,7 @@ public final class SandboxModeSelector {
         Path projectFile = clone.layout().config();
         BindingResolver resolver = resolver(bindings, registry, projectFile);
         Map<StageDefinition, AdapterBinding> bound = new LinkedHashMap<>();
-        for (StageDefinition stage : definition.stages()) {
+        for (StageDefinition stage : PipelineStages.all(definition)) {
             bound.put(stage, resolver.resolve(stage.name()));
         }
         reconcile(bound, projectFile);

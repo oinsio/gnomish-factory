@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
@@ -91,10 +92,10 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
         persistOneRound('PROJ-1', pinned)
         def escalated = new TaskState(pinned.position(), pinned.visit(), 1, pinned.attempts(), pinned.totals(), pinned.executorVersions(), [], 0)
         repository().apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalated, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(
-                        UntrustedText.agent('continue?'), [
+                        UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
                             UntrustedText.agent('yes'),
                             UntrustedText.agent('no')
-                        ]))), TrackerWrite.OWED))
+                        ])))), TrackerWrite.OWED))
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, 'PROJ-1')
 

@@ -14,9 +14,11 @@ import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TransitionCounts
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
-import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.SignalFindings
+import com.github.oinsio.gnomish.domain.engine.fake.SignalledVisits
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -36,11 +38,11 @@ import spock.lang.Specification
  * of a visit opened {@code signalled} (the rule's stage and signal, and the source word), and the
  * root {@code pendingSignal} of a gate. Each is omitted when there is none, and a document without
  * it reads as zero counts and no pending signal. Every malformed value is refused with an error
- * naming the field.
+ * naming the field. The signal of a round is on its {@code attempts} entry, omitted when it gave none.
  *
- * <p>The findings a signal carries (and the fingerprints per rule) join the record with tasks 8.3
- * and 9.1 of add-signal-transitions; the domain carries none yet. Which commits write and remove the
- * pending signal is task 7.4's: here the wire carries it.
+ * <p>The wire form of a signal's findings is {@link StateSignalFindingsWireSpec}'s subject; here they
+ * come back with the counts and the reason. Which commits write and remove the
+ * pending signal is {@code TaskStatePendingSignalSpec}'s subject: here the wire carries it.
  *
  * <p>Implements FR6, FR11, NFR-R3 of add-signal-transitions (task 4.1).
  */
@@ -77,17 +79,20 @@ class StateTransitionsWireSpec extends Specification {
         new TaskState(new Position.AtStage(stageName), visit, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, counts)
     }
 
-    /** review signals needs-revision twice, implement passing in between: two transitions of one rule. */
-    private static TaskState afterTwoTransitions() {
+    /**
+     * review signals needs-revision twice, implement passing in between: two transitions of one rule, the
+     * second with {@code findings}.
+     */
+    private static TaskState afterTwoTransitions(List<VerdictAnswer.Result> findings = []) {
         def reviewStage = LAW.findStage('review')
         def first = at('review', new StageVisit(2, VisitOpening.ADVANCED))
-                .recordSignalledPass(passed(), reviewStage, NEEDS_REVISION, LAW, ExecutorVersions.none())
+                .recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), reviewStage, LAW, ExecutorVersions.none())
         def back = first.recordPassAndAdvance(passed(), LAW.findStage('implement'), LAW, ExecutorVersions.none())
-        back.recordSignalledPass(passed(), reviewStage, NEEDS_REVISION, LAW, ExecutorVersions.none())
+        back.recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), findings, reviewStage, LAW, ExecutorVersions.none())
     }
 
     private static StageVisit signalled(int number, RuleRef rule = REVIEW_REVISION, SignalSource source = SignalSource.STAGE) {
-        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(rule, source))
+        SignalledVisits.opened(number, rule, source)
     }
 
     private static String write(TaskState state) {
@@ -115,9 +120,9 @@ class StateTransitionsWireSpec extends Specification {
 
     // FR6, D7: the counts, the lifetime total and the visit naming the rule and the source come back
     // Scenario: git/git-task-persistence / A transition's record round-trips
-    def "a state after two signalled transitions of one rule survives the write and the read"() {
+    def "a state after two signalled transitions of one rule, the last with two findings, survives the write and the read"() {
         given:
-        def state = afterTwoTransitions()
+        def state = afterTwoTransitions(SignalFindings.TWO)
 
         when:
         def back = read(write(state))
@@ -130,14 +135,52 @@ class StateTransitionsWireSpec extends Specification {
         back.transitions().task() == 2
         back.transitions().lifetime() == 2
 
-        and: 'a visit naming the same rule and source'
-        back.visit() == signalled(5)
-        back.visit().reason() == new EntryReason(REVIEW_REVISION, SignalSource.STAGE)
-        back.transitions().sinceHumanAct() == [signalled(3), signalled(5)]
+        and: 'a visit naming the same rule, source and findings'
+        back.visit().number() == 5
+        back.visit().openedBySignal() == Optional.of(new EntryReason(REVIEW_REVISION, SignalSource.STAGE))
+        back.visit().findings() == SignalFindings.TWO
+        back.transitions().sinceHumanAct() == [signalled(3), back.visit()]
+    }
+
+    // FR12, D13: the visit a return or a decision opened at the stage keeps the entry reason
+    def "a visit opened #word that keeps the reason of the signal before it survives the write and the read"() {
+        given:
+        def state = at('implement', signalled(5).next(opening), TransitionCounts.recorded([], 2))
+
+        when:
+        def json = tree(write(state))
+
+        then:
+        text(json.get('visit')) == '{"number":6,"openedBy":"' + word +
+                '","reason":{"stage":"review","signal":"needs-revision","source":"stage"}}'
+        read(write(state)) == state
+
+        where:
+        opening | word
+        VisitOpening.RESUMED | 'resumed'
+        VisitOpening.DECIDED | 'decided'
+    }
+
+    // NFR-R3: a file written before the reason was kept holds a returned or decided visit without one
+    def "a visit opened #word with no reason in the file still loads"() {
+        given:
+        def state = at('implement', signalled(5).next(opening), TransitionCounts.recorded([], 2))
+
+        when:
+        def read = readEdited(state) { ObjectNode it ->
+            (it.get('visit') as ObjectNode).remove('reason')
+        }
+
+        then:
+        read.visit() == new StageVisit(6, opening)
+
+        where:
+        opening | word
+        VisitOpening.RESUMED | 'resumed'
+        VisitOpening.DECIDED | 'decided'
     }
 
     // FR6, D7: the shape on the wire, every count in words beside the visits it derives from
-    // Scenario: git/git-task-persistence / A transition's record round-trips
     def "the transitions and the reason are written as the counts, the lifetime total and the visits"() {
         when:
         def json = tree(write(afterTwoTransitions()))
@@ -225,13 +268,12 @@ class StateTransitionsWireSpec extends Specification {
         ]
     }
 
-    // FR6: every source word, in the visit reason and in the pending signal
+    // FR6: every source word, in the visit reason
     // Scenario: git/git-task-persistence / Every signal source word survives the wire
-    def "a visit and a pending signal from the source #source survive the wire as '#word'"() {
+    def "a visit from the source #source survives the wire as '#word'"() {
         given:
         def visit = signalled(3, REVIEW_REVISION, source)
-        def state = new TaskState(new Position.AwaitingApproval('review'), visit, 0, [], UsageSnapshot.EMPTY,
-        ExecutorVersions.none(), [], 0, TransitionCounts.recorded([visit], 1), Optional.of(new PendingSignal(NEEDS_REVISION, source)))
+        def state = at('implement', visit, TransitionCounts.recorded([visit], 1))
 
         when:
         def written = write(state)
@@ -240,10 +282,8 @@ class StateTransitionsWireSpec extends Specification {
         then:
         json.get('visit').get('reason').get('source').textValue() == word
         json.get('transitions').get('sinceHumanAct').get(0).get('reason').get('source').textValue() == word
-        json.get('pendingSignal').get('source').textValue() == word
         read(written) == state
         read(written).visit().reason().source() == source
-        read(written).pendingSignal().get().source() == source
 
         where:
         source << SignalSource.values().toList()
@@ -262,7 +302,7 @@ class StateTransitionsWireSpec extends Specification {
         given:
         def visit = signalled(3)
         def state = new TaskState(new Position.AwaitingApproval('review'), visit, 0, [], UsageSnapshot.EMPTY,
-        ExecutorVersions.none(), [], 0, TransitionCounts.recorded([visit], 1), Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE)))
+        ExecutorVersions.none(), [], 0, TransitionCounts.recorded([visit], 1), Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE, [])), Optional.empty())
 
         when:
         readEdited(state) { ObjectNode json ->
@@ -295,7 +335,7 @@ class StateTransitionsWireSpec extends Specification {
         given:
         def visit = signalled(3)
         def state = new TaskState(new Position.AwaitingApproval('review'), visit, 0, [], UsageSnapshot.EMPTY,
-        ExecutorVersions.none(), [], 0, TransitionCounts.recorded([visit], 1), Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE)))
+        ExecutorVersions.none(), [], 0, TransitionCounts.recorded([visit], 1), Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE, [])), Optional.empty())
 
         when:
         readEdited(state, edit)
@@ -329,7 +369,42 @@ class StateTransitionsWireSpec extends Specification {
         }
     }
 
-    // D7: a signalled visit with no reason, or a reason on another visit, is no recorded visit
+    // FR1, D1: a name outside the grammar is refused like an absent one, located and without the name, which is branch content
+    def "a signal name '#name' at #field is a malformed state file naming the field"() {
+        given:
+        def visit = signalled(3)
+        def state = new TaskState(new Position.AwaitingApproval('review'), visit, 0, [
+            AttemptRecords.signalling(passed(), NEEDS_REVISION)
+        ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, TransitionCounts.recorded([visit], 1),
+        Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE, [])), Optional.empty())
+
+        when:
+        readEdited(state) { ObjectNode json ->
+            (locate(json) as ObjectNode).put('signal', name)
+        }
+
+        then:
+        def e = thrown(MalformedStateFileException)
+        e.message == "state.json: ${field}.signal is not a signal name; a signal name consists of lowercase letters, " +
+                'digits and hyphens, begins with a letter or a digit and is at most 64 characters long'
+
+        where:
+        field | name | locate
+        'visit.reason' | 'Needs-Revision' | { ObjectNode it ->
+            it.get('visit').get('reason')
+        }
+        'transitions.sinceHumanAct[0].reason' | 'needs revision ' | { ObjectNode it ->
+            it.get('transitions').get('sinceHumanAct').get(0).get('reason')
+        }
+        'pendingSignal' | '@team' | { ObjectNode it ->
+            it.get('pendingSignal')
+        }
+        'attempts[]' | '' | { ObjectNode it ->
+            it.get('attempts').get(0)
+        }
+    }
+
+    // D7, D13: a signalled visit with no reason, or a reason on a visit that left the signal's stage, is no recorded visit
     def "#shape is a malformed state file naming #field"() {
         given:
         def state = afterTwoTransitions()
@@ -340,17 +415,23 @@ class StateTransitionsWireSpec extends Specification {
         then:
         def e = thrown(MalformedStateFileException)
         e.message.startsWith("state.json: ${field} is not a recorded visit: ")
-        e.message.contains('StageVisit.reason must be present exactly when the visit is signalled')
+        e.message.contains("StageVisit.reason must be ${rule}")
 
         where:
-        shape | field | edit
-        'a signalled visit with no reason' | 'visit' | { ObjectNode it ->
+        shape | field | rule | edit
+        'a signalled visit with no reason' | 'visit' | 'present' | { ObjectNode it ->
             (it.get('visit') as ObjectNode).remove('reason')
         }
-        'a reason on a decided visit' | 'visit' | { ObjectNode it ->
-            (it.get('visit') as ObjectNode).put('openedBy', 'decided')
+        'a reason on a started visit' | 'visit' | 'absent' | { ObjectNode it ->
+            (it.get('visit') as ObjectNode).put('openedBy', 'started')
         }
-        'a recorded transition with no reason' | 'transitions.sinceHumanAct[1]' | { ObjectNode it ->
+        'a reason on an advanced visit' | 'visit' | 'absent' | { ObjectNode it ->
+            (it.get('visit') as ObjectNode).put('openedBy', 'advanced')
+        }
+        'a reason on an approved visit' | 'visit' | 'absent' | { ObjectNode it ->
+            (it.get('visit') as ObjectNode).put('openedBy', 'approved')
+        }
+        'a recorded transition with no reason' | 'transitions.sinceHumanAct[1]' | 'present' | { ObjectNode it ->
             (it.get('transitions').get('sinceHumanAct').get(1) as ObjectNode).remove('reason')
         }
     }
@@ -424,7 +505,7 @@ class StateTransitionsWireSpec extends Specification {
         given:
         def state = new TaskState(new Position.AwaitingApproval('review'), new StageVisit(4, VisitOpening.ADVANCED), 0,
                 [passed().inVisit(4)], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, TransitionCounts.none(),
-                Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE)))
+                Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE, [])), Optional.empty())
 
         when:
         def written = write(state)
@@ -435,23 +516,45 @@ class StateTransitionsWireSpec extends Specification {
         text(json.get('pendingSignal')) == '{"signal":"needs-revision","source":"stage"}'
         !json.has('transitions')
         read(written) == state
-        read(written).pendingSignal() == Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE))
+        read(written).pendingSignal() == Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE, []))
+    }
+
+    // FR5, FR6: the signal rides the record of the round that gave it, also when a limit refused it
+    def "a round's signal is written on its attempt and read back, and a round with none writes no field"() {
+        given: 'a transition the rule limit refused: the position, the visit and the counts say nothing of it'
+        def spent = TransitionCounts.recorded((2..6).collect {
+            signalled(it)
+        }, 5)
+        def state = at('review', new StageVisit(7, VisitOpening.ADVANCED), spent)
+                .recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), LAW.findStage('review'), LAW, ExecutorVersions.none())
+
+        when:
+        def json = tree(write(state))
+
+        then:
+        json.get('attempts').get(0).get('signal').textValue() == 'needs-revision'
+        read(text(json)) == state
+        read(text(json)).attempts()[0].signal() == Optional.of(NEEDS_REVISION)
+
+        and:
+        def plain = at('implement', new StageVisit(4, VisitOpening.ADVANCED)).recordUnburnedRound(passed(), ExecutorVersions.none())
+        !tree(write(plain)).get('attempts').get(0).has('signal')
+        read(write(plain)) == plain
     }
 
     // FR11, D12: the approval commit's state carries no pending signal
     // Scenario: git/git-task-persistence / Approval consumes the pending signal
     def "the approval of a gate holding a pending signal writes no pendingSignal"() {
         given:
-        def pipeline = PassPipelines.gated('review', 'implement')
         def gate = new TaskState(new Position.AwaitingApproval('review'), new StageVisit(4, VisitOpening.ADVANCED), 0,
                 [passed().inVisit(4)], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, TransitionCounts.none(),
-                Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE)))
+                Optional.of(new PendingSignal(NEEDS_REVISION, SignalSource.STAGE, [])), Optional.empty())
 
         when:
-        def json = tree(write(gate.approved(pipeline)))
+        def json = tree(write(gate.approved(LAW)))
 
-        then:
-        json.get('visit').get('openedBy').textValue() == 'approved'
+        then: 'the visit is opened by the signal the approval followed'
+        json.get('visit').get('openedBy').textValue() == 'signalled'
         !json.has('pendingSignal')
     }
 }

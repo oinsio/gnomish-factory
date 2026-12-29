@@ -284,7 +284,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
      * The commit of an event that clears an outcome (the two returns, the arbiter's decision, the
      * approval): the envelope is staged, then the consumed requests' removal is staged on top of it
      * ({@link ConsumedRequestRemoval}, FR14 of make-checkpoint-gate-durable), and one commit lands
-     * both — the removal after {@code add -A}, so nothing under {@code decisions/} the worktree held
+     * both — the removal after {@link RoundStaging#stage}, so nothing under {@code decisions/} the worktree held
      * is re-added by the staging.
      */
     private void writeAndCommitConsuming(
@@ -310,10 +310,10 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     }
 
     private void stageAll(String taskId, Path worktree, TaskLifecycleEvent event) {
-        GitCommandResult add = runner.run(worktree, "add", "-A");
-        if (add.exitCode() != 0) {
-            throw new GitTaskRepositoryException(taskId, event, "git add -A", add.stderr());
-        }
+        new RoundStaging(runner, worktree).stage().ifPresent(refused -> {
+            throw new GitTaskRepositoryException(
+                    taskId, event, refused.command(), refused.result().stderr());
+        });
     }
 
     /**

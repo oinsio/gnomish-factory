@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.Stop
@@ -24,10 +25,10 @@ import spock.lang.Specification
 class InfrastructureReasonMappingSpec extends Specification {
 
     static final Stop.DecisionNeeded REQUEST =
-    new Stop.DecisionNeeded(UntrustedText.agent('Which base?'), [
+    new Stop.DecisionNeeded(UntrustedText.agent('Which base?'), ConsultOptions.ofGnome([
         UntrustedText.agent('main'),
         UntrustedText.agent('dev')
-    ])
+    ]))
 
     private static ExecutorResult failed(String reason, InfrastructureReason named) {
         new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null,

@@ -19,8 +19,10 @@ import org.slf4j.Logger;
  * for file size; the behavior is unchanged, including which logger emits each
  * message (callers pass the original class's {@link Logger} through).
  */
-@NonAtomicWrite("channel scratch handed to a task subprocess, not factory-owned state: nothing under"
-        + " .gnomish-task/ passes through here and no other instance classifies a task from it.")
+@NonAtomicWrite("channel files handed to a task subprocess, not factory-owned state: no other instance classifies"
+        + " a task from the file itself. A git-mode round's answer file under .gnomish-task/decisions/ passes"
+        + " through here too, and it is read only by the round that wrote it or from a commit made after the"
+        + " write, so a file torn by a kill is never an answer.")
 final class HostChannelFiles {
 
     private HostChannelFiles() {}

@@ -89,6 +89,7 @@ final class GithubActionsResults {
                 UntrustedText.tracker(finding.message()),
                 location == null ? null : UntrustedText.tracker(location),
                 null,
+                null,
                 details == null || details.isBlank() ? null : UntrustedText.tracker(details));
     }
 

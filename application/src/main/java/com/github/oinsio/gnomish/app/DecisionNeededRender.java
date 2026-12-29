@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOption;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DecisionCapReached;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -51,8 +53,25 @@ public final class DecisionNeededRender {
      */
     static String head(EscalationReport.DecisionNeeded asked, ReportPlane plane) {
         return "The gnome asked:\n" + plane.render(asked.question()) + "\nOptions:\n"
-                + asked.options().stream().map(plane::render).collect(Collectors.joining("\n"))
-                + "\n\n" + arbiter(asked, plane);
+                + asked.options().gnome().stream().map(plane::render).collect(Collectors.joining("\n"))
+                + lawOptions(asked.options().law(), plane) + "\n\n" + arbiter(asked, plane);
+    }
+
+    /**
+     * The options the pipeline's law offered the arbiter, one line each with the signal the option
+     * gives, under a line that says whose they are; nothing when the law added none (FR9, UX3 of
+     * add-signal-transitions).
+     */
+    private static String lawOptions(List<ConsultOption.Law> options, ReportPlane plane) {
+        if (options.isEmpty()) {
+            return "";
+        }
+        return "\nOptions the pipeline's law offered the arbiter beside them:"
+                + options.stream()
+                        .map(option -> "\n- " + plane.field(option.wording()) + " (signal "
+                                + plane.field(UntrustedText.branchDocument(
+                                        option.signal().name())) + ")")
+                        .collect(Collectors.joining());
     }
 
     /**
@@ -134,7 +153,9 @@ public final class DecisionNeededRender {
         return switch (consult.outcome()) {
             case RecordedConsult.CannotDecide cannot -> subject + ". Its analysis:\n" + plane.block(cannot.reason());
             case RecordedConsult.CannotConsult failed -> subject + ":\n" + plane.block(failed.reason());
-            case RecordedConsult.Decided decided -> name(consult, plane) + " chose:\n" + plane.block(decided.chosen());
+            case RecordedConsult.Decided decided ->
+                name(consult, plane) + " chose:\n"
+                        + plane.block(decided.chosen().wording());
         };
     }
 

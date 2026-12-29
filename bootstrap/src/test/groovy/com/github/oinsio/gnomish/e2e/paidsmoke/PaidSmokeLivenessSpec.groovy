@@ -138,7 +138,7 @@ class PaidSmokeLivenessSpec extends Specification {
     private static ExecutorRequest transform(String prompt) {
         // The model is the one the cheapest paid run can name; the cadence is the CLI's, not the model's.
         def settings = [model: 'sonnet', allowedTools: ['Bash', 'Task', 'Agent']]
-        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform(prompt),
-                ExecutorContractJson.settingsTree(settings), Bounds.none(), [], null)
+        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform(prompt, []),
+        ExecutorContractJson.settingsTree(settings), Bounds.none(), [], null)
     }
 }

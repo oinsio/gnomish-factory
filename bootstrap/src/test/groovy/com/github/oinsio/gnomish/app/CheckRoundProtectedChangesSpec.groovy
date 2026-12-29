@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.app.port.git.ProtectedAttemptChanges
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -122,7 +123,7 @@ class CheckRoundProtectedChangesSpec extends Specification {
         def stage = new StageDefinition('build', 'p', [], [], new StageDefinition.Executor(ExecutorType.API, 'm', [: ]),
         'i.md', [], new AutonomyLimits(1), AdvancementMode.AUTO)
         def request = new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        stage, new DirectoryWorkspace(root), 0, [], check, CheckRef.of(0, check))
+        stage, new DirectoryWorkspace(root), 0, [], new EntryExplanation.NoReason(), check, CheckRef.of(0, check))
         dispatch.bind(check, request.checkRef(), request.workspace(), stage).execute(request)
     }
 

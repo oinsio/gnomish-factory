@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.agent.LoggingAgentProgressListener
 import com.github.oinsio.gnomish.adapter.engine.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -114,7 +115,7 @@ class ManualRunAssemblySpec extends Specification implements AppAssemblyFixture 
                 'instructions.md', [],
                 new AutonomyLimits(3), AdvancementMode.AUTO)
         def request = new StageExecutor.Request(
-                context('task-1'), stage, new DirectoryWorkspace(workspaceDir), 0, [])
+                context('task-1'), stage, new DirectoryWorkspace(workspaceDir), 0, [], new EntryExplanation.NoReason())
 
         when:
         def loggedEvents = capture {

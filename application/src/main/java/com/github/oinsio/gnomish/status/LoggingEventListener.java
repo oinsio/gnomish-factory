@@ -207,10 +207,12 @@ public final class LoggingEventListener implements EngineEventListener {
     }
 
     /**
-     * The line of a signalled transition a limit refused (NFR-O1 of add-signal-transitions): one WARN
+     * The line of a signalled transition a limit or the no-progress exit refused (NFR-O1 of add-signal-transitions): one WARN
      * per {@link EngineEvent.TransitionRefused}, coded {@link
      * OperatorEvent#TRANSITION_REFUSED_BY_LIMIT}, naming the task, the rule, who gave the signal, the
-     * limit and its resolved value. WARN: the task stops for a human, who should look.
+     * limit and its resolved value ({@code no-progress} and three for the exit). WARN: the task stops
+     * for a human, who should look. The findings of a refusal are an agent's texts, which the report the
+     * task parks with names, so the line leaves them out.
      */
     private void logRefused(EngineEvent.TransitionRefused refused) {
         var choice = refused.refused();
@@ -225,11 +227,12 @@ public final class LoggingEventListener implements EngineEventListener {
                 choice.value());
     }
 
-    /** The word a log line spells a limit with, one per kind; an exhaustive switch. */
+    /** The word a log line spells what refused a transition with, one per kind; an exhaustive switch. */
     static String limit(PositionChoice.Limit limit) {
         return switch (limit) {
             case RULE -> "rule";
             case TASK -> "task";
+            case NO_PROGRESS -> "no-progress";
         };
     }
 

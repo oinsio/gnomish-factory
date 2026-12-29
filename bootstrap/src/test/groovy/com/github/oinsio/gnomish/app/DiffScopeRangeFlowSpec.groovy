@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ResultLevel
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -72,7 +73,7 @@ class DiffScopeRangeFlowSpec extends DiffScopeFlowSpecBase {
 
         when:
         def result = port.execute(new StageExecutor.Request(FakeAgentSupport.defaultTaskContext(), stage,
-                new DirectoryWorkspace(clone), 0, [], check, CheckRef.of(0, check)))
+                new DirectoryWorkspace(clone), 0, [], new EntryExplanation.NoReason(), check, CheckRef.of(0, check)))
 
         then:
         def failed = result.status() as ExecutionResult.Failed

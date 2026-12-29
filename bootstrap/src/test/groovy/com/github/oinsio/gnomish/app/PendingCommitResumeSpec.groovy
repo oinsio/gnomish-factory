@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -112,7 +113,7 @@ class PendingCommitResumeSpec extends Specification implements BareGitRepoFixtur
 
     private StageExecutor.Request request() {
         new StageExecutor.Request(new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-        STAGE, new DirectoryWorkspace(tempDir), ROUND, [])
+        STAGE, new DirectoryWorkspace(tempDir), ROUND, [], new EntryExplanation.NoReason())
     }
 
     /** The live round up to its death: opened, worked, snapshotted, one check pending and landed. */

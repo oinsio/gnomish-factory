@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import java.time.Duration
@@ -165,5 +166,14 @@ class BuiltInConnectionsSpec extends Specification {
         secrets | resolves
         [GNOMISH_GITHUB_ACTIONS_TOKEN: 't'] | true
         [:] | false
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so its checks' connections are admitted too
+    def "FR2: a side stage's check naming an unconnected built-in is refused before the run"() {
+        when:
+        def admission = connections([:], [:]).admit(SideStageLaw.aside(law([scm('scm-status')])))
+
+        then:
+        (admission as BuiltInConnections.Admission.Refused).errors()*.file() == [MANIFEST]
     }
 }

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -91,7 +92,7 @@ class StatusAdvisoryLineSpec extends Specification {
     def "the full report hangs the advisory lines under the round"() {
         given:
         def report = new StatusReport('PROJ-1', UntrustedText.tracker('Fix'), UntrustedText.tracker('body'),
-                new Position.PipelineEnd(), 1, [
+                new Position.PipelineEnd(), StageVisit.first(), LawReadings.NO_TRANSITIONS, 1, [
                     round([
                         check('command:lint', new Verdict.Fail([new Finding('w1', null, null)]), Severity.ADVISORY)
                     ])

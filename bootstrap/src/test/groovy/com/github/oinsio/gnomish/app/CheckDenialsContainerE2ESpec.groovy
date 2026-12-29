@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -70,7 +71,7 @@ class CheckDenialsContainerE2ESpec extends Specification {
         try {
             (0..<checks.size()).collect { int index ->
                 def check = checks[index] as VerifyCheck.Executor
-                def request = new StageExecutor.Request(CONTEXT, stage(checks), workspace, 0, [], check, CheckRef.of(index, check))
+                def request = new StageExecutor.Request(CONTEXT, stage(checks), workspace, 0, [], new EntryExplanation.NoReason(), check, CheckRef.of(index, check))
                 dispatch.bind(check, request.checkRef(), workspace, request.stage()).execute(request)
             }
         } finally {

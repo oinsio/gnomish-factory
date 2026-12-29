@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * Which paths under the state directory a judged commit may change (design D18 of
- * tighten-spec-contract): a gnome commit of a round only its round's decision request, the factory's
+ * tighten-spec-contract): a gnome commit of a round only its round's answer file, the factory's
  * own in-box closing commit exactly the files the factory wrote into it, a salvage only the
  * gnome-writable {@code decisions/} subtree ({@link FactoryOwnedPaths}).
  *
@@ -19,7 +19,7 @@ record PathPermit(Set<String> exact, boolean decisions) {
         exact = Set.copyOf(exact);
     }
 
-    /** No path under the state directory: the host round, whose request never enters the tree. */
+    /** No path under the state directory: the range of a pending commit, which holds no gnome commit. */
     static PathPermit none() {
         return new PathPermit(Set.of(), false);
     }

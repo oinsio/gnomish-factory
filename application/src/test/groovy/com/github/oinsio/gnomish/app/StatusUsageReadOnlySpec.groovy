@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.adapter.git.HostRoundPersistence
 import com.github.oinsio.gnomish.adapter.git.PlumbingCommitFixture
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
@@ -104,7 +105,7 @@ class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixtur
 
         when:
         def output = captureStdout {
-            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole()).run(args)
+            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole(), TrackerValidatorStub.plainSource()).run(args)
         }
 
         then: 'the fetch path was actually exercised, not vacuously true'
@@ -164,7 +165,7 @@ class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixtur
 
         when:
         captureStdout {
-            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole()).run(args)
+            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole(), TrackerValidatorStub.plainSource()).run(args)
         }
 
         then: 'no new fetch happened: FETCH_HEAD is untouched and the tracking ref sha is unchanged'
@@ -223,7 +224,7 @@ class StatusUsageReadOnlySpec extends Specification implements SeededCloneFixtur
         def args = new DefaultApplicationArguments(command, '--dir=' + clone, 'PROJ-1')
         def scope = RegisteredCloneFixture.scope(registeredClone)
         command == 'status'
-                ? new StatusCommand(TaskGitFixture.realClaimless(), scope, liveConsole()).run(args)
+                ? new StatusCommand(TaskGitFixture.realClaimless(), scope, liveConsole(), TrackerValidatorStub.plainSource()).run(args)
                 : new UsageCommand(TaskGitFixture.realClaimless(), scope, liveConsole(), new VirtualClock()).run(args)
     }
 }

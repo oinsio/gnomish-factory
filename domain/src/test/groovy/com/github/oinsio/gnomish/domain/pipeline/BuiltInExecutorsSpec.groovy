@@ -50,4 +50,10 @@ class BuiltInExecutorsSpec extends Specification {
         expect:
         BuiltInExecutors.COMMAND_ROLES == [ExecutorRole.TRANSFORM]
     }
+
+    // FR5 of add-signal-transitions (D24): stated once, read by the load rule and by the built-in's describe
+    def "FR5: the command built-in gives no signal"() {
+        expect:
+        !BuiltInExecutors.COMMAND_GIVES_SIGNALS
+    }
 }

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -69,7 +70,7 @@ final class ProgramFixtures {
             List feedback = []) {
         new StageExecutor.Request(
                 new TaskContext('TASK-7', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stage, new DirectoryWorkspace(workspace), attempt, feedback)
+                stage, new DirectoryWorkspace(workspace), attempt, feedback, new EntryExplanation.NoReason())
     }
 
     static ExecutorRequest request(Map<String, Object> settings = [:]) {

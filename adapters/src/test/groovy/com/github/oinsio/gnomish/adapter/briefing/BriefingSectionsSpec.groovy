@@ -2,28 +2,51 @@ package com.github.oinsio.gnomish.adapter.briefing
 
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
+import com.github.oinsio.gnomish.domain.engine.EntryDecision
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
+import com.github.oinsio.gnomish.domain.engine.EntryReason
+import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.engine.port.Workspace
+import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput
+import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
+import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import spock.lang.Specification
 
 /**
  * FR14, D8 of add-agent-executor: {@link BriefingSections} renders each
- * briefing section in isolation from pre-read data only — no file I/O, no
- * coupling to {@code StageExecutor.Request} — so callers other than the
- * interactive adapter (the judge, task 6/7) can compose their own subset.
+ * briefing section in isolation from pre-read data only, with no file I/O, so the
+ * judge's and the consult's prompts compose their own subset; the stage round's
+ * whole briefing is rendered from its request.
  */
 class BriefingSectionsSpec extends Specification {
 
     private static DecisionsInScope inScope(List<Decision> decisions) {
         DecisionsInScope.of(new TaskContext('task-1', UntrustedText.tracker(''), UntrustedText.tracker(''), decisions), 'build')
+    }
+
+    /** A round of the stage {@code build}; {@code entry} is why the task stands at it. */
+    private static StageExecutor.Request round(TaskContext context, List<ArtifactInput> inputs, List<CheckResult> feedback,
+            EntryExplanation entry = new EntryExplanation.NoReason()) {
+        def stage = new StageDefinition('build', 'purpose', inputs, [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
+        'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
+        new StageExecutor.Request(context, stage, new Workspace() {}, 0, feedback, entry)
     }
 
     def "renders the task goal with a non-empty body"() {
@@ -204,7 +227,7 @@ class BriefingSectionsSpec extends Specification {
 
         when:
         BriefingSections.renderExecutorBriefing(
-                out, context, 'build', inputs, feedback, 'instructions.md', 'Follow the coding standard.')
+                out, round(context, inputs, feedback), 'Follow the coding standard.')
         def rendered = out.toString()
 
         then:
@@ -213,6 +236,26 @@ class BriefingSectionsSpec extends Specification {
                 "=== Prior-attempt feedback ===\n- command:./gradlew test: failed\n    * tests are red\n\n" +
                 "=== Decisions ===\n- alice: Use Google OAuth only\n\n" +
                 "=== Control file (instructions.md) ===\nFollow the coding standard.\n"
+    }
+
+    // FR12 of add-signal-transitions: the reason follows the goal, and the rest of the briefing is unchanged
+    def "renderExecutorBriefing tells why the task stands at the stage right after the goal, and changes nothing else"() {
+        given:
+        def context = new TaskContext('task-1', UntrustedText.tracker('Goal'), UntrustedText.tracker(''), [])
+        def reason = new EntryExplanation.BySignal(
+                new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE), new EntryDecision.NotGiven(), [])
+        def plain = new StringBuilder()
+        def told = new StringBuilder()
+
+        when:
+        BriefingSections.renderExecutorBriefing(plain, round(context, [], []), 'Do it.')
+        BriefingSections.renderExecutorBriefing(told, round(context, [], [], reason), 'Do it.')
+
+        then:
+        !plain.toString().contains('Why this stage runs')
+        told.toString() == plain.toString().replace('=== Input artifacts ===', '=== Why this stage runs ===\n' +
+                'A signal sent the task to this stage.\n- signal: needs-revision\n- source: stage\n- from stage: review\n\n' +
+                '=== Input artifacts ===')
     }
 
     // FR9 of add-decision-arbiter: the executor briefing renders the decisions its stage keeps, not
@@ -227,11 +270,28 @@ class BriefingSectionsSpec extends Specification {
         ])
 
         when:
-        BriefingSections.renderExecutorBriefing(out, context, 'build', [], [], 'instructions.md', 'Do it.')
+        BriefingSections.renderExecutorBriefing(out, round(context, [], []), 'Do it.')
 
         then:
         out.toString().contains("=== Decisions ===\n- tracker: new choice\n\n")
         !out.toString().contains('plan-only wording')
         !out.toString().contains('old choice')
+    }
+
+    // FR9 of add-signal-transitions: the next round reads every option the decision was chosen from
+    def "renders the options the law added after the gnome's under an answered question"() {
+        given:
+        def out = new StringBuilder()
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which?'), new ConsultOptions([UntrustedText.agent('patch')], [
+            new ConsultOption.Law(UntrustedText.manifest('Return the plan'), new Signal('plan-invalid'))
+        ]))
+
+        when:
+        BriefingSections.renderDecisions(out, DecisionsInScope.of(new TaskContext('t', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [
+            new Decision('Return the plan', 'build', 'claude', null, asked, DecisionScope.TASK)
+        ]), 'build'))
+
+        then:
+        out.toString() == '=== Decisions ===\n- question: Which?\n  options:\n    * patch\n    * Return the plan\n  reply (claude): Return the plan\n\n'
     }
 }

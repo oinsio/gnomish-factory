@@ -304,7 +304,7 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
         def runSummaryAssembly = manualRun.runSummaryAssembly(assembly, pickupHolder)
         def slotWiringFactory = commands.slotWiringFactory(assembly, resolvedClone, containerSupports, trackerWiring, providerHoldLine, pickupHolder)
         def reportCommands = new ReportCommands(
-                new StatusCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout()),
+                new StatusCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout(), TrackerValidatorStub.plainSource()),
                 new UsageCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout(), new VirtualClock()),
                 boardCommand,
                 new DashboardCommand(timeEquipment, scope, factoryProperties, new TrackerWiring([:], MapSecretsProvider.NONE, TrackerValidatorStub.plainSource(), timeEquipment)))

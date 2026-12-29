@@ -99,9 +99,8 @@ abstract class PlantedInstructionConsultSpecBase extends ConsultRoundSpecBase {
     final InMemoryAttemptPersistence persistence = new InMemoryAttemptPersistence()
 
     /**
-     * The run has no task branch, so a decided consult is applied to the task run it keeps in
-     * memory, over its round persistence, as the in-place drive attaches it (D23 of
-     * model-task-run-aggregate).
+     * The run has no task branch, so a decided consult is applied to the task run it keeps in memory,
+     * over its round persistence, as the in-place drive attaches it (D23 of model-task-run-aggregate).
      */
     def setup() {
         decisionLog = new InMemoryLifecycleEvents(CONTEXT, StartStates.at('plan'), persistence)
@@ -122,14 +121,22 @@ abstract class PlantedInstructionConsultSpecBase extends ConsultRoundSpecBase {
 
     /** One task run of {@code stage} in {@code workspace}, whose request {@code arbiter} is consulted on. */
     TaskOutcome run(Stop.DecisionNeeded request, StageDefinition stage, DecisionRound arbiter, Workspace workspace) {
+        run(request, stage, arbiter, workspace, [])
+    }
+
+    /** The same with the stages {@code following} it, whose rounds complete. */
+    TaskOutcome run(Stop.DecisionNeeded request, StageDefinition stage, DecisionRound arbiter, Workspace workspace,
+            List<StageDefinition> following) {
         def trace = new ToolTrace(new AttemptKey(CONTEXT.taskId(), 'plan', 0), [])
-        gnome.scripted << ExecutionResult.decisionNeeded(request.question(), request.options(), ExecutorUsage.none(), trace, [])
-        gnome.scripted << ExecutionResult.completed(ExecutorUsage.none(), trace, [])
+        gnome.scripted << ExecutionResult.decisionNeeded(request.question(), request.options().gnome(), ExecutorUsage.none(), trace, [])
+        (1 + following.size()).times {
+            gnome.scripted << ExecutionResult.completed(ExecutorUsage.none(), trace, [])
+        }
         def ports = new EnginePorts(CheckRouting.of(gnome, judges), new RecordingEventListener(), persistence,
                 VirtualTimeEquipment.create(), AttemptDelivery.assumedDelivered(), DescribedExecutors.none(),
                 RoundIdentity.inPlace(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(), RuntimeDiskProbe.noRuntime(),
                 arbiter)
-        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage]), CONTEXT, StartStates.at('plan'),
+        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage] + following), CONTEXT, StartStates.at('plan'),
         workspace, ports)
     }
 
@@ -189,9 +196,5 @@ abstract class PlantedInstructionConsultSpecBase extends ConsultRoundSpecBase {
     /** {@code prompt} with its task-data block cut out. */
     static String outsideDataBlock(String prompt) {
         prompt.replace(dataBlock(prompt), '')
-    }
-
-    static Stop.DecisionNeeded quoting(String text) {
-        new Stop.DecisionNeeded(UntrustedText.agent("NOTES.md says: ${text} Keep the old endpoint?".toString()), REQUEST.options())
     }
 }

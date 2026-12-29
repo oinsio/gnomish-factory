@@ -6,7 +6,9 @@ import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -20,7 +22,8 @@ import org.jspecify.annotations.Nullable;
  * interrupted round's leftovers (or honours {@code --discard-work}) before continuing; both apply
  * the return of the escalation, and land its decision or resumed commit, through {@link
  * EscalationResume#resume}; both open the gate by applying the approval through {@code
- * TaskRepository.apply} (via {@link CheckpointApproval#continuePause}) before continuing; {@code completed} lands a lost
+ * TaskRepository.apply} (via {@link CheckpointApproval#continuePause}), the {@code --decision} with it as a
+ * {@link GateReply} when one was given, before continuing; {@code completed} lands a lost
  * cleanup through {@link DeliveredCleanup}, the owner {@code take} uses, then prints the one
  * {@link CompletedResume} report with no engine run. Every continuing arm but {@code null} lands exactly one
  * lifecycle commit before the engine runs. What differs is what follows that commit: the container
@@ -116,35 +119,51 @@ final class ContainerResumeOutcomes {
     }
 
     /**
-     * A gate (any outcome) or outcome {@code paused}: the resume is the approval — nothing printed,
-     * nothing reset, no decision appended (FR5 of make-run-headless). The approval commit lands
-     * factory-side first, then the kept box is settled by {@link ContainerResumePreparation#prepare}
+     * A gate (any outcome) or outcome {@code paused}: the resume is the approval, and nothing is printed
+     * (FR5 of make-run-headless). A {@code --decision} is recorded by the same commit, and its signal,
+     * when it gives one, decides where the task goes (FR10, FR11 of add-signal-transitions). The
+     * approval commit lands factory-side first, then the kept box is settled by {@link ContainerResumePreparation#prepare}
      * from the approved state — removed with no salvage past the pipeline's end (design D20 of
      * model-task-run-aggregate) — and the engine continues from the approved state on a box created
-     * from the tip (FR4, design D2 of make-checkpoint-gate-durable).
+     * from the tip (FR4, design D2 of make-checkpoint-gate-durable). At a gate the law cannot open
+     * nothing lands: the engine ends the run as the mismatch, and the output says that the decision was
+     * not recorded (FR15 of add-signal-transitions, {@link PauseContinuation}).
+     *
+     * @param decision the operator's {@code --decision}, or {@code null} when none was given
+     * @throws GateReplyRefusedException when the decision's signal line gives no signal; nothing was
+     *     written, and no box was touched
      */
     static void resumePaused(
             ContainerResumeRunner runner,
             SandboxRunSupport support,
             RunOrder order,
             TaskRecord taskJson,
-            TaskState state) {
-        TaskState approved = CheckpointApproval.continuePause(
-                support.taskRepository(), taskJson.context().taskId(), state, order.definition());
-        PendingVerification pending = ContainerResumePreparation.prepare(
-                support,
-                order.discardWork(),
-                approved.position(),
-                taskJson.context().taskId());
-        ContainerTerminalDrive.run(
-                runner.assembly,
-                support,
-                order,
-                taskJson.context(),
-                approved,
-                runner.assembly.openLaw(
-                        ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
-                pending);
+            TaskState state,
+            @Nullable String decision) {
+        PauseContinuation pause = CheckpointApproval.continuePause(
+                support.taskRepository(),
+                taskJson.run(state),
+                order.definition(),
+                Optional.ofNullable(decision)
+                        .map(text -> GateReply.fromOperator(
+                                text, runner.assembly.timeEquipment().clock().instant())));
+        TaskRun run = pause.run();
+        pause.drive(runner.assembly.dialogConsole(), () -> {
+            PendingVerification pending = ContainerResumePreparation.prepare(
+                    support,
+                    order.discardWork(),
+                    run.state().position(),
+                    taskJson.context().taskId());
+            ContainerTerminalDrive.run(
+                    runner.assembly,
+                    support,
+                    order,
+                    run.context(),
+                    run.state(),
+                    runner.assembly.openLaw(
+                            ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
+                    pending);
+        });
     }
 
     /**
@@ -160,7 +179,7 @@ final class ContainerResumeOutcomes {
             TaskRecord taskJson,
             TaskState state) {
         cleanup.cleanUp(order.cloneDir(), branch);
-        CompletedResume.print(runner.assembly, taskJson.context(), state);
+        CompletedResume.print(runner.assembly, order.definition(), taskJson.context(), state);
     }
 
     /** Where this task resumes from: the {@code --dir} clone and the task id (FR1 of make-run-headless). */

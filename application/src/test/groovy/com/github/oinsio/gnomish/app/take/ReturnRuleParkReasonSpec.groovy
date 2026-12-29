@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.take
 
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.RuleRef
@@ -29,10 +30,10 @@ class ReturnRuleParkReasonSpec extends Specification {
     /** One sample report per kind. */
     private static final List<EscalationReport> SAMPLES = [
         new EscalationReport.AttemptsExhausted(3),
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
-        ]),
+        ])),
         new EscalationReport.CannotVerify(
         new CheckRef(0, UntrustedText.manifest('command:./gradlew test')),
         UntrustedText.subprocess('timeout'), UntrustedText.subprocess('trace')),

@@ -20,7 +20,8 @@ public enum RoundClose {
 
     /**
      * The round's executor did not complete (a program that answered {@code failed}, or {@code
-     * pending} in a role other than {@code transform}). The snapshot is {@code gnomish:
+     * pending} in a role other than {@code transform}), or it completed with a signal the snapshot does
+     * not carry, as on the host (FR5 of add-signal-transitions). The snapshot is {@code gnomish:
      * unverified-snapshot <stage>#<round> <token>}, which no pickup reads as an interrupted
      * verification.
      */

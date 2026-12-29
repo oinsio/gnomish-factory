@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 
 /**
  * The describe preflight holding a law's executor settings to the schema the executor's describe
@@ -109,5 +110,25 @@ class DescribeSettingsPreflightSpec extends DescribePreflightSpecBase {
         expect:
         preflight().describe(environment, law(['acme': describeAs('strict-settings')], [acme: [maxTurns: 3]],
         stageSending('build', '', [:]), agent)) instanceof DescribeOutcome.Described
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so what it sends is judged before the first round
+    def "FR2: the settings and the role a side stage needs are judged as a main-line stage's are"() {
+        when: 'the declaration is valid, and the side stage alone adds the typo'
+        def settings = preflight().describe(environment, SideStageLaw.aside(law(['acme': describeAs('strict-settings')],
+        [acme: [maxTurns: 3]], stageSending('build', '', [maxTurn: 4]))))
+
+        then:
+        (settings as DescribeOutcome.Invalid).errors()*.where() == [
+            'executor.settings.maxTurn'
+        ]
+
+        when:
+        def role = preflight().describe(environment, SideStageLaw.aside(law(['acme': describeAs('verdict-only')], stage('build', 'acme'))))
+
+        then:
+        (role as DescribeOutcome.Invalid).errors()*.file() == [
+            'stages/build/stage.yaml'
+        ]
     }
 }

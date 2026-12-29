@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.DoNotMutate;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,6 +68,11 @@ import org.jspecify.annotations.Nullable;
  * that predates the stop carries none (the wire field absent reads as {@code none}, FR10).
  * Required non-null.
  *
+ * <p>{@code signal} is the signal the round gave (design D5, D7 of add-signal-transitions), carried on
+ * the record so it is durable in the round's own commit: what the pass transition of {@link
+ * TaskState} follows, and what a pickup reads for a transition a limit refused. Only a {@code
+ * PASSED} round carries one, since the signal of any other round is ignored (row 16).
+ *
  * <p>The component checks live in {@link AttemptRecordChecks}, outside the record: PIT's record
  * filter suppresses every mutation inside a canonical constructor, and since the identity component
  * (task 5.1 of define-executor-contract) its Gregor engine crashes its minion on mutations of the
@@ -76,7 +82,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR13 of add-stage-engine; FR15 of add-manual-run; FR2 of
  * fix-denial-report-attachment; FR5 of make-checkpoint-gate-durable; FR7 of
  * define-executor-contract; FR14, FR21 of define-executor-contract (the identity); FR15 of
- * define-executor-contract (the participant list); FR2, FR4 of model-task-run-aggregate (the visit).
+ * define-executor-contract (the participant list); FR2, FR4 of model-task-run-aggregate (the visit); FR5,
+ * FR6 of add-signal-transitions (the signal).
  *
  * @param taskId the task the round belongs to; never blank
  * @param stage the stage that ran the round; never blank
@@ -97,6 +104,8 @@ import org.jspecify.annotations.Nullable;
  * @param visit the number of the {@link StageVisit} the round ran in, stamped by {@link TaskState}
  *     when it records the round; 0 for a round no visit was stamped on yet (design D2 of
  *     model-task-run-aggregate); never negative
+ * @param signal the signal the round gave, which the law lets its stage give; empty when it gave
+ *     none and on every round that did not pass
  */
 public record AttemptRecord(
         String taskId,
@@ -109,7 +118,8 @@ public record AttemptRecord(
         List<ParticipantUsage> usage,
         List<Denial> denials,
         Stop stop,
-        int visit) {
+        int visit,
+        Optional<Signal> signal) {
 
     /**
      * How a recorded round ended, set explicitly by the engine when it records the
@@ -171,6 +181,7 @@ public record AttemptRecord(
         denials = List.copyOf(denials);
         stop = AttemptRecordChecks.requireStopOfResult(result, stop);
         visit = AttemptRecordChecks.requireNonNegative(visit, "visit");
+        signal = AttemptRecordChecks.requireSignalOfPass(result, signal);
     }
 
     /**
@@ -187,8 +198,9 @@ public record AttemptRecord(
             List<CheckResult> checkResults,
             List<ParticipantUsage> usage,
             List<Denial> denials,
-            Stop stop) {
-        this(taskId, stage, roundToken, round, result, startedAt, checkResults, usage, denials, stop, 0);
+            Stop stop,
+            Optional<Signal> signal) {
+        this(taskId, stage, roundToken, round, result, startedAt, checkResults, usage, denials, stop, 0, signal);
     }
 
     /**
@@ -206,7 +218,18 @@ public record AttemptRecord(
     @DoNotMutate
     public AttemptRecord inVisit(int number) {
         return new AttemptRecord(
-                taskId, stage, roundToken, round, result, startedAt, checkResults, usage, denials, stop, number);
+                taskId,
+                stage,
+                roundToken,
+                round,
+                result,
+                startedAt,
+                checkResults,
+                usage,
+                denials,
+                stop,
+                number,
+                signal);
     }
 
     /**
@@ -214,14 +237,52 @@ public record AttemptRecord(
      * participant} after the round's own usage entries, so the one fold of the round's usage counts
      * it, and {@code consulted} — the request carrying the consult's recorded outcome — as its stop.
      *
+     * <p>{@code @DoNotMutate} for the same limit as {@link #inVisit}: PIT's null-return mutation of
+     * this method crashes its minion. The method holds no decision; RecordedConsultSpec and
+     * DecisionTransitionSpec assert the round it builds.
+     *
      * @param participant the consult's {@code decision} participant entry; never null
      * @param consulted the request with its recorded consult; never null
      * @return the round as its commit records it; never null
      */
+    @DoNotMutate
     public AttemptRecord consulted(ParticipantUsage participant, Stop.DecisionNeeded consulted) {
         var entries = new ArrayList<>(usage);
         entries.add(participant);
+        return stopped(entries, consulted);
+    }
+
+    /**
+     * This asking round with {@code offered} as its stop, for a round no consult was issued for: the
+     * request with the options its stage's law offers the arbiter (design D8, D16 of
+     * add-signal-transitions).
+     *
+     * @param offered the round's own request as it was offered; never null
+     * @return the round with the stop replaced; never null
+     */
+    AttemptRecord offered(Stop.DecisionNeeded offered) {
+        return stopped(usage, offered);
+    }
+
+    /**
+     * This round with another stop, for {@link #consulted} and {@link #offered}. {@code @DoNotMutate}
+     * for the limit {@link #consulted} names; the specs named there cover it, and
+     * ArbiterLawOptionSpec covers the round {@link #offered} returns.
+     */
+    @DoNotMutate
+    private AttemptRecord stopped(List<ParticipantUsage> entries, Stop.DecisionNeeded stoppedOn) {
         return new AttemptRecord(
-                taskId, stage, roundToken, round, result, startedAt, checkResults, entries, denials, consulted, visit);
+                taskId,
+                stage,
+                roundToken,
+                round,
+                result,
+                startedAt,
+                checkResults,
+                entries,
+                denials,
+                stoppedOn,
+                visit,
+                signal);
     }
 }

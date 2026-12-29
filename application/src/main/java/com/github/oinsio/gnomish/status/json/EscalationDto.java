@@ -54,9 +54,18 @@ public sealed interface EscalationDto {
      *     available from the reachable domain data (see type-level note)
      * @param question what the human must decide
      * @param options the candidate answers, free text
+     * @param lawOptions the options the pipeline's law added, each with its signal; omitted when it
+     *     added none (FR9 of add-signal-transitions)
      */
     record DecisionNeeded(
-            String type, @Nullable String stage, @Nullable String at, String question, List<String> options)
+            String type,
+            @Nullable String stage,
+            @Nullable String at,
+            String question,
+            List<String> options,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            List<LawOptionDto> lawOptions)
             implements EscalationDto {}
 
     /**
@@ -76,7 +85,7 @@ public sealed interface EscalationDto {
             implements EscalationDto {}
 
     /**
-     * The recorded task no longer matches the run: exactly one cause is present, the other omitted
+     * The recorded task no longer matches the run: exactly one cause is present, the others omitted
      * (so a stale-stage line written before the executor cause existed keeps its bytes).
      *
      * @param type the discriminator, always {@link EscalationKind#PIPELINE_MISMATCH}
@@ -87,6 +96,8 @@ public sealed interface EscalationDto {
      * @param staleStage the recorded stage name absent from the pipeline, or null
      * @param executorVersion the executor whose describe version changed since the task pinned it, or
      *     null (FR13 of define-executor-contract)
+     * @param goneRule the rule of a recorded signal the pipeline no longer holds, or null (FR15 of
+     *     add-signal-transitions)
      */
     record PipelineMismatch(
             String type,
@@ -97,7 +108,10 @@ public sealed interface EscalationDto {
             String staleStage,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
-            ExecutorVersion executorVersion)
+            ExecutorVersion executorVersion,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            Rule goneRule)
             implements EscalationDto {}
 
     /**
@@ -150,7 +164,8 @@ public sealed interface EscalationDto {
     /**
      * A signalled transition was not taken: a limit was spent or the rule's findings made no progress
      * (FR7 of add-signal-transitions). It carries what an operator needs to decide what follows: the
-     * rule, the reason, the limit, and the transitions taken since the last human act, oldest first.
+     * rule, the reason, the limit, the transitions taken since the last human act, oldest first, and,
+     * for no progress, the findings that repeat (FR14; additive under contract v1).
      * The stage the task stands at is the document's {@code position}.
      *
      * @param type the discriminator, always {@link EscalationKind#TRANSITION_STOPPED}
@@ -162,6 +177,8 @@ public sealed interface EscalationDto {
      * @param reason the reason's word: {@code ruleLimit}, {@code taskLimit} or {@code noProgress}
      * @param limit the resolved value of the limit that stopped it
      * @param transitions the transitions since the last human act, oldest first; possibly empty
+     * @param findings the findings that repeat, in the contract's one finding shape; omitted when
+     *     empty, which it is for a spent limit
      */
     record TransitionStopped(
             String type,
@@ -170,12 +187,14 @@ public sealed interface EscalationDto {
             Rule rule,
             String reason,
             int limit,
-            List<Transition> transitions)
+            List<Transition> transitions,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FindingDto> findings)
             implements EscalationDto {}
 
     /**
      * A transition rule, named by the stage that declares it and the signal it answers. Not a kind:
-     * the {@code rule} of {@link TransitionStopped}.
+     * the {@code rule} of {@link TransitionStopped} and of {@link VisitDto}, and the {@code goneRule}
+     * of {@link PipelineMismatch}.
      *
      * @param stage the name of the stage that declares the rule
      * @param signal the name of the signal the rule answers

@@ -38,8 +38,8 @@ public record InMemoryTrackerHarness(InMemoryTracker adapter) {
 
     /**
      * Simulates a human posting a free-text reply comment on {@code ref} at {@code postedAt}, visible
-     * to a subsequent {@code collectDecisions} per the normal port semantics (only if posted after
-     * the last ack, FR12). The instant is the caller's, read from its own time source — this
+     * to a subsequent {@code collectDecisions} per the normal port semantics (only if a park since the
+     * last ack came before it, FR12). The instant is the caller's, read from its own time source — this
      * harness keeps no clock (FR18 of supervise-daemon-loops-and-embed-dashboard).
      */
     public void reply(TaskRef ref, String body, Instant postedAt) {
@@ -127,8 +127,8 @@ public record InMemoryTrackerHarness(InMemoryTracker adapter) {
     }
 
     /**
-     * Injects a pending human reply directly. Callable both before and after an ack against the same
-     * seeded task (tracker-port spec, "Stale replies never resurface"). The {@code adapter} parameter
+     * Posts a human's comment directly. Callable at any point of a seeded task's thread: before a park it
+     * is no reply (tracker-port spec, "Decision collection anchored to the last ack"). The {@code adapter} parameter
      * mirrors {@code TrackerFetchContract}-style hook signatures; it must be this harness's own wrapped
      * instance.
      */

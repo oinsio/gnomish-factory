@@ -26,7 +26,7 @@ final class ScriptedAnswers {
             case Verdict.Pass:
                 def pass = scripted as Verdict.Pass
                 def results = pass.findings().collect {
-                    new VerdictAnswer.Result(ResultLevel.NONE, it)
+                    new VerdictAnswer.Result(ResultLevel.NONE, it, Optional.empty())
                 }
                 return new VerdictAnswer.Sarif(results, pass.runUrl())
             case Verdict.Fail:

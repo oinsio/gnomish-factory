@@ -155,6 +155,26 @@ class ClaudeDialectAnswerSpec extends Specification {
         '{"outcome":"decision_request","question":"which db?","options":["pg"]}' || DialectAnswer.Replied | '{"kind":"decision-request","question":"which db?","options":["pg"]}'
     }
 
+    // FR5 of add-signal-transitions: an outcome the schema offers and the conversion does not know would
+    //     read as "done", and what the reply said would be lost
+    def "FR5: every outcome the transform schema offers has a conversion, and an outcome it does not offer is refused"() {
+        given:
+        def argv = dialect.render(SIGNALLING).argv()
+        def outcomes = JSON.readTree(argv[-1]).at('/properties/outcome/enum')*.asText()
+
+        expect:
+        !outcomes.isEmpty()
+        outcomes.every {
+            ClaudeTransformAnswer.of(JSON.readTree('{"outcome":"' + it + '","question":"q","options":["a","b"]}')) != null
+        }
+
+        when:
+        ClaudeTransformAnswer.of(JSON.readTree('{"outcome":"maybe","question":"","options":[]}'))
+
+        then:
+        thrown(IllegalStateException)
+    }
+
     // Scenario: executor/claude-dialect / A transform reply asks a decision through the schema
     def "FR19: a transform request hands the CLI the transform reply schema, and a reply asking a decision is the contract's decision request"() {
         when:
@@ -191,7 +211,12 @@ class ClaudeDialectAnswerSpec extends Specification {
         !objects(schema).isEmpty()
 
         where:
-        request << [TRANSFORM, VERDICT, DECISION]
+        request << [
+            TRANSFORM,
+            SIGNALLING,
+            VERDICT,
+            DECISION
+        ]
     }
 
     def "FR19: the dialect declares the schema-enforced form for every role it describes, its instruction naming no answer file"() {
@@ -199,9 +224,9 @@ class ClaudeDialectAnswerSpec extends Specification {
         dialect.describe().roles().every { role ->
             def form = dialect.answerForm(role)
             form instanceof AnswerForm.SchemaEnforced &&
-                    !form.instruction().contains('GNOMISH_ANSWER_FILE') &&
-                    !form.instruction().contains('.gnomish-task') &&
-                    form.instruction().contains('decision_request')
+                    !form.instruction([]).contains('GNOMISH_ANSWER_FILE') &&
+                    !form.instruction([]).contains('.gnomish-task') &&
+                    form.instruction([]).contains('decision_request')
         }
     }
 
@@ -240,9 +265,10 @@ class ClaudeDialectAnswerSpec extends Specification {
     static final ExecutorRequest VERDICT = request(Role.VERDICT, RoleInputs.verdict('is it built?'))
     static final ExecutorRequest DECISION = request(Role.DECISION, RoleInputs.decision('which way?', ['left', 'right']))
     static final ExecutorRequest TRANSFORM = new ExecutorRequest(Role.TRANSFORM, new Workspace('.'),
-    new Policy.WorkspaceWrite(), RoleInputs.transform('build'), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
+    new Policy.WorkspaceWrite(), RoleInputs.transform('build', []), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
+    static final ExecutorRequest SIGNALLING = ClaudeSignalSchemaSpec.request(['needs-revision', 'approved'])
     static final ExecutorRequest EFFECT = new ExecutorRequest(Role.EFFECT, new Workspace('.'),
-    new Policy.WorkspaceWrite(), RoleInputs.transform('ship'), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
+    new Policy.WorkspaceWrite(), RoleInputs.transform('ship', []), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
 
     static final String RETRIES_EXHAUSTED =
     '{"type":"result","subtype":"error_max_structured_output_retries","session_id":"s"}'

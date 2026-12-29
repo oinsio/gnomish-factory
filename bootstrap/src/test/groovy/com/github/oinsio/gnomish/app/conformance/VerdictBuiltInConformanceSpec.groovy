@@ -74,7 +74,7 @@ class VerdictBuiltInConformanceSpec extends Specification {
         verdicts[KitCase.VERDICT] instanceof CaseVerdict.Passed
         verdicts[KitCase.UNKNOWN_ROLE] instanceof CaseVerdict.Passed
 
-        and: 'no case is reported not applicable for its settings schema, only for the wire, the roles, the poll and the absent hold settings'
+        and: 'no case is reported not applicable for its settings schema, only for the wire, the roles, the capabilities and the absent hold settings'
         notApplicable(report).values().every {
             !(it as CaseVerdict.NotApplicable).reason().contains('settings schema')
         }
@@ -87,7 +87,8 @@ class VerdictBuiltInConformanceSpec extends Specification {
             KitCase.MALFORMED_ANSWER,
             KitCase.PENDING_POLL,
             KitCase.PENDING_REPOLL,
-            KitCase.QUOTA_HOLD
+            KitCase.QUOTA_HOLD,
+            KitCase.SIGNAL
         ]) as Set
 
         and: 'the verdict case judged the path in its own working copy'

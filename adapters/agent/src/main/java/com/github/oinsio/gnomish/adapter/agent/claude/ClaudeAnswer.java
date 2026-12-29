@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.agent.claude;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.oinsio.gnomish.adapter.agent.JudgeVerdictExtractor;
 import com.github.oinsio.gnomish.adapter.agent.runner.DialectAnswer;
@@ -29,8 +28,8 @@ import org.slf4j.LoggerFactory;
  * the factory's one JSON Schema judge ({@link SettingsSchema}), and only an accepted reply is
  * converted into the contract answer it states — a verdict into the contract's SARIF verdict ({@link
  * JudgeVerdictExtractor#sarif}), a decision's choice into its {@code select} and its declining into a
- * {@link DialectAnswer.Declined} with the analysis (design D18 of add-decision-arbiter), a {@code transform} reply that
- * asks a decision into its {@code decision-request}, one that is done into no answer. The runner
+ * {@link DialectAnswer.Declined} with the analysis (design D18 of add-decision-arbiter), a {@code transform} reply
+ * by {@link ClaudeTransformAnswer}. The runner
  * writes that answer to the round's answer path and reads it back through the one answer read, which
  * holds what the schema subset cannot carry (a decision request's two options). A reply that fails the
  * schema, a final text with no object, and a round whose structured-output retries ran out are a
@@ -45,10 +44,7 @@ final class ClaudeAnswer {
     /** The result subtype of a round whose structured output never matched its schema. */
     static final String RETRIES_EXHAUSTED_SUBTYPE = "error_max_structured_output_retries";
 
-    /** The contract's kind word of a decision request. */
-    static final String DECISION_REQUEST_KIND = "decision-request";
-
-    /** The name a verdict's SARIF run is attributed to. */
+    /** The name a SARIF run of a verdict or a signal is attributed to. */
     static final String TOOL = "claude";
 
     /**
@@ -104,7 +100,7 @@ final class ClaudeAnswer {
         return switch (request.role()) {
             case VERDICT -> replied(JudgeVerdictExtractor.sarif(reply, TOOL));
             case DECISION -> decision(reply);
-            default -> transform(reply);
+            default -> ClaudeTransformAnswer.of(reply);
         };
     }
 
@@ -151,22 +147,6 @@ final class ClaudeAnswer {
                 UntrustedText.agent(reply.path("chosen").asText()),
                 ranking,
                 rationale.isBlank() ? null : UntrustedText.agent(rationale));
-    }
-
-    /**
-     * A {@code transform} reply: done is no answer; a decision asked is the contract's {@code
-     * decision-request} document with the reply's question and options as written, which the runner's
-     * one read judges against the contract — a request with fewer than two options is refused there,
-     * as a file of that shape would be.
-     */
-    private static DialectAnswer transform(JsonNode reply) {
-        if (!ClaudeAnswerSchema.DECISION_REQUEST.equals(reply.path("outcome").asText())) {
-            return new DialectAnswer.NoReply();
-        }
-        ObjectNode request = JsonNodeFactory.instance.objectNode().put("kind", DECISION_REQUEST_KIND);
-        request.set("question", reply.get("question"));
-        request.set("options", reply.get("options"));
-        return new DialectAnswer.Replied(request);
     }
 
     private static DialectAnswer replied(Answer answer) {

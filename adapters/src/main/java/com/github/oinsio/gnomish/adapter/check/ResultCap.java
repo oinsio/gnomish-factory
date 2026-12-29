@@ -69,7 +69,14 @@ final class ResultCap {
         bySeverity.subList(0, listed).stream().sorted().forEach(i -> capped.add(results.get(i)));
         SarifLevel rest = results.get(bySeverity.get(listed)).sarif().level();
         capped.add(new ShellResult(
-                new SarifResult(null, rest, UntrustedText.factory(moreResults(results.size() - listed)), null, null),
+                new SarifResult(
+                        null,
+                        rest,
+                        UntrustedText.factory(moreResults(results.size() - listed)),
+                        null,
+                        null,
+                        null,
+                        null),
                 null));
         return capped;
     }

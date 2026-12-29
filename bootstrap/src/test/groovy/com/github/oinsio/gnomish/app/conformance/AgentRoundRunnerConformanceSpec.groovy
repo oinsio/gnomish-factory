@@ -6,17 +6,20 @@ import com.github.oinsio.gnomish.adapter.agent.runner.FakeDialect
 import com.github.oinsio.gnomish.adapter.agent.runner.FakeEvent
 import com.github.oinsio.gnomish.adapter.agent.runner.StdoutCaps
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
+import com.github.oinsio.gnomish.app.describe.ProgramChannel
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
+import com.github.oinsio.gnomish.executorcontract.Capability
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.environment.FakeProcess
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
 import com.github.oinsio.gnomish.subprocess.StdinSource
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import spock.lang.Specification
@@ -51,11 +54,16 @@ class AgentRoundRunnerConformanceSpec extends Specification {
     @TempDir
     Path stderrParent
 
-    FakeDialect dialect = new FakeDialect()
+    /** The fake dialect, declaring {@code signals} as the vendor's does, so the signal case runs through the runner. */
+    FakeDialect dialect = new FakeDialect(capabilities: [
+        Capability.STREAMS_PROGRESS,
+        Capability.SIGNALS
+    ])
     List<List<String>> agentLaunches = []
     List<Duration> waits = []
 
     // Scenario: executor/agent-round-runner / Second dialect needs no runner change
+    // Scenario: executor/conformance-kit / A transform executor passes the signal case
     def "M4, FR1, FR2: the runner with the fake dialect passes every applicable case, all three roles completing"() {
         given:
         def time = VirtualTimeEquipment.on(new VirtualClock())
@@ -65,7 +73,8 @@ class AgentRoundRunnerConformanceSpec extends Specification {
                 return new FakeProcess(0, CLEAN_VIEW) {}
             }
             agentLaunches << argv
-            def script = SCRIPTS[argv.last()]
+            giveOfferedSignal(builder)
+            def script = SCRIPTS[argv[1]]
             script == null ? new FakeProcess(2, '') {} : new FakeProcess(0, script) {}
         } as ProcessLaunch
         List<HostTaskExecutionEnvironment> environments = []
@@ -101,7 +110,8 @@ class AgentRoundRunnerConformanceSpec extends Specification {
             KitCase.VERDICT,
             KitCase.DECISION,
             KitCase.UNKNOWN_ROLE,
-            KitCase.MALFORMED_ANSWER
+            KitCase.MALFORMED_ANSWER,
+            KitCase.SIGNAL
         ] as Set
 
         and: 'the wire-only cases do not apply in process, nor the poll the describe does not declare'
@@ -118,14 +128,32 @@ class AgentRoundRunnerConformanceSpec extends Specification {
             Role.VERDICT,
             Role.DECISION,
             Role.EFFECT,
-            Role.DECISION
+            Role.DECISION,
+            Role.TRANSFORM
         ]
         agentLaunches == [
             ['fake-agent', 'transform'],
             ['fake-agent', 'verdict'],
             ['fake-agent', 'decision'],
             ['fake-agent', 'effect'],
-            ['fake-agent', 'decision']
+            ['fake-agent', 'decision'],
+            [
+                'fake-agent',
+                'transform',
+                '--signal=conformance-signal'
+            ]
         ]
+    }
+
+    /**
+     * What the fake CLI does when its argv offers a signal: it writes the answer file itself, the form
+     * the fake dialect declares for {@code transform}, with the name it was handed.
+     */
+    private static void giveOfferedSignal(ProcessBuilder builder) {
+        String offered = builder.command().find { it.startsWith('--signal=') }
+        if (offered != null) {
+            Files.writeString(Path.of(builder.environment()[ProgramChannel.ANSWER_FILE_VARIABLE]),
+                    '{"kind":"signal","name":"' + (offered - '--signal=') + '"}')
+        }
     }
 }

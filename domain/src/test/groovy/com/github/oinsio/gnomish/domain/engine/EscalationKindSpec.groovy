@@ -16,7 +16,7 @@ class EscalationKindSpec extends Specification {
 
     static final Map<Class, EscalationReport> SAMPLES = [
         (EscalationReport.AttemptsExhausted): new EscalationReport.AttemptsExhausted(3),
-        (EscalationReport.DecisionNeeded) : new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), []),
+        (EscalationReport.DecisionNeeded) : new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([])),
         (EscalationReport.CannotVerify) : new EscalationReport.CannotVerify(
         new CheckRef(0, UntrustedText.manifest('external:ci')),
         UntrustedText.subprocess('down'), UntrustedText.subprocess('')),

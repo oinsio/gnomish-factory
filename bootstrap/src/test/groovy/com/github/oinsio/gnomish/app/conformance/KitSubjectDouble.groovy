@@ -36,6 +36,8 @@ class KitSubjectDouble implements KitSubject {
     ]
     static final String SELECT_FIRST = '{"kind":"select","chosen":"first option"}'
     static final String VERDICT = '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[]}}'
+    /** A transform's answer to a request that offers the kit's signal. */
+    static final String OFFERED_SIGNAL = '{"kind":"signal","name":"conformance-signal"}'
     static final String QUESTION = '{"kind":"decision-request","question":"q","options":["a","b"]}'
 
     boolean wire = true
@@ -96,8 +98,16 @@ class KitSubjectDouble implements KitSubject {
             case Role.VERDICT: return result(Status.COMPLETED, VERDICT)
             case Role.DECISION: return result(Status.COMPLETED, SELECT_FIRST)
             case Role.EFFECT: return failed('no such role')
-            default: return result(Status.COMPLETED)
+            default: return result(Status.COMPLETED, r.roleInputs().signals().empty ? null : OFFERED_SIGNAL)
         }
+    }
+
+    /** What describing a subject that declares {@code poll} and {@code signals} yielded. */
+    static Described signalling() {
+        new Described(describeOf(LIVE, [
+            Capability.POLL,
+            Capability.SIGNALS
+        ]), tree('{"settingsSchema":{}}'), [], [])
     }
 
     static Describe describeOf(List<Role> roles = LIVE, List<Capability> capabilities = [Capability.POLL]) {

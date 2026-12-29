@@ -59,6 +59,7 @@ final class DiffScopeFindings {
                             .formatted(change.path(), change.glob().text())),
                     UntrustedText.branchDocument(change.path()),
                     null,
+                    null,
                     UntrustedText.factory("change: " + change.kind().name().toLowerCase(Locale.ROOT))));
         }
         if (cap.isPresent() && listed.changedLines() > cap.getAsLong()) {
@@ -67,6 +68,8 @@ final class DiffScopeFindings {
                     SarifLevel.ERROR,
                     UntrustedText.factory("the attempt changes %d lines, above the cap of %d (%s)"
                             .formatted(listed.changedLines(), cap.getAsLong(), DiffScopeSettings.MAX_CHANGED_LINES)),
+                    null,
+                    null,
                     null,
                     null));
         }

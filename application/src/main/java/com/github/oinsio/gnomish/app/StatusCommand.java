@@ -5,9 +5,12 @@ import com.github.oinsio.gnomish.app.git.TaskWorktreePath;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
+import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.branch.RecoveryDisposition;
+import com.github.oinsio.gnomish.status.RecordedTaskReport;
+import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.status.StatusTextRenderer;
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper;
 import java.nio.file.Path;
@@ -26,6 +29,11 @@ import org.springframework.stereotype.Component;
  * make-run-headless) — and {@link TaskListRenderer} for list mode.
  * The worktree path (FR6, UX1) is printed via {@link TaskWorktreePath}'s pure formula over the
  * registered clone (FR9 of add-project-registry) — never materialized, never touched.
+ *
+ * <p>The report of a single task joins what the branch records with the law the task is pinned to,
+ * read once by {@link StatusLawReader} from the clone as it is (design D21 of
+ * add-signal-transitions). A law that cannot be read changes neither the recorded facts nor the exit
+ * code. List mode shows no limit, so it reads no law.
  *
  * <p>"Task not found" for the single-task case (task 5.7, FR13, UX3, design D15): a merged PR's
  * branch deletion is a normal end state, not a tool failure, so the reader's {@link
@@ -55,7 +63,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>Implements FR13, FR6, UX3 of add-git-workflow; FR16, UX4 of harden-task-branch-contract;
  * FR13 of harden-logging-observability; FR5 of harden-untrusted-text-sinks; FR3, FR9 of
- * add-project-registry; FR23 of harden-verification-integrity; FR12 of fix-torn-pair-read.
+ * add-project-registry; FR23 of harden-verification-integrity; FR12 of fix-torn-pair-read;
+ * FR16, UX4 of add-signal-transitions.
  */
 @Component
 final class StatusCommand {
@@ -68,15 +77,18 @@ final class StatusCommand {
     private final BranchShapeReportRenderer shapeRenderer = new BranchShapeReportRenderer();
     private final ProjectScope scope;
     private final ConsoleIO console;
+    private final StatusLawReader lawReader;
 
     /**
      * @param scope the registered clone {@code --dir} names: the directory the branches are read in
      *     and the worktree path is formed from (FR3, D9 of add-project-registry)
+     * @param pipelineSource where the task's law is read from; never null
      */
-    StatusCommand(TaskGit git, ProjectScope scope, ConsoleIO console) {
+    StatusCommand(TaskGit git, ProjectScope scope, ConsoleIO console, PipelineSource pipelineSource) {
         this.git = git;
         this.scope = scope;
         this.console = console;
+        this.lawReader = new StatusLawReader(pipelineSource);
     }
 
     /**
@@ -115,7 +127,7 @@ final class StatusCommand {
         BranchStateResult result = git.branches().readState(dir, taskId);
         switch (result) {
             case BranchStateResult.NotFound ignored -> reportNotFound(taskId);
-            case BranchStateResult.Found found -> printFound(clone, taskId, found, json);
+            case BranchStateResult.Found found -> printFound(dir, TaskWorktreePath.resolve(clone, taskId), found, json);
             case BranchStateResult.Shaped(BranchShape shape) -> printShape(taskId, shape, json);
         }
     }
@@ -145,12 +157,12 @@ final class StatusCommand {
         }
     }
 
-    private void printFound(RegisteredClone clone, String taskId, BranchStateResult.Found found, boolean json) {
-        Path worktree = TaskWorktreePath.resolve(clone, taskId);
+    private void printFound(Path dir, Path worktree, BranchStateResult.Found found, boolean json) {
+        StatusReport report = RecordedTaskReport.of(found.record(), found.state(), lawReader.read(dir, found.record()));
         if (json) {
-            console.printMachine(jsonMapper.serialize(found.report()) + ConsoleIO.LINE_END);
+            console.printMachine(jsonMapper.serialize(report) + ConsoleIO.LINE_END);
         } else {
-            console.print(textRenderer.renderFull(found.report()) + ConsoleIO.LINE_END);
+            console.print(textRenderer.renderFull(report) + ConsoleIO.LINE_END);
             printDiagnosis(found.shape());
         }
         console.print("Worktree: " + worktree + ConsoleIO.LINE_END);

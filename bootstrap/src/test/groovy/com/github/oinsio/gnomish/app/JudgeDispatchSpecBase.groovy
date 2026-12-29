@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckRoundAnswers
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -102,7 +103,7 @@ abstract class JudgeDispatchSpecBase extends Specification {
     static StageExecutor.Request request(VerifyCheck.Judge judge, Workspace workspace, int index = 0) {
         def stage = new StageDefinition('review', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'm', [:]),
         'instructions.md', [judge], new AutonomyLimits(1), AdvancementMode.AUTO)
-        new StageExecutor.Request(CONTEXT, stage, workspace, 0, [], judge.asExecutorCheck(), CheckRef.of(index, judge))
+        new StageExecutor.Request(CONTEXT, stage, workspace, 0, [], new EntryExplanation.NoReason(), judge.asExecutorCheck(), CheckRef.of(index, judge))
     }
 
     static ExecutionResult run(CheckDispatch dispatch, VerifyCheck.Judge judge, Workspace workspace, int index = 0) {

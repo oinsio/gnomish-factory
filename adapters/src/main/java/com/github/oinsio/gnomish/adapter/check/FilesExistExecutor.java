@@ -123,6 +123,8 @@ public final class FilesExistExecutor implements Executor {
                     SarifLevel.ERROR,
                     UntrustedText.manifest(reported.message()),
                     path == null ? null : UntrustedText.manifest(path),
+                    null,
+                    null,
                     null));
         }
         var verdict = new Answer.Verdict(List.of(new SarifRun(UntrustedText.factory(NAME), results, null)));

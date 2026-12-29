@@ -63,7 +63,7 @@ class DecisionSpec extends Specification {
     def "a decision answers the request it was built with, or none"() {
         given:
         def asked = new EscalationReport.DecisionNeeded(
-                com.github.oinsio.gnomish.untrustedtext.UntrustedText.agent('Which?'), [])
+                com.github.oinsio.gnomish.untrustedtext.UntrustedText.agent('Which?'), ConsultOptions.ofGnome([]))
 
         expect:
         new Decision('ship it', null, null, null, DecisionScope.TASK).answers() == null
@@ -76,7 +76,7 @@ class DecisionSpec extends Specification {
     def "a decision carries the number of the record it supersedes, or none"() {
         given:
         def asked = new EscalationReport.DecisionNeeded(
-                com.github.oinsio.gnomish.untrustedtext.UntrustedText.agent('Which?'), [])
+                com.github.oinsio.gnomish.untrustedtext.UntrustedText.agent('Which?'), ConsultOptions.ofGnome([]))
 
         expect:
         new Decision('veto', 'build', 'bob', null, asked, DecisionScope.TASK, number).supersedes() == number

@@ -6,6 +6,7 @@ import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.s
 import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.stage
 
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import java.nio.file.Files
 import java.nio.file.Path
@@ -144,5 +145,24 @@ class PipelineLawReaderSpec extends Specification {
 
     private void write(String name, String content) {
         Files.writeString(lawRoot.resolve(name), content)
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so its law is frozen with the rest
+    def "FR2: a side stage's instructions, criteria and rules are frozen"() {
+        given:
+        write('side.md', 'Revise the plan.')
+        write('criteria.md', 'The plan names its risks.')
+        write('decision-rules.md', 'Prefer the smaller change.')
+
+        when:
+        def law = PipelineLawReader.freeze(lawRoot, SideStageLaw.aside(pipeline(
+                        stage('side.md', [
+                            JudgeChecks.agent('criteria.md', 'claude-opus')
+                        ]), arbitratedStage('side.md', 'decision-rules.md'))))
+
+        then:
+        law.controlFile('side.md') == 'Revise the plan.'
+        law.controlFile('criteria.md') == 'The plan names its risks.'
+        law.decisionRules(section('decision-rules.md')).text() == 'Prefer the smaller change.'
     }
 }

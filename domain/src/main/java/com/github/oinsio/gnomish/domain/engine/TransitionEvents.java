@@ -13,7 +13,9 @@ import java.util.Optional;
  *
  * <p>Comparing the two states is what keeps a recovered transition from being announced again: a
  * pickup that continues from a recorded transition applies nothing, so it has no "before" in
- * another visit to compare with, and a refused transition holds the state, so it opens no visit.
+ * another visit to compare with, and a refused transition holds the state, so it opens no visit. A
+ * return or a decision at the target stage opens a visit that keeps the entry reason, and it takes no
+ * transition: {@link StageVisit#openedBySignal} tells the two apart.
  *
  * <p>A stateless static-only utility, outside the event record because PIT cannot mutate a
  * record's methods ({@code testing.md}).
@@ -38,12 +40,12 @@ public final class TransitionEvents {
      */
     public static Optional<EngineEvent.TransitionTaken> taken(String taskId, TaskState before, TaskState after) {
         var visit = after.visit();
-        var reason = visit.reason();
-        if (reason == null
+        var reason = visit.openedBySignal();
+        if (reason.isEmpty()
                 || visit.number() == before.visit().number()
                 || !(after.position() instanceof Position.AtStage(var target))) {
             return Optional.empty();
         }
-        return Optional.of(new EngineEvent.TransitionTaken(taskId, reason, target, visit.number()));
+        return Optional.of(new EngineEvent.TransitionTaken(taskId, reason.get(), target, visit.number()));
     }
 }

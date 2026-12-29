@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.time.InstantSource;
 import java.util.List;
@@ -43,11 +44,17 @@ import java.util.List;
  * commit, on the live path and on a roll-forward alike, since the transition is taken by that
  * commit; a pickup after it applies nothing and emits none (NFR-O1 of add-signal-transitions).
  *
+ * <p>The request is put to the arbiter, recorded and reported with one list of options, the gnome's
+ * and those the stage's law adds ({@link Stop.DecisionNeeded#offeredAt}; design D8, D16 of
+ * add-signal-transitions). A choice of the law's option gives a signal: the decision commit moves the
+ * task (row 17), or records that a limit refused it, and the run ends (row 18).
+ *
  * <p>The consult starts an executor, so the {@link RoundGate} is asked before it and told its outcome
  * (design D18 of add-subscription-limit-gate); {@link #resumed} asks nothing.
  *
  * <p>Implements FR4, FR5, FR6, NFR-C1, NFR-O1, NFR-R1, NFR-R2 of add-decision-arbiter; FR6 of add-stage-engine; FR4, FR8,
- * FR10 of add-subscription-limit-gate; FR14 of model-task-run-aggregate; NFR-O1 of add-signal-transitions.
+ * FR10 of add-subscription-limit-gate; FR14 of model-task-run-aggregate; FR7, FR9, NFR-O1 of
+ * add-signal-transitions.
  */
 final class DecisionTransition {
 
@@ -82,7 +89,11 @@ final class DecisionTransition {
         /** The stage ended with {@code outcome}: an escalation or an abort. */
         record Ended(TaskOutcome outcome) implements Next {}
 
-        /** The decision is durable: the stage continues in {@code context}, from the reset {@code state}. */
+        /**
+         * The decision is durable: the run continues in {@code context} from {@code state}, at the
+         * stage its position names. That is the stage that asked, or the target of the signal the
+         * decision gave (row 17 of add-signal-transitions).
+         */
         record Answered(TaskContext context, TaskState state) implements Next {}
     }
 
@@ -104,18 +115,22 @@ final class DecisionTransition {
             RoundOutcome.Stopped stopped) {
         var decisions = stage.decisions();
         var stop = stopped.record().stop();
-        if (decisions == null || !(stop instanceof Stop.DecisionNeeded request)) {
+        if (decisions == null || !(stop instanceof Stop.DecisionNeeded asked)) {
             return escalated(
                     context, current, stage, stopped, StopEscalation.of(stop).orElseThrow());
         }
+        // D8, D16 of add-signal-transitions: from here on one list, the gnome's options and the law's.
+        var request = asked.offeredAt(stage);
         var cap = DecisionCapReached.report(context, current, stage, request);
         if (cap.isPresent()) {
-            return escalated(context, current, stage, stopped, cap.get());
+            var offered =
+                    new RoundOutcome.Stopped(stopped.key(), stopped.record().offered(request), stopped.trace());
+            return escalated(context, current, stage, offered, cap.get());
         }
         var author = described.executorOf(decisions).name();
         var outcome = consult(
                 new StageExecutor.Request(
-                        context, stage, workspace, stopped.key().attempt(), List.of()),
+                        context, stage, workspace, stopped.key().attempt(), List.of(), new EntryExplanation.NoReason()),
                 request,
                 new GatedRound.Consult(author, decisions.executor()));
         // D12, D8 as amended 2026-12-07: outcome and scope ride the asking round's stop; what follows reads it.
@@ -157,10 +172,11 @@ final class DecisionTransition {
     /**
      * Acts on an asking round's committed record, on the live path and on recovery alike (item 14):
      * a decided consult's decision is built from the record and applied as the event "arbiter
-     * decided" through the port, and the stage continues from the context and the state of the task
+     * decided" through the port, and the run continues from the context and the state of the task
      * run the port answers with (design D17, D23 of model-task-run-aggregate), the consult count
      * carried; anything else escalates the report the record raises. The engine computes no state
-     * after a decision itself.
+     * after a decision itself. A decision whose signal a limit refused ends the run with the
+     * transition-stopped report of what the commit recorded (row 18 of add-signal-transitions).
      */
     private Next acted(
             TaskContext context, TaskState recorded, StageDefinition stage, Stop.DecisionNeeded asked, AttemptKey key) {
@@ -181,7 +197,21 @@ final class DecisionTransition {
         // announced once, after the decision commit landed it.
         TransitionEvents.taken(context.taskId(), recorded, applied.state())
                 .ifPresent(taken -> Events.emit(listener, taken));
-        return new Next.Answered(applied.context(), applied.state());
+        return RefusedTransition.recorded(definition, applied.state())
+                .map(refused -> stopped(applied, refused))
+                .orElseGet(() -> new Next.Answered(applied.context(), applied.state()));
+    }
+
+    /**
+     * The committed decision's signal was refused: announced here, where the refusal is first decided,
+     * and escalated. A pickup that reads it from the record announces nothing (NFR-O1 of
+     * add-signal-transitions).
+     */
+    private Next stopped(TaskRun applied, PositionChoice.Refused refused) {
+        var context = applied.context();
+        Events.emit(listener, new EngineEvent.TransitionRefused(context.taskId(), refused, SignalSource.ARBITER));
+        return new Next.Ended(new TaskOutcome.Escalated(
+                applied.state(), context, TransitionStoppedReport.of(refused, applied.state())));
     }
 
     /** The round recorded unburned and committed, then {@code report} escalated — as before the arbiter. */

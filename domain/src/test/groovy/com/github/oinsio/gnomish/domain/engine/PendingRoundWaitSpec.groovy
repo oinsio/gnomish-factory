@@ -140,7 +140,7 @@ class PendingRoundWaitSpec extends PendingTransformRoundSpecBase {
         def entry = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), since, [])
         executor.scripted << pending('job-42', Duration.ofMinutes(20))
         def poll = new PendingPoll(executor, persistence, VirtualTimeEquipment.on(clock, sleeper), listener)
-        def start = new StageExecutor.Request(CONTEXT, STAGE, new FakeWorkspace(), 0, [])
+        def start = new StageExecutor.Request(CONTEXT, STAGE, new FakeWorkspace(), 0, [], new EntryExplanation.NoReason())
         def ask = new RoundAsk(start, new AttemptKey('TASK-1', 'build', 0), StartStates.at('build'), TOKEN,
                 'remote', BOUNDS)
 

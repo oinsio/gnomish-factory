@@ -26,8 +26,8 @@ class ClaudeDialectRenderSpec extends Specification {
 
     def "FR3: a workspaceWrite request runs in acceptEdits with its settings passed through and no write allowance"() {
         when:
-        def rendered = dialect.render(request(Role.TRANSFORM, new Policy.WorkspaceWrite(), RoleInputs.transform('build it'),
-                [model: 'opus', allowedTools: ['Bash'], disallowedTools: ['WebFetch'], maxTurns: 7, roundTimeout: '5m']))
+        def rendered = dialect.render(request(Role.TRANSFORM, new Policy.WorkspaceWrite(), RoleInputs.transform('build it', []),
+        [model: 'opus', allowedTools: ['Bash'], disallowedTools: ['WebFetch'], maxTurns: 7, roundTimeout: '5m']))
 
         then: 'the prompt travels on stdin, never in the argv; the transform reply schema closes the argv'
         rendered.argv().join(' ').startsWith('claude -p --model opus --max-turns 7 --allowedTools Bash --disallowedTools WebFetch' +
@@ -90,8 +90,8 @@ class ClaudeDialectRenderSpec extends Specification {
     // Scenario: executor/claude-dialect / Turn and budget hints reach the argv
     def "NFR-C1: a request's turn and budget bounds reach the argv as --max-turns and --max-budget-usd"() {
         when:
-        def rendered = dialect.render(request(Role.TRANSFORM, new Policy.WorkspaceWrite(), RoleInputs.transform('build it'),
-                [model: 'opus'], new Bounds(40L, 100000L, new BigDecimal('2.5'), null, null, null)))
+        def rendered = dialect.render(request(Role.TRANSFORM, new Policy.WorkspaceWrite(), RoleInputs.transform('build it', []),
+        [model: 'opus'], new Bounds(40L, 100000L, new BigDecimal('2.5'), null, null, null)))
 
         then:
         rendered.argv().join(' ').startsWith("claude -p --model opus --max-turns 40 --max-budget-usd 2.5" +
@@ -107,7 +107,7 @@ class ClaudeDialectRenderSpec extends Specification {
             new Policy.WriteExactly('/a.json'),
             new Policy.WorkspaceWrite()
         ].every { policy ->
-            def argv = dialect.render(request(Role.TRANSFORM, policy, RoleInputs.transform('x'),
+            def argv = dialect.render(request(Role.TRANSFORM, policy, RoleInputs.transform('x', []),
             [model: 'opus', permissionMode: 'bypassPermissions'])).argv()
             argv.contains('--strict-mcp-config') && !argv.contains('bypassPermissions') && argv.count('--permission-mode') == 1
         }
@@ -123,6 +123,17 @@ class ClaudeDialectRenderSpec extends Specification {
         JSON.readTree(argv[-1]) == JSON.readTree('{"type":"object","additionalProperties":false,' +
                 '"required":["passed","findings"],"properties":{"passed":{"type":"boolean"},' +
                 '"findings":{"type":"array","items":{"type":"string","pattern":"\\\\S"}}}}')
+    }
+
+    // A gnome may repeat one text; JSON Schema asks for unique values in an enumeration.
+    def "FR9: a decision request's schema names a repeated option once, in the order of the request"() {
+        when:
+        def argv = dialect.render(request(Role.DECISION, new Policy.ReadOnly(), RoleInputs.decision('which?', ['b', 'a', 'b']), [:])).argv()
+
+        then:
+        argv.any {
+            it.contains('"chosen":{"type":"string","enum":["b","a"]}') && it.contains('"items":{"type":"string","enum":["b","a"]}')
+        }
     }
 
     def "FR3: a decision request's schema offers exactly the request's options to choose and rank"() {

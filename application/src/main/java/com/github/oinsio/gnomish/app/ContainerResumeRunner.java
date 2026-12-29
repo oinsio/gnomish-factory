@@ -8,8 +8,8 @@ import com.github.oinsio.gnomish.app.port.git.RecordedTask;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
-import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
@@ -48,7 +48,7 @@ import org.slf4j.MDC;
  * make-checkpoint-gate-durable): {@code null} salvages the interrupted round and
  * continues from the recorded position (honouring {@code --discard-work}), {@code escalated}
  * resolves the {@code --decision} through the same {@link EscalationResume}, {@code paused}
- * lands the approval commit and continues without a prompt, {@code completed} lands a cleanup still owed through
+ * lands the approval commit, with the {@code --decision} recorded when one was given, and continues, {@code completed} lands a cleanup still owed through
  * {@link DeliveredCleanup} and reports without another engine run, and {@code
  * aborted} refuses with a usage error naming the kept working copy; a {@code Delivered} tip —
  * named by {@link com.github.oinsio.gnomish.app.port.git.TaskBranchGit#classifyShape}, never by
@@ -56,8 +56,9 @@ import org.slf4j.MDC;
  * commit, and any other envelopeless tip stays an impossible state (the host disposes the
  * worktree its bootstrap materialized over that tip; this side materializes no environment for
  * it); both refuse a {@code
- * --decision} over a gate or a non-escalated outcome through {@link ResumeDecisionGuard} before any branch
- * write (FR9 of make-run-headless). Adding or re-meaning an arm on one side alone is the
+ * --decision} no escalation and no gate can take through {@link ResumeDecisionGuard} before any branch
+ * write (FR9 of make-run-headless), and both end a {@code --decision} whose signal line is mistyped at a
+ * gate as a usage error, with nothing written (FR10 of add-signal-transitions). Adding or re-meaning an arm on one side alone is the
  * divergence this pair guards against (UX2).
  *
  * <p>Implements FR6, FR17, FR21, FR25 of add-sandbox-core; FR3, FR9 of make-run-headless; FR11 of
@@ -94,7 +95,8 @@ final class ContainerResumeRunner {
      *     D2 of make-run-headless)
      *
      * @throws UsageException if no branch for {@code taskId} is found, its last recorded outcome is
-     *     Aborted, or a {@code decision} was given over an outcome that is not escalated (FR9)
+     *     Aborted, a {@code decision} was given that nothing recorded can take (FR9), or one whose signal
+     *     line is mistyped was given at a gate (FR10 of add-signal-transitions)
      * @throws com.github.oinsio.gnomish.app.branch.BranchQuarantineException if the reconciled
      *     branch is a foreign range (design D28 of harden-verification-integrity)
      */
@@ -125,7 +127,7 @@ final class ContainerResumeRunner {
             DeliveredBranchState delivered =
                     CompletedResume.readDelivered(assembly, git.branches(), cloneDir, taskId, decision);
             MDC.put(taskIdMdcKey, delivered.context().taskId());
-            CompletedResume.print(assembly, delivered.context(), delivered.finalState());
+            CompletedResume.print(assembly, definition, delivered.context(), delivered.finalState());
             return;
         }
 
@@ -139,11 +141,15 @@ final class ContainerResumeRunner {
         TaskState state = recorded.stateOrStart(definition);
 
         RecordedOutcome outcome = taskJson.outcome();
-        ResumeDecisionGuard.requireEscalatedFor(recordedTaskId, outcome, state.position(), decision);
-        if (state.position() instanceof Position.AwaitingApproval) {
+        ResumeDecisionGuard.requireReplyAdmitted(recordedTaskId, outcome, state.position(), decision);
+        if (taskJson.run(state).runState() instanceof RunState.AwaitingApproval) {
             // FR11 of make-checkpoint-gate-durable: a gate takes the checkpoint continuation
             // whatever the outcome says, as on the host path.
-            ContainerResumeOutcomes.resumePaused(this, support, order, taskJson, state);
+            try {
+                ContainerResumeOutcomes.resumePaused(this, support, order, taskJson, state, decision);
+            } catch (GateReplyRefusedException refused) {
+                throw refused.asUsageError(recordedTaskId);
+            }
             return;
         }
         if (outcome == null) {
@@ -157,7 +163,7 @@ final class ContainerResumeRunner {
             case RecordedOutcome.Escalated ignored ->
                 ContainerResumeOutcomes.resumeEscalated(this, support, order, taskJson, state, decision);
             case RecordedOutcome.Paused ignored ->
-                ContainerResumeOutcomes.resumePaused(this, support, order, taskJson, state);
+                ContainerResumeOutcomes.resumePaused(this, support, order, taskJson, state, null);
             case RecordedOutcome.Aborted ignored ->
                 throw new UsageException("cannot resume task \"" + recordedTaskId
                         + "\": its last recorded outcome is Aborted — inspect the kept task environment and start a"

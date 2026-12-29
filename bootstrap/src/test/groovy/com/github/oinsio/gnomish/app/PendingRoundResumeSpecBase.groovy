@@ -4,12 +4,14 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext
 import com.github.oinsio.gnomish.adapter.git.*
 import com.github.oinsio.gnomish.adapter.git.RoundBox
+import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.PendingRoundKills.Kill
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
 import com.github.oinsio.gnomish.app.port.git.RunRound
 import com.github.oinsio.gnomish.app.port.git.TaskGit
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.AdvisoryNote
@@ -30,6 +32,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.*
 import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -65,6 +68,32 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         TaskWorktreePath.resolve(registered(), TASK)
     }
 
+    /** {@link #hostWorkingCopy}, checked out on the task branch when no run made it yet. */
+    private Path hostWorktree() {
+        def workingCopy = hostWorkingCopy()
+        if (!Files.exists(workingCopy)) {
+            Files.createDirectories(workingCopy.parent)
+            gitOutput(clone, 'worktree', 'add', workingCopy.toString(), BRANCH)
+        }
+        workingCopy
+    }
+
+    /** One lifecycle event landed between two instances, by the lifecycle writer of {@code mode} behind its closing push. */
+    protected RunChange landed(String mode, RunCommand command) {
+        if (mode == 'host') {
+            hostWorktree()
+            return git.store().taskRepository(registered()).apply(TASK, command)
+        }
+        boxRepository(runner).apply(TASK, command)
+    }
+
+    /** The object medium's repository behind the closing push, as {@code ContainerRunSupport} attaches it. */
+    private TaskLifecycleStore boxRepository(GitProcessRunner git) {
+        new PushBestEffortTaskLifecycleStore(
+                new GitObjectsTaskRepository(objects(), git, clone, new VirtualClock(), this.git.epochs()),
+                git, clone, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
+    }
+
     /** What a second instance's pickup reads at the register: on the host after its leftovers are handled. */
     protected PendingVerification recognise(String mode) {
         mode == 'host'
@@ -80,11 +109,7 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
 
     /** One instance's host run as a git-mode {@code run} assembles it, over the task's one worktree. */
     private TaskOutcome hostRun(RecordingEventListener listener, PendingVerification pending, Kill kill) {
-        def workingCopy = hostWorkingCopy()
-        if (!Files.exists(workingCopy)) {
-            Files.createDirectories(workingCopy.parent)
-            gitOutput(clone, 'worktree', 'add', workingCopy.toString(), BRANCH)
-        }
+        def workingCopy = hostWorktree()
         def taskGit = kill.git == null ? git : TaskGitFixture.real(kill.git)
         def run = RunRound.of(clone, pending)
         // As GitModeRunner attaches it: an arbiter's decision lands through the task's repository.
@@ -108,19 +133,15 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         }, git, clone, TASK, cell)
         def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), git, clone, TASK, cell, clock),
                 NoCommandCheckEnvironments.SOURCE, freshBoxes(), objects(), new RemoteAttemptDelivery(git, clone, TASK), cell, pending, kill.disk, GitAttemptChanges.in(git, clone))
-        // As ContainerRunSupport attaches it: the object medium's repository behind the closing push.
-        def repository = new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(objects(), git, clone, new VirtualClock(), this.git.epochs()),
-                git, clone, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
         def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
-                .withDecisionLog(repository, AdvisoryNote.NONE)
+                .withDecisionLog(boxRepository(git), AdvisoryNote.NONE)
         def persistence = new PushBestEffortAttemptPersistence(
                 new EnvironmentAttemptPersistence(roundBox, git, clone, objects(), cell, this.git.epochs(), new VirtualClock()),
                 new BestEffortClosingPush(git), clone)
         resumed(assembly, clone, kill.persistence(persistence), new RecordedAttemptCommitWorkspace(cell), listener, kill)
     }
 
-    /** The engine over the run's assembled port, from the state at the register, as a resume reads it. */
+    /** The engine over the run's assembled port, from the context and the state at the register, as a resume reads them. */
     private TaskOutcome resumed(ManualRunAssembly assembly, Path lawRoot, AttemptPersistence persistence,
             Workspace workspace, RecordingEventListener listener, Kill kill) {
         def definition = pipeline()
@@ -136,7 +157,13 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
                 described.executors(), stageRounds.identity(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(),
                 assembly.sandbox == null ? RuntimeDiskProbe.noRuntime() : assembly.sandbox.diskProbe(), stageRounds.consults(),
                 roundGate(definition))
-        new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), stateAt(REGISTER), workspace, ports)
+        new Engine().run(definition, contextAt(REGISTER), stateAt(REGISTER), workspace, ports)
+    }
+
+    /** The task's context with every decision recorded at {@code commit}. */
+    protected TaskContext contextAt(String commit) {
+        TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(
+                        gitOutput(clone, 'show', "${commit}:.gnomish-task/task.json")))).context()
     }
 
     /** The run's round port over {@code definition}: none unless a spec consults conditions (D18 of add-subscription-limit-gate). */

@@ -41,6 +41,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.status.AnchorLog
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.LoggingEventListener
 import com.github.oinsio.gnomish.status.PickupBaseline
 import com.github.oinsio.gnomish.status.StatusReport
@@ -95,7 +96,7 @@ final class HumanUsageRenders {
                 AnchorLog.taskSummary(TaskSummary.of(TaskSummary.Outcome.DELIVERED, null, null, state,
                 new PickupBaseline(UsageSnapshot.EMPTY), Duration.ofSeconds(4)))
             },
-            'status text' : new StatusTextRenderer().renderFull(StatusReport.build(context, state, null, null, [])),
+            'status text' : new StatusTextRenderer().renderFull(StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])),
             'finish report' : published { TakeOrder order ->
                 new TakeFinishReport(recorded).finish(new TaskOutcome.Completed(state, context), 'gnomish/' + TASK,
                 order, VirtualTimeRetries.terminalWrite())

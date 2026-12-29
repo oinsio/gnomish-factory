@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.adapter.scm.builtin.ScmBuiltIns;
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import java.util.ArrayList;
@@ -135,7 +136,7 @@ public final class BuiltInCheckSubsections {
      */
     public List<String> credentialNames(PipelineDefinition definition) {
         Set<String> names = new LinkedHashSet<>(credentialNames());
-        for (StageDefinition stage : definition.stages()) {
+        for (StageDefinition stage : PipelineStages.all(definition)) {
             for (VerifyCheck check : stage.verify()) {
                 if (check instanceof VerifyCheck.Executor executor) {
                     names.addAll(checkCredentials(executor));

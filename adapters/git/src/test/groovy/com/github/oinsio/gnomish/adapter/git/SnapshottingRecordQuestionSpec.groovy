@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -27,7 +28,7 @@ class SnapshottingRecordQuestionSpec extends Specification {
         def chain = new GitHostRounds(new GitProcessRunner(), new VirtualClock(), ClaimEpochSource.NONE).snapshotting(delegate, new CurrentRound())
         def request = new StageExecutor.Request(new TaskContext('T-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         new StageDefinition('build', 'p', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]), 'i.md', [],
-        new AutonomyLimits(3), AdvancementMode.AUTO), new FakeWorkspace(), 0, [])
+        new AutonomyLimits(3), AdvancementMode.AUTO), new FakeWorkspace(), 0, [], new EntryExplanation.NoReason())
 
         when:
         def asked = chain.answersFromRecord(request)

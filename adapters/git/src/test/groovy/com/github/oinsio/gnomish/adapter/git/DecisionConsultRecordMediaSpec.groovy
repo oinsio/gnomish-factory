@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionCapReached
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
@@ -106,10 +107,10 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
         given:
         def consult = new RecordedConsult('claude@built-in', DecisionScope.TASK, AT,
                 new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')), [])
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ], [consult])
+        ]), [consult])
 
         when:
         def host = hostPark(report)
@@ -138,7 +139,7 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
                 DecisionScope.STAGE, 1)
         def decisions = [human, first, second]
         def cap = DecisionCapReached.of(2, decisions, 'implement')
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'), [UntrustedText.agent('yes')], [], cap)
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'), ConsultOptions.ofGnome([UntrustedText.agent('yes')]), [], cap)
 
         when:
         def host = hostPark(report, decisions)

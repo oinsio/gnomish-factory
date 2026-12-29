@@ -110,7 +110,7 @@ class ShellExecutorDescribeSpec extends Specification {
     def "FR5: a run in another role is failed/infrastructure naming the role, and no process starts"() {
         given:
         def request = new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(),
-                RoleInputs.transform('make it'), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
+                RoleInputs.transform('make it', []), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
 
         when:
         def result = executor().start(request)

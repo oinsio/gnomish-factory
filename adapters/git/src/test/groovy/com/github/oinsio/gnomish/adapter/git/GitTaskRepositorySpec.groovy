@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
@@ -143,7 +144,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         then:
         def written = StateJsonMapper.readDto(runner.run(worktreeFor('PROJ-1'), 'show', 'HEAD:.gnomish-task/state.json').stdout())
-        written.visit() == new StateVisitDto(1, 'started', null)
+        written.visit() == new StateVisitDto(1, 'started', null, null, null)
         StateJsonMapper.fromDto(written).visit() == new StageVisit(1, VisitOpening.STARTED)
     }
 
@@ -164,7 +165,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def before = runner.run(worktree, 'rev-list', '--count', 'HEAD').stdout().forParsing().trim() as Integer
 
         when: 'the human answer is appended with the reset it implies'
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
+        repository.apply('PROJ-1', Replies.returned(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'exactly one commit was added'
         def after = runner.run(worktree, 'rev-list', '--count', 'HEAD').stdout().forParsing().trim() as Integer
@@ -253,7 +254,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
+        repository.apply('PROJ-1', Replies.returned(decision, RuleFreeLaw.DEFINITION))
 
         then:
         def worktree = worktreeFor('PROJ-1')
@@ -286,10 +287,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY) | TaskLifecycleEvent.COMPLETED | RecordedOutcome.Completed
         new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement') | TaskLifecycleEvent.PAUSED | RecordedOutcome.Paused
         new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')
-                ])) | TaskLifecycleEvent.ESCALATED | RecordedOutcome.Escalated
+                ]))) | TaskLifecycleEvent.ESCALATED | RecordedOutcome.Escalated
         new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
                 new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom')) | TaskLifecycleEvent.ABORTED | RecordedOutcome.Aborted
     }
@@ -327,10 +328,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     def "FR1: recordOutcome for Escalated populates lastEscalation"() {
         given:
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
 
         when:
         repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
@@ -345,17 +346,17 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         given: 'two tasks escalated with a question, both resumed by a decision'
         repository.createTask(sampleContext('PROJ-PARKED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         repository.createTask(sampleContext('PROJ-INTERRUPTED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         repository.apply('PROJ-PARKED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         repository.apply(
                 'PROJ-INTERRUPTED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when: 'the interrupted task is resumed and its process dies mid-stage — no recordOutcome follows'
-        repository.apply('PROJ-INTERRUPTED', new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
+        repository.apply('PROJ-INTERRUPTED', Replies.returned(decision, RuleFreeLaw.DEFINITION))
 
         and: 'the parked task is, separately, genuinely parked again (recordOutcome IS called)'
         repository.apply('PROJ-PARKED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'verify')), TrackerWrite.OWED))
@@ -410,10 +411,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         outcome << [
             new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'),
             new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-            new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+            new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
                 UntrustedText.agent('yes'),
                 UntrustedText.agent('no')
-            ])),
+            ]))),
             new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
             new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom')),
         ]
@@ -436,10 +437,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         where:
         event | outcome
         'ESCALATED' | new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')
-                ]))
+                ])))
         'PAUSED' | new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')
     }
 
@@ -488,10 +489,10 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     def "FR10: confirmTerminalWrite clears the pending marker while preserving the recorded park outcome"() {
         given:
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         when:
@@ -527,7 +528,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         def afterPark = tipDocument('PROJ-1', 'task.json')
         repository.confirmTerminalWrite('PROJ-1')
         def afterReceipt = tipDocument('PROJ-1', 'task.json')
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
+        repository.apply('PROJ-1', Replies.returned(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'no document any of them committed carries the field'
         !afterPark.contains('egressCursor')
@@ -625,7 +626,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         where:
         transition | rewrite
         'the decision rewrite' | { GitTaskRepository it ->
-            it.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
+            it.apply('PROJ-1', Replies.returned(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
         'the outcome rewrite' | { GitTaskRepository it ->
             it.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.agent.runner.FakeDialect
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.port.LifecycleEvents
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
@@ -96,7 +97,7 @@ class ConsultRoundRecordSpec extends ConsultRoundSpecBase {
         def arbiter = new DecisionRound() {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
-                        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
+                        new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
                     }
 
                     @Override

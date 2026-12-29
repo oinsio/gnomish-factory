@@ -6,7 +6,7 @@ import java.util.Optional;
 /**
  * The one mapping from a recorded round's {@link Stop} to the {@link EscalationReport} it raises
  * (design D3). Both escalation paths read it: the live one — {@link DecisionTransition} for a stopped
- * round, {@link StageAttemptLoop} for a {@code CANNOT_VERIFY} round — just after the round is
+ * round, {@link VerdictTransition} for a {@code CANNOT_VERIFY} round — just after the round is
  * recorded, and the engine's pre-flight ({@link EnginePreflight}, and {@link
  * DecisionTransition#resumed} for a recorded {@code DecisionNeeded}), re-escalating from the last
  * recorded round after a lost park. Because both build the

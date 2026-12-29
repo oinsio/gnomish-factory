@@ -59,7 +59,7 @@ class FinishUsageIdentitySpec extends Specification implements FinishUsageWorld 
 
         and: 'so is the whole usage but the elapsed figure, which the command ends at its clock'
         withoutElapsed(finish) == withoutElapsed(command)
-        finish.contains('Elapsed from the first round: 10 min,')
+        finish.contains("Elapsed from the first round: ${recordedElapsed()},")
         command.contains('Elapsed from the first round: 2 h,')
 
         and: 'the failed round is the build stage\'s, and the last stage, whose pass posted the finish, has its round'
@@ -85,6 +85,6 @@ class FinishUsageIdentitySpec extends Specification implements FinishUsageWorld 
         then: 'the two usages are the same, figure by figure, the elapsed time ending at the last recorded round'
         recovered == fresh
         rows(recovered) == rows(fresh)
-        recovered.contains('Elapsed from the first round: 10 min,')
+        recovered.contains("Elapsed from the first round: ${recordedElapsed()},")
     }
 }

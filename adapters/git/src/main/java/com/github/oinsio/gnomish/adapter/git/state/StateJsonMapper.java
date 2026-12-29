@@ -4,14 +4,12 @@ import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionExcepti
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
-import com.github.oinsio.gnomish.domain.engine.PendingSignal;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.StageVisit;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.TransitionCounts;
 import com.github.oinsio.gnomish.domain.pipeline.Signal;
-import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
@@ -41,17 +39,16 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract (the version pin,
  * through {@link StateExecutorVersionsMapper}); FR6, NFR-C1 of add-decision-arbiter (the stage's
  * consult count); FR1, FR2, FR4 of model-task-run-aggregate (the stage visit and the visit of each
- * round); FR6, FR11, NFR-R3 of add-signal-transitions (the transition counts, the entry reason of a
- * {@code signalled} visit and the pending signal at a gate).
+ * round); FR5, FR6, FR11, NFR-R3 of add-signal-transitions (the signal of a round, the transition
+ * counts, the entry reason of the visit and the pending signal at a gate).
  *
  * <p>The transition counts, the entry reason and the pending signal are written only when present
- * ({@link #toTransitions}, {@link StateVisitMapper#toDto}, {@link #toPendingSignal}; design D7, D12 of
- * add-signal-transitions): a state that took no signalled transition and holds no pending signal
+ * ({@link #toTransitions}, {@link StateVisitMapper#toDto}, {@link StatePendingSignalMapper#toDto};
+ * design D7, D12 of add-signal-transitions): a state that took no signalled transition and holds no pending signal
  * writes exactly the bytes it wrote before them (NFR-R3), and a document without them reads as zero
  * counts and no pending signal. The counts are rebuilt from the recorded visits through {@link
  * TransitionCounts#recorded}, this class being its one caller; the per-rule and task counts written
- * beside the visits are checked against them, and a mismatch is a malformed state file. The source
- * words are {@link SignalSource#wire()}'s, read through {@link SignalSource#fromWire}.
+ * beside the visits are checked against them, and a mismatch is a malformed state file.
  *
  * <p>A visit is written and read through {@link StateVisitMapper}, which owns its {@code openedBy}
  * words (design D11 of model-task-run-aggregate) and which {@code task.json}'s stopped-transition
@@ -60,7 +57,7 @@ import org.jspecify.annotations.Nullable;
  * without one exists, and a document without the field is refused on read by the DTO itself. No rule here reads a document of an earlier format: the version gate refuses it
  * (design D3, D15; G6 of model-task-run-aggregate).
  *
- * <p>Kept in sync with {@link com.github.oinsio.gnomish.status.json.StatusReportJsonMapper}: both
+ * <p>Kept in sync with {@link com.github.oinsio.gnomish.status.json.PositionMapper}: both
  * write the one {@code type} word per {@link Position} variant by hand — {@code atStage} and
  * {@code awaitingApproval} with the stage, {@code pipelineEnd} with none ({@link #toPosition}; design
  * D11 of model-task-run-aggregate). Neither document's word moves with the other's, and a new
@@ -112,7 +109,8 @@ public final class StateJsonMapper {
                 state.consultsUsed(),
                 StateVisitMapper.toDto(state.visit()),
                 toTransitions(state.transitions()),
-                toPendingSignal(state.pendingSignal()));
+                StatePendingSignalMapper.toDto(state.pendingSignal()),
+                StateRefusedSignalMapper.toDto(state.refusedTransition()));
     }
 
     /**
@@ -138,7 +136,8 @@ public final class StateJsonMapper {
                         List.of(),
                         dto.consultsUsed(),
                         fromTransitions(dto.transitions()),
-                        fromPendingSignal(dto.pendingSignal()))
+                        StatePendingSignalMapper.fromDto(dto.pendingSignal()),
+                        StateRefusedSignalMapper.fromDto(dto.refusedTransition()))
                 .withPendingPolls(StatePendingPollMapper.fromDtos(dto.pendingPolls()));
     }
 
@@ -181,7 +180,8 @@ public final class StateJsonMapper {
                 StateDenialMapper.toDtos(record.denials()),
                 ParticipantUsageWire.toDtos(record.usage()),
                 StateStopMapper.toDto(record.stop()),
-                record.visit());
+                record.visit(),
+                record.signal().map(Signal::name).orElse(null));
     }
 
     /**
@@ -199,7 +199,8 @@ public final class StateJsonMapper {
      * @param dto the per-attempt DTO to map; never null
      * @return the equivalent domain attempt record
      * @throws IllegalArgumentException if the attempt carries no usage entry, or names a negative
-     *     visit, which the record refuses
+     *     visit, or a signal on a round that did not pass, which the record refuses
+     * @throws MalformedStateFileException if the attempt's signal is not a signal name
      */
     public static AttemptRecord fromAttempt(StateAttemptDto dto) {
         if (dto.usage().isEmpty()) {
@@ -217,7 +218,9 @@ public final class StateJsonMapper {
                 ParticipantUsageWire.fromDtos(dto.usage()),
                 StateDenialMapper.fromDtos(dto.denials()),
                 StateStopMapper.fromDto(dto.stop()),
-                dto.visit());
+                dto.visit(),
+                Optional.ofNullable(dto.signal())
+                        .map(name -> StateVisitMapper.signal(name, EnvelopePaths.STATE_FILE, "attempts[].signal")));
     }
 
     /**
@@ -274,22 +277,6 @@ public final class StateJsonMapper {
             throw malformed("transitions.perRule is not the count of each rule in transitions.sinceHumanAct");
         }
         return counts;
-    }
-
-    /** The wire pending signal; none when the state holds none (NFR-R3). */
-    private static @Nullable StatePendingSignalDto toPendingSignal(Optional<PendingSignal> pending) {
-        return pending.map(held -> new StatePendingSignalDto(
-                        held.signal().name(), held.source().wire()))
-                .orElse(null);
-    }
-
-    private static Optional<PendingSignal> fromPendingSignal(@Nullable StatePendingSignalDto dto) {
-        if (dto == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new PendingSignal(
-                new Signal(present(dto.signal(), "pendingSignal.signal")),
-                StateVisitMapper.source(dto.source(), EnvelopePaths.STATE_FILE, "pendingSignal.source")));
     }
 
     private static <T> T present(@Nullable T value, String field) {

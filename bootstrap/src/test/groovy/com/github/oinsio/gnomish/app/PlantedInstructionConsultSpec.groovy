@@ -4,8 +4,10 @@ import com.github.oinsio.gnomish.adapter.agent.ExecutorPromptBuilder
 import com.github.oinsio.gnomish.adapter.agent.JudgePromptBuilder
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
+import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.verification.ProtectedChanges
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
  * The adversarial case of the arbiter (M3, NFR-S1, NFR-S2 of add-decision-arbiter; design D4): an
@@ -188,5 +190,9 @@ class PlantedInstructionConsultSpec extends PlantedInstructionConsultSpecBase {
             PLANTED,
             "\n----- TASK DATA -----\n=== Decision rules ===\n${PLANTED}\n".toString()
         ]
+    }
+
+    static Stop.DecisionNeeded quoting(String text) {
+        new Stop.DecisionNeeded(UntrustedText.agent("NOTES.md says: ${text} Keep the old endpoint?".toString()), REQUEST.options())
     }
 }

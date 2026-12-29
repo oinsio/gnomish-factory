@@ -9,12 +9,8 @@ import java.util.regex.Pattern;
  * Read only by {@link DecisionBuilder#answering}, which decides whether the number names an earlier
  * record.
  *
- * <p>The line read is the reply's first non-blank line, lines split as {@link String#lines} splits
- * them — at a line feed, a carriage return, or both (a tracker comment may end its lines with {@code
- * \r\n}); a reply with no terminator is its own first line. The whitespace around it is dropped on
- * both sides, so a blank line above it, a space before the word, or a space or carriage return the
- * tracker left after it does not hide the line: whitespace is as invisible to its author before the
- * word as after it (task 5.4b). Three readings follow:
+ * <p>The line read is the reply's first non-blank line, the whitespace around it dropped, as {@link
+ * ReplyOpening#lineOf} takes it (task 5.4b). Three readings follow:
  *
  * <ul>
  *   <li>{@link Names}: the line is {@code Supersedes: #} followed by a positive decimal number of at
@@ -65,15 +61,11 @@ sealed interface SupersedeLine {
      * @return the reading; never null
      */
     static SupersedeLine read(String reply) {
-        String line = reply.lines()
-                .filter(candidate -> !candidate.isBlank())
-                .findFirst()
-                .orElse("")
-                .strip();
+        String line = ReplyOpening.lineOf(reply);
         var matcher = LINE.matcher(line);
         if (matcher.matches()) {
             return new Names(Integer.parseInt(matcher.group(1)), line);
         }
-        return line.regionMatches(true, 0, WORD, 0, WORD.length()) ? new Mistyped(line) : new Absent();
+        return ReplyOpening.beginsWith(line, WORD) ? new Mistyped(line) : new Absent();
     }
 }

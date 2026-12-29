@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.Stop;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
@@ -36,7 +37,8 @@ final class StateStopMapper {
                 new StateStopDto.DecisionNeeded(
                         "decisionNeeded",
                         decision.question().raw(),
-                        decision.options().stream().map(UntrustedText::raw).toList(),
+                        StateLawOptionMapper.gnomeTexts(decision.options()),
+                        StateLawOptionMapper.toDtos(decision.options()),
                         StateConsultMapper.toDto(decision.consult()));
             case Stop.CannotVerify cannotVerify ->
                 new StateStopDto.CannotVerify(
@@ -56,9 +58,8 @@ final class StateStopMapper {
             case StateStopDto.DecisionNeeded decision ->
                 new Stop.DecisionNeeded(
                         UntrustedText.branchDocument(decision.question()),
-                        decision.options().stream()
-                                .map(UntrustedText::branchDocument)
-                                .toList(),
+                        StateLawOptionMapper.fromDtos(
+                                decision.options(), decision.lawOptions(), EnvelopePaths.STATE_FILE, "stop"),
                         StateConsultMapper.fromDto(decision.consult()));
             case StateStopDto.CannotVerify cannotVerify ->
                 new Stop.CannotVerify(

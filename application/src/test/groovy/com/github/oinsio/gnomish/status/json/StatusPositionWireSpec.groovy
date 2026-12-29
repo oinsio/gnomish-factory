@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -45,7 +46,7 @@ class StatusPositionWireSpec extends Specification {
 
     private static StatusReport report(Position position) {
         def context = new TaskContext('task-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), [])
-        StatusReport.build(context, StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), null, null, [])
+        StatusReport.build(context, StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), LawReadings.NOT_READ, null, null, [])
     }
 
     // D11: no hand-listed subset — every permitted subclass has a pinned token, written and read back

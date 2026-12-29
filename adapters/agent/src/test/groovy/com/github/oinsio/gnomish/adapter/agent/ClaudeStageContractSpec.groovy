@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
@@ -65,7 +66,7 @@ class ClaudeStageContractSpec extends StageExecutorContract {
         }
 
         private Request substituted(Request request) {
-            new Request(request.context(), request.stage(), workspace, request.attempt(), request.feedback())
+            new Request(request.context(), request.stage(), workspace, request.attempt(), request.feedback(), new EntryExplanation.NoReason())
         }
     }
 }

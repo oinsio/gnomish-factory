@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping
 import com.github.oinsio.gnomish.adapter.agent.runner.RunnerFixture
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRoundAnswers
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
@@ -110,10 +111,10 @@ class ClaudeAnswerRoundSpec extends Specification {
     // D18 of add-decision-arbiter: nothing above the dialect changes for a declining
     def "D18: a decision round that declines naming an option is failed/quality with its analysis, which the consult reads as cannot-decide"() {
         given:
-        def request = new Stop.DecisionNeeded(UntrustedText.agent('which one?'), [
+        def request = new Stop.DecisionNeeded(UntrustedText.agent('which one?'), ConsultOptions.ofGnome([
             UntrustedText.agent('a'),
             UntrustedText.agent('b')
-        ])
+        ]))
 
         when:
         def result = fixture.start(RunnerFixture.request(Role.DECISION), RunnerFixture.exited(0, stream(
@@ -130,10 +131,10 @@ class ClaudeAnswerRoundSpec extends Specification {
 
     def "D18: a declining with no analysis is cannot-decide named by the factory's no-reason sentence"() {
         given:
-        def request = new Stop.DecisionNeeded(UntrustedText.agent('which one?'), [
+        def request = new Stop.DecisionNeeded(UntrustedText.agent('which one?'), ConsultOptions.ofGnome([
             UntrustedText.agent('a'),
             UntrustedText.agent('b')
-        ])
+        ]))
 
         when:
         def result = fixture.start(RunnerFixture.request(Role.DECISION), RunnerFixture.exited(0, stream(

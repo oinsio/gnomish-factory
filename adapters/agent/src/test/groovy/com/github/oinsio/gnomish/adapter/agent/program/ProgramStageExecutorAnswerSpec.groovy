@@ -135,7 +135,34 @@ class ProgramStageExecutorAnswerSpec extends Specification {
         1 * round.closeRound(TerminalClose.VERIFIABLE)
     }
 
-    // FR17, D13: only a completed result that asks writes the file
+    // FR5, NFR-R1 of add-signal-transitions: a pickup of the verifiable snapshot must find the signal
+    def "FR5: a completed start whose answer is a signal puts it at the answer path before the close"() {
+        given:
+        byte[] written
+        def signal = '{"kind":"signal","name":"needs-revision","findings":{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"lint"}},"results":[{"level":"error","message":{"text":"no test"}}]}]}}'
+
+        when:
+        stageExecutor().execute(ProgramFixtures.round(workspace))
+
+        then:
+        1 * executor.start(_) >> result(Status.COMPLETED, signal)
+
+        then:
+        1 * environment.putFile(ANSWER_PATH, _) >> { String path, byte[] content ->
+            written = content
+        }
+
+        then:
+        1 * round.closeRound(TerminalClose.VERIFIABLE)
+        def read = { String text ->
+            Answer.read(JSON.readTree(text), { String t ->
+                UntrustedText.agent(t)
+            })
+        }
+        read(new String(written, StandardCharsets.UTF_8)) == read(signal)
+    }
+
+    // FR17, D13: only a completed result that asks or signals writes the file
     def "FR17: #shape writes no answer file"() {
         when:
         stageExecutor().execute(ProgramFixtures.round(workspace))
@@ -149,6 +176,7 @@ class ProgramStageExecutorAnswerSpec extends Specification {
         shape | answered || close
         'a completed result with no answer' | result(Status.COMPLETED, null) || TerminalClose.VERIFIABLE
         'a completed result with another answer' | result(Status.COMPLETED, '{"kind":"select","chosen":"gradle"}') || TerminalClose.UNVERIFIABLE
+        'a blank signal' | result(Status.COMPLETED, '{"kind":"signal","name":""}') || TerminalClose.UNVERIFIABLE
         'a malformed decision request' | result(Status.COMPLETED, '{"kind":"decision-request","question":"Q?","options":["one"]}') || TerminalClose.UNVERIFIABLE
         'a failed result carrying a request' | result(Status.FAILED, ASKED) || TerminalClose.UNVERIFIABLE
     }

@@ -4,7 +4,8 @@
 #   start   with settings `"hold":true`: a quota hold, `failed/infrastructure` with the reason
 #           `quota`, a `resumeAt` and a `modelScope`, whatever the role; with settings
 #           `"defer":true`: `pending` with its key, otherwise the role's answer —
-#           `transform` completed, `verdict` an empty SARIF log, `decision` a `select` of the first
+#           `transform` completed, with a `signal` of the first name when the request offers any
+#           in `roleInputs.signals` (task 5.4 of add-signal-transitions), `verdict` an empty SARIF log, `decision` a `select` of the first
 #           option; a request in a role the describe does not list is refused (exit 2, a line on
 #           stderr, no result)
 #   poll    the role's answer: the deferred run is finished, and every poll of its key, a re-poll
@@ -15,9 +16,9 @@
 # The misbehaving fake: BROKEN, which the [break] preset exports as its link's name `break-<case>`,
 # names the one conformance case to break, and only that case's run breaks — the kit runs each case
 # in a workspace named after it, so a start breaks when its request's workspace ends in `/<case>`.
-# The fourteen cases are the conformance kit's (task 8.2 of define-executor-contract; the re-poll case
+# The fifteen cases are the conformance kit's (task 8.2 of define-executor-contract; the re-poll case
 # task 4.7 of migrate-verify-to-executor-contract; the quota-hold case task 2.4 of
-# add-subscription-limit-gate), which owns the names; this list follows them. Kept in sync with
+# add-subscription-limit-gate; the signal case task 5.4 of add-signal-transitions), which owns the names; this list follows them. Kept in sync with
 # bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/KitCase.java: the names below and
 # the BROKEN switch are exactly its cases (KitCaseScriptIdentitySpec):
 #   describe                the describe answer carries an enforcement level no schema accepts
@@ -40,6 +41,7 @@
 #   unknown-request-fields  the start refuses a request carrying the kit's probe field (exit 2, a
 #                           line on stderr) and answers one without it as the reference does
 #   malformed-answer        the start answers a decision request with one option
+#   signal                  the start answers with a signal whose name is one space
 # Any other name is a broken preset: exit 97.
 while [ "${1:-}" = -c ] && [ $# -ge 2 ]; do
     shift 2
@@ -52,13 +54,21 @@ section() {
     awk -v head="[$2]" '$0 == head { on = 1; next } on && /^\[[^]]+\]$/ { exit } on && $0 != "" { print }' "$data/$1"
 }
 
+# The first text of the request's list named $1, its JSON escapes as written; nothing when the
+# request carries no such list.
+first_of() {
+    found=$(printf '%s' "$request" | grep -oE "\"$1\":\\[\"([^\"\\\\]|\\\\.)*\"" | head -n 1)
+    found=${found#*\[\"}
+    printf '%s' "${found%\"}"
+}
+
 broken=
 if [ -n "${BROKEN:-}" ]; then
     broken=${BROKEN#break-}
     case "$broken" in
         describe | settings-schema | transform | verdict | decision | unknown-role | oversized-output | \
             stderr-noise | non-json-stdout | pending-poll | pending-repoll | quota-hold | \
-            unknown-request-fields | malformed-answer) ;;
+            unknown-request-fields | malformed-answer | signal) ;;
         *)
             echo "stand-in: '$BROKEN' names no conformance case (steps/executor-run.sh)" >&2
             exit 97
@@ -119,12 +129,18 @@ elif [ "$operation" = start ] && printf '%s' "$request" | grep -q '"defer":true'
     answer=$(section executor-result pending)
 else
     case "$role" in
-        transform) answer=$(section executor-result transform) ;;
+        transform)
+            answer=$(section executor-result transform)
+            offered=$(first_of signals)
+            if [ -n "$offered" ]; then
+                [ "$broken" = signal ] && offered=' '
+                answer=$(section executor-result signal-offered)
+                answer="${answer%%@name*}$offered${answer#*@name}"
+            fi
+            ;;
         verdict) answer=$(section executor-result verdict) ;;
         decision)
-            chosen=$(printf '%s' "$request" | grep -oE '"options":\["([^"\\]|\\.)*"' | head -n 1)
-            chosen=${chosen#\"options\":\[\"}
-            chosen=${chosen%\"}
+            chosen=$(first_of options)
             [ "$broken" = decision ] && chosen=not-an-option
             answer=$(section executor-result select)
             answer="${answer%%@chosen*}$chosen${answer#*@chosen}"

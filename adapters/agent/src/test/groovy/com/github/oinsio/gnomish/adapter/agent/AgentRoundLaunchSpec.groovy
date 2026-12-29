@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -75,7 +76,7 @@ class AgentRoundLaunchSpec extends Specification {
                 new Finding(finding, null, null)
             ]), Duration.ZERO, Severity.BLOCKING, [])
         ]
-        new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 1, feedback)
+        new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 1, feedback, new EntryExplanation.NoReason())
     }
 
     // FR1, D2: a retry is one more fresh process — no resume of the previous session — whose prompt

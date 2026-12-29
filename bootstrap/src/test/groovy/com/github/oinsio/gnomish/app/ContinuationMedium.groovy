@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import java.nio.file.Path
 
@@ -29,6 +30,23 @@ interface ContinuationMedium {
      */
     void park(String taskId, PipelineDefinition definition, String scenario)
 
+    /** The run of {@link #park} that dies after its last round's commit, before the park is recorded. */
+    void parkKilled(String taskId, PipelineDefinition definition, String scenario)
+
+    /**
+     * A task whose tip records {@code state} and no outcome, on {@link #origin}: what a run killed
+     * before it recorded its park leaves. For a state no run of this medium reaches cheaply.
+     */
+    void record(String taskId, TaskState state)
+
+    /**
+     * A program executor whose describe answers the section {@code answer} of the stand-in library's
+     * {@code executor-describe}, on this medium.
+     *
+     * @return the path a law declares the program by
+     */
+    Path describing(String answer)
+
     /**
      * Commits {@link BranchHistory#STALE_REQUEST} on the parked tip and replicates it: a request
      * carried over from an earlier round, so a continuation's removal of {@code decisions/} has
@@ -41,7 +59,10 @@ interface ContinuationMedium {
     /**
      * Resumes {@code taskId} through the medium's {@code run --resume} with {@code decision} ({@code
      * null} for none). Whatever the continued drive ends on afterwards — a new park, an abort, a
-     * completion — is not this call's concern: the specs judge the commits it left.
+     * completion — is the answer, which a spec that judges the commits alone ignores.
      */
-    void resume(String taskId, PipelineDefinition definition, String scenario, String decision)
+    ResumeEnd resume(String taskId, PipelineDefinition definition, String scenario, String decision)
+
+    /** The {@link #resume} that dies at {@code kill}: {@link RunKills.SimulatedKill} leaves this call. */
+    void resumeKilledAt(ResumeKill kill, String taskId, PipelineDefinition definition, String scenario, String decision)
 }

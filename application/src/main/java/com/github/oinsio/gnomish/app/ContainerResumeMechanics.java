@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,14 +52,10 @@ record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, Pipeline
     }
 
     @Override
-    public TaskState approveCheckpoint(TakeOrder order, ContainerResumeBootstrap branch) {
+    public RunChange approveCheckpoint(TakeOrder order, ContainerResumeBootstrap branch, Optional<String> reply) {
         // No step removes the kept box before this write (design D20 of model-task-run-aggregate):
-        // the continuation that follows it, resumeWithoutDecision, settles the box after the commit.
-        return CheckpointApproval.approve(
-                branch.support().taskRepository(),
-                branch.taskId(),
-                branch.recorded().stateOrStart(order.run().definition()),
-                order.run().definition());
+        // the continuation that follows it settles the box after the commit.
+        return resumeRunner.approveCheckpoint(branch, order.run().definition(), reply);
     }
 
     @Override

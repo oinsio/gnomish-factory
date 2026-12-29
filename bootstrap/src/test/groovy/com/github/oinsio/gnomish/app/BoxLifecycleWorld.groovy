@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -100,7 +101,7 @@ final class BoxLifecycleWorld implements BareGitRepoFixture {
         def stage = new StageDefinition(STAGE, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
         'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
         def request = new StageExecutor.Request(new TaskContext(taskId, UntrustedText.tracker('title'),
-                UntrustedText.tracker('body'), []), stage, new DirectoryWorkspace(Files.createTempDirectory(root, 'ws')), 0, [])
+                UntrustedText.tracker('body'), []), stage, new DirectoryWorkspace(Files.createTempDirectory(root, 'ws')), 0, [], new EntryExplanation.NoReason())
         round = dying.pieces(null, TestLaws.empty()).executorRounds().openRound(request)
         box = ContainerE2eDocker.named('box', taskId)
         inBox(script)

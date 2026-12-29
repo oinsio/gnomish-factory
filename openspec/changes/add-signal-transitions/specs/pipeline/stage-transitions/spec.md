@@ -49,6 +49,33 @@ the rule, the source, and the raised counts together.
 - **WHEN** the recovery of that tip runs twice
 - **THEN** the second pass writes no commit and the counts are unchanged
 
+### Requirement: A stage's signal survives a kill on both media
+A round's `signal` answer SHALL be read from the task branch by a resume, on a host and in a box
+alike: the round's snapshot SHALL carry the answer file under the round's token, and an
+interrupted verification SHALL honour the recorded signal with no second run of the stage's
+executor.
+**Implements**: FR5, NFR-R1 of add-signal-transitions
+
+#### Scenario: A signalled host round killed before its round commit keeps the signal
+- **WHEN** a host round answers with a signal, its snapshot lands, and the factory is killed before the round commit
+- **THEN** the next pickup verifies that snapshot with no agent run and, on a pass, takes the signal's transition
+
+#### Scenario: A signalled host round waits for a polled check
+- **WHEN** a host round answers with a signal and a check of its verify chain answers pending
+- **THEN** the pending commit lands on the round's snapshot, and when the check passes the transition is taken
+
+#### Scenario: An ignore rule does not hide the answer file
+- **WHEN** a round answers with a signal while an ignore rule of the project, of the round's own edits or of the operator covers the state directory
+- **THEN** the round's snapshot carries the answer file, and a resume reads the signal
+
+#### Scenario: An ignored stray file under the state directory is still a violation
+- **WHEN** a round leaves a file under the state directory other than its own answer file, and an ignore rule covers it
+- **THEN** the round's boundary reports a violation naming the path
+
+#### Scenario: Another file under the state directory is still a violation on a host
+- **WHEN** a host round changes a path under the state directory other than its own answer file
+- **THEN** the round's boundary reports a violation naming the path
+
 ### Requirement: Limits bound the transitions of a task
 The engine SHALL count signalled transitions per rule and for the task since the last human act,
 and SHALL keep a lifetime total. A transition that would exceed its rule's limit or the task's
@@ -73,9 +100,10 @@ the limit and every transition since the last human act.
 - **THEN** the report lists three entries, each with its rule, its source and its visit number
 
 ### Requirement: A human act resets the working counts
-A human reply, a return with no reply and a gate approval SHALL set the per-rule counts and the
-task count to zero. The lifetime total SHALL never be reset. An arbiter's decision SHALL reset
-none of them.
+A human reply, a return of an escalation with no reply and a gate approval SHALL set the per-rule
+counts and the task count to zero. The lifetime total SHALL never be reset. An arbiter's decision
+SHALL reset none of them. A return of an aborted task SHALL reset none of them, since it opens no
+visit.
 **Implements**: FR8 of add-signal-transitions
 
 #### Scenario: A reply after a spent limit lets the rule fire again
@@ -89,6 +117,10 @@ none of them.
 #### Scenario: An arbiter's decision resets nothing
 - **WHEN** an arbiter decides a question after two transitions of a rule
 - **THEN** the rule's count is still 2
+
+#### Scenario: A return of an aborted task resets nothing
+- **WHEN** a task whose recorded outcome is aborted is returned with no reply after two transitions of a rule
+- **THEN** the task continues in the same visit and the rule's count is still 2
 
 ### Requirement: A human reply names a signal
 A reply whose first non-blank line, the whitespace around it dropped, is `Signal: <name>` SHALL
@@ -147,10 +179,11 @@ approve nothing and leave no acknowledge.
 - **THEN** the reply is recorded as a decision that supersedes record 2 and the task follows the pending signal or the exit
 
 ### Requirement: A stage entered by a signal is told why
-The briefing of every round of a visit opened by a signal SHALL carry the signal, its source, the
-stage it came from, the decision's text when the source is the arbiter or a human, and the
-findings the signal carried. The briefing SHALL carry what the visit record holds, handed to it by the
-engine in the executor request.
+The briefing of every round at a stage the task entered by a signal SHALL carry the signal, its
+source, the stage it came from, the decision's text when the source is the arbiter or a human,
+and the findings the signal carried, until the task leaves the stage. A visit opened by a return
+or a decision at that stage SHALL keep the reason. The briefing SHALL carry what the visit record
+holds, handed to it by the engine in the executor request.
 **Implements**: FR12 of add-signal-transitions
 
 #### Scenario: The author stage reads the review's findings
@@ -161,15 +194,50 @@ engine in the executor request.
 - **WHEN** the first round of that visit fails verification and a second round runs
 - **THEN** the second round's briefing carries the same reason
 
+#### Scenario: A visit a human's return opened keeps the reason
+- **WHEN** the attempts of that visit run out, the task is parked and a human returns it with or without a reply
+- **THEN** the briefing of the first round of the new visit names the signal, the stage `review`, the source `stage` and both findings
+
+#### Scenario: A visit an arbiter's decision opened keeps the reason
+- **WHEN** a round of that visit stops with a question and the arbiter chooses an option that is no rule's
+- **THEN** the briefing of the next round carries the same reason beside the decision
+
+#### Scenario: A stage reached by advancement after a signalled visit carries no reason
+- **WHEN** `implement` passes and the task advances to the next stage
+- **THEN** that stage's briefing carries no entry reason
+
 #### Scenario: A visit opened otherwise carries no such section
 - **WHEN** a stage is entered by an ordinary advancement
 - **THEN** its briefing carries no entry reason
 
+### Requirement: The entry reason names the decision that gave the signal
+A visit opened by a signal an arbiter or a human gave SHALL record the number of the decision that
+gave it, in the commit that records the decision. The briefing SHALL carry that decision's text,
+whatever the decision's scope. When a later decision overrules it, the briefing SHALL name the
+decision that overruled it in place of the text.
+**Implements**: FR12 of add-signal-transitions
+
+#### Scenario: A refused later decision with the same signal is not taken for the entry decision
+- **WHEN** an arbiter's signal for a rule that leads back to its own stage is followed with rationale A, a later arbiter's decision gives the same signal with rationale B and the limit refuses it, and a human's reply opens the next visit
+- **THEN** the briefing's entry reason carries rationale A and not rationale B
+
+#### Scenario: A decision of stage scope reaches the stage it opened
+- **WHEN** an arbiter's decision of scope `stage` taken at `review` gives a signal that sends the task to `implement`
+- **THEN** the briefing of `implement` carries the decision's text in its entry reason
+
+#### Scenario: An overruled entry decision is named and not printed
+- **WHEN** a human's reply at the target stage overrules the decision that sent the task there
+- **THEN** the entry reason of the next briefing names the overruling decision by its number and does not carry the overruled text
+
+#### Scenario: A signal a stage gave names no decision
+- **WHEN** a stage is entered by a signal whose source is `stage`
+- **THEN** the visit records no decision number and the entry reason carries no decision text
+
 ### Requirement: Findings travel with a signal and carry a fingerprint
 A signal MAY carry findings as a SARIF 2.1.0 document. For each result that names a rule, the
-factory SHALL compute a fingerprint from the result's rule identifier, the artifact of its first
-location and the name of its first logical location. A result that names no rule SHALL get no
-fingerprint.
+factory SHALL compute a fingerprint from the result's rule identifier (`ruleId`, else `rule.id`),
+the artifact of its first location and the fully qualified name of that location's first logical
+location, else its name. A result that names no rule, or a blank one, SHALL get no fingerprint.
 **Implements**: FR13 of add-signal-transitions
 
 #### Scenario: The same defect reported twice has one fingerprint
@@ -180,6 +248,18 @@ fingerprint.
 - **WHEN** a result names no rule
 - **THEN** it is recorded and briefed with no fingerprint
 
+#### Scenario: Two symbols that share a short name have two fingerprints
+- **WHEN** two results name the same rule and artifact and the fully qualified names `Foo.load` and `Bar.load`
+- **THEN** they carry different fingerprints
+
+#### Scenario: A rule named only in the rule object gets a fingerprint
+- **WHEN** a result carries no `ruleId` and a `rule` object whose `id` is `missing-null-check`
+- **THEN** it carries the fingerprint of a result whose `ruleId` is `missing-null-check` with the same artifact and symbol
+
+#### Scenario: Texts that differ only in where one ends have two fingerprints
+- **WHEN** one result names the rule `a` and the artifact `bc`, and another the rule `ab` and the artifact `c`, neither with a symbol
+- **THEN** they carry different fingerprints
+
 #### Scenario: Findings that are not valid SARIF refuse the answer
 - **WHEN** a signal's findings are present and are not a valid SARIF document
 - **THEN** the answer is refused as malformed and no transition is taken
@@ -187,7 +267,8 @@ fingerprint.
 ### Requirement: The same finding three times parks the task
 When a rule fires and one fingerprint has been carried at level `error` by each of that rule's
 last three firings, this one included, the transition SHALL NOT be taken and the task SHALL park
-with a transition-stopped report whose reason is no progress, naming those findings.
+with a transition-stopped report whose reason is no progress, naming those findings. When a
+limit is spent at the same firing, the reason SHALL still be no progress.
 **Implements**: FR14 of add-signal-transitions
 
 #### Scenario: The third firing with the same blocking finding parks
@@ -202,15 +283,70 @@ with a transition-stopped report whose reason is no progress, naming those findi
 - **WHEN** the same fingerprint is carried at level `warning` by three firings
 - **THEN** the third transition is taken
 
+#### Scenario: A fingerprint carried twice by one firing counts once
+- **WHEN** a firing carries two results with one fingerprint, one at level `warning` and one at level `error`
+- **THEN** the firing counts once for that fingerprint, as blocking
+
+#### Scenario: A firing a decision gave breaks the series
+- **WHEN** a rule fires twice with one fingerprint at level `error`, then by a decision of the arbiter, then again by the stage with that fingerprint
+- **THEN** the last transition is taken
+
+#### Scenario: No progress is named when a limit is spent too
+- **WHEN** the third firing in a row with one fingerprint at level `error` is also the firing that exceeds the rule's limit
+- **THEN** the task parks with the reason no progress, and the report names that finding
+
 ### Requirement: A recorded transition whose rule left the law parks the task
-When a pickup finds a pending signal at a gate, or a visit opened by a signal, whose rule the law
-bound to this pickup no longer holds, it SHALL park the task as a pipeline mismatch naming the
-stage and the signal.
+When the task's next step rests on a recorded signal whose rule the law bound to this pickup no
+longer holds, the pickup SHALL park the task as a pipeline mismatch naming the stage and the
+signal. The next step rests on the pending signal at a gate, and at a stage on the signal that
+opened the visit and on a signal a limit refused. A rule is gone when the law has none for the
+stage and the signal, or when its rule no longer allows the source that gave the signal.
 **Implements**: FR15 of add-signal-transitions
+**Notes**: `take` and `gnomish run --resume` park alike; the exit code of `run` is stated in `cli/manual-run` (design D25).
 
 #### Scenario: A pending signal with no rule parks at approval
 - **WHEN** a gate holds a pending signal and the law read at the approval has no rule for it
 - **THEN** the approval writes nothing and the task parks as a pipeline mismatch naming the stage and the signal
+
+#### Scenario: A reply's signal replaces a pending signal whose rule is gone
+- **WHEN** a gate holds a pending signal whose rule is gone, and the reply's first line is `Signal: <name>` for a rule the law gives a human at that stage
+- **THEN** the reply is recorded as a decision, the task moves to that rule's target, and no mismatch is raised
+
+#### Scenario: A reply to the mismatch report of a gate is read
+- **WHEN** a task parked as a pipeline mismatch at a gate whose pending signal lost its rule is returned through the tracker with a reply whose first line is `Signal: <name>` for a rule the law gives a human at that stage
+- **THEN** the reply is recorded as a decision and acknowledged, and the task moves to that rule's target
+
+#### Scenario: A misspelt signal line at a gate whose pending rule is gone parks as the mismatch
+- **WHEN** a gate holds a pending signal whose rule is gone, and a task returned through the tracker carries a reply whose first line begins with the word `signal` and gives no signal a human may give at that stage
+- **THEN** nothing is recorded or acknowledged, and the task parks as a pipeline mismatch whose report names the refused line, the stage, the signal and the `Signal:` lines of the stage
+
+#### Scenario: A reply with no signal does not open a gate whose pending rule is gone
+- **WHEN** a gate holds a pending signal whose rule is gone, and the reply carries no signal line
+- **THEN** nothing is written, the reply is not acknowledged, and the task parks as a pipeline mismatch naming the stage and the signal
+
+#### Scenario: A visit opened by a signal whose rule is gone parks at the stage
+- **WHEN** a pickup finds the task at a stage whose visit a signal opened, and the law has no rule for that signal any more
+- **THEN** no round runs and the task parks as a pipeline mismatch naming the stage the signal was given at and the signal
+
+#### Scenario: A rule that no longer allows the source counts as gone
+- **WHEN** a gate holds a pending signal a stage gave, and the law's rule for it now allows only a human
+- **THEN** the approval writes nothing and the task parks as a pipeline mismatch naming the stage and the signal
+
+#### Scenario: A rule with another target is followed
+- **WHEN** a gate holds a pending signal whose rule the law still holds with another target
+- **THEN** the approval moves the task to the target the law names at the approval
+
+#### Scenario: A passed gate does not rest on the signal that opened its visit
+- **WHEN** a gate holds no pending signal, its stage's visit was opened by a signal, and the law has no rule for that signal any more
+- **THEN** the approval is written and the task leaves the gate by the stage's exit
+
+#### Scenario: A parked mismatch continues when the rule is back
+- **WHEN** a task parked as a pipeline mismatch is returned after the rule is restored in the law
+- **THEN** the return clears the park as a bare return does, with the working counts at zero and the lifetime total kept, and the task continues from its recorded position
+
+#### Scenario: A human's return of a gone rule at a stage runs the stage
+- **WHEN** a task parked at a stage as a pipeline mismatch for the signal that opened its visit is returned with no reply, and the law still has no rule for that signal
+- **THEN** the return opens a visit `resumed`, which rests on no rule, and the stage runs
 
 ### Requirement: Every transition leaves an operator line
 The factory SHALL write one catalogued operator line for each transition taken, each transition a

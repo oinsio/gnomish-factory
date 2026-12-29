@@ -8,8 +8,10 @@ import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
@@ -19,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -137,7 +140,7 @@ final class RequestSnapshotKillPoints {
                 .execute(request(world, pending.get().round()))
         if (result.answer() instanceof ExecutionResult.DecisionRequest) {
             world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at(STAGE), FinalContextFixture.ANY,
-                    new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options()))), TrackerWrite.OWED))
+                    new EscalationReport.DecisionNeeded(result.answer().question(), ConsultOptions.ofGnome(result.answer().options())))), TrackerWrite.OWED))
         }
     }
 
@@ -146,7 +149,7 @@ final class RequestSnapshotKillPoints {
      * round, opened by the owner on the answer's tip, reads exactly its own token path: nothing.
      */
     private static void answerThenNextRound(KillPointWorld world) {
-        world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
+        world.store.apply(world.taskId, Replies.returned(new Decision(REPLY, null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         def rounds = new CurrentRound()
         def next = roundSource(world, rounds).openRound(request(world, 0))
         assert next.environment().readFile(next.answerFilePath().toString(), 1).isEmpty():
@@ -166,7 +169,7 @@ final class RequestSnapshotKillPoints {
     private static StageExecutor.Request request(KillPointWorld world, int attempt) {
         new StageExecutor.Request(
                 new TaskContext(world.taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stage(), new DirectoryWorkspace(world.repoDir.parent), attempt, [])
+                stage(), new DirectoryWorkspace(world.repoDir.parent), attempt, [], new EntryExplanation.NoReason())
     }
 
     private static StageDefinition stage() {

@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -28,6 +29,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -60,10 +62,10 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         def escalatedState = new TaskState(afterRound.position(), afterRound.visit(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none(), [], 0)
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
@@ -103,10 +105,10 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         repository().createTask(decided, TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         def escalatedState = new TaskState(afterRound.position(), afterRound.visit(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none(), [], 0)
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, decided, report)), TrackerWrite.OWED))
 
@@ -143,10 +145,10 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         def escalatedState = new TaskState(afterRound.position(), afterRound.visit(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none(), [], 0)
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
@@ -188,10 +190,10 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         def escalatedState = new TaskState(afterRound.position(), afterRound.visit(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none(), [], 0)
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
@@ -304,10 +306,10 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         def taskId = 'PROJ-7'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def parked = parkedInVisit2(taskId)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -422,7 +424,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         def w = new LifecycleEventWrites(Files.createDirectories(tempDir.resolve('premise-history')), medium)
         def task = LifecycleEventWrites.TASK
         def start = LifecycleEventWrites.START
-        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [UntrustedText.agent('left')])
+        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), ConsultOptions.ofGnome([UntrustedText.agent('left')]))
         def verify = new EscalationReport.CannotVerify(
                 new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('boom'), UntrustedText.subprocess(''))
         def decision = new Decision('go left', 'implement', 'tracker', Instant.EPOCH, DecisionScope.TASK)
@@ -432,7 +434,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         w.repository.apply(task, new RunCommand.ReturnWithoutReply())
         w.repository.apply(task, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(start, FinalContextFixture.ANY, question)), TrackerWrite.OWED))
         w.repository.apply(task, new RunCommand.ReturnWithoutReply())
-        w.repository.apply(task, new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
+        w.repository.apply(task, Replies.returned(decision, RuleFreeLaw.DEFINITION))
         w.repository.apply(task, new RunCommand.End(new RecordedOutcome.Escalated(verify), TrackerWrite.OWED))
         w.repository.apply(task, new RunCommand.End(
                         new RecordedOutcome.Escalated(new EscalationReport.BudgetExhausted(UntrustedText.factory('cost 10'))), TrackerWrite.OWED))

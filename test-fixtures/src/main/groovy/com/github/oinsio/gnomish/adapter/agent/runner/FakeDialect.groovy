@@ -18,7 +18,8 @@ import java.time.Instant
  * needs no runner change"; FR2 of extract-agent-round-runner): plain words, one event per line —
  * {@code hello <model> <session>}, {@code use <tool>}, {@code done <summary>}, {@code stop <bound>},
  * {@code answer <json>} — and anything else is no event. It renders the role's input on stdin and the
- * role's word as the one argument — never a session flag, a continuation on the request included —
+ * role's word as the first argument, then one {@code --signal=<name>} per signal the request offers
+ * (FR17 of add-signal-transitions) — never a session flag, a continuation on the request included —
  * declares per role how its answer is obtained ({@link #forms}: by default a file the agent writes
  * for {@code transform}, schema-enforced for {@code verdict} and {@code decision}, so both forms stay
  * under spec), states for a schema-enforced role the answer an {@code answer} event carries (the word
@@ -62,10 +63,12 @@ final class FakeDialect implements AgentDialect<FakeEvent> {
     List<String> policyFlags = []
 
     /** Its file form's instruction, the one the runner package words. */
-    static final String FILE_INSTRUCTION = new AnswerForm.AgentFile().instruction()
+    static final String FILE_INSTRUCTION = new AnswerForm.AgentFile().instruction([])
 
     /** Its schema-enforced form, with words that name no file. */
-    static final AnswerForm SCHEMA = new AnswerForm.SchemaEnforced('=== Asking a human ===\nAsk through your final reply.\n')
+    static final AnswerForm SCHEMA = new AnswerForm.SchemaEnforced({ List<String> signals ->
+        '=== Asking a human ===\nAsk through your final reply.\n'
+    } as AnswerForm.ReplyInstruction)
 
     /** How its answer is obtained, per role; a spec of the other form sets the role's entry. */
     Map<Role, AnswerForm> forms = [
@@ -101,7 +104,9 @@ final class FakeDialect implements AgentDialect<FakeEvent> {
         new RenderedArgv([
             'fake-agent',
             request.role().wire()
-        ], inputs.instructions() ?: inputs.criteria() ?: inputs.question())
+        ] + inputs.signals().collect {
+            "--signal=${it}".toString()
+        }, inputs.instructions() ?: inputs.criteria() ?: inputs.question())
     }
 
     @Override

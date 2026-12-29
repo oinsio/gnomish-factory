@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.status.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.github.oinsio.gnomish.DoNotMutate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -47,12 +48,18 @@ public sealed interface StopDto {
      * @param type the discriminator, always {@code "decisionNeeded"}
      * @param question the question the round recorded
      * @param options the answer options the round recorded, possibly empty
+     * @param lawOptions the options the pipeline's law added, each with its signal; omitted when it
+     *     added none (FR9 of add-signal-transitions)
      * @param consultDenials the egress denials of the request's consult; omitted when empty
      */
     record DecisionNeeded(
             String type,
             String question,
             List<String> options,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            List<LawOptionDto> lawOptions,
+
             @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FindingDto> consultDenials)
             implements StopDto {
 
@@ -60,7 +67,14 @@ public sealed interface StopDto {
             consultDenials = absentAsEmpty(consultDenials);
         }
 
-        /** A document written without the field (no consult, or one refused nothing) reads as empty. */
+        /**
+         * A document written without the field (no consult, or one refused nothing) reads as empty.
+         *
+         * <p>{@code @DoNotMutate} ({@code .claude/rules/testing.md}, JVMTI redefinition limit): PIT's
+         * mutants of a method inside a record end the minion with RUN_ERROR before any test runs
+         * (hcoles/pitest#1285). {@code StatusConsultDenialsSpec} covers both cases.
+         */
+        @DoNotMutate
         private static List<FindingDto> absentAsEmpty(@Nullable List<FindingDto> denials) {
             return denials == null ? List.of() : List.copyOf(denials);
         }

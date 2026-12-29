@@ -59,7 +59,23 @@ class TakePauseExitSpec extends Specification {
                 'Note: origin is behind this park — branch gnomish/PROJ-1 could not be pushed.') |
                 'Note: origin is behind this park — branch gnomish/PROJ-1 could not be pushed.'
         new ParkDeliveryVerdict.Delivered() |
-                'Review the work, then move the task back to ready to continue.'
+                'Review the work, then move the task back to ready to continue. A reply in the tracker is optional and is recorded as a decision.'
+    }
+
+    // FR10 of add-signal-transitions: a reply is read at the checkpoint, and one with a mistyped signal parks it again
+    def "the checkpoint comment names the signals a human may give at the stage, before the way to continue"() {
+        given:
+        tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
+
+        when:
+        new TakePauseExit(RecordedHistoryFixtures.none()).finish(new TaskOutcome.Paused(STATE, CONTEXT, 'build'), BRANCH,
+                TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE, TransitionStoppedRenderSpec.LAW), VirtualTimeRetries.terminalWrite())
+
+        then:
+        1 * tracker.park(REF, ParkReason.CHECKPOINT, { String report ->
+            report.endsWith('A reply may name one of these signals on its first line:\nSignal: again\nSignal: rework\n'
+            + 'Review the work, then move the task back to ready to continue. A reply in the tracker is optional and is recorded as a decision.')
+        })
     }
 
     // FR13, FR18, D12: the checkpoint park is written for real when the claim is still ours.

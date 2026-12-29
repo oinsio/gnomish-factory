@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.status
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
@@ -25,12 +26,14 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.ToolUsage
+import com.github.oinsio.gnomish.domain.engine.TransitionCounts
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.SignalFindings
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource
@@ -80,10 +83,10 @@ final class StatusReportReferenceFixture {
 
     /** The escalation the canonical document carries under {@code lastEscalation}. */
     static EscalationReport referenceEscalation() {
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor the retry helper or patch in place?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor the retry helper or patch in place?'), ConsultOptions.ofGnome([
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
-        ])
+        ]))
     }
 
     /**
@@ -108,10 +111,22 @@ final class StatusReportReferenceFixture {
                 1, AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-07-16T14:35:10Z'),
                 [passCheck, failCheck], [executed()], [], Stop.none())
 
-        new TaskState(new Position.AtStage('implement'), StageVisit.first(), 1, [
+        new TaskState(new Position.AtStage('implement'), referenceTransitions().sinceHumanAct().last(), 1, [
             attempt,
             referenceDecisionRound()
-        ], referenceTotals(), ExecutorVersions.none(), [], 0)
+        ], referenceTotals(), ExecutorVersions.none(), [], 0, referenceTransitions(), Optional.empty(), Optional.empty())
+    }
+
+    /**
+     * Two transitions of the review's one rule since the last human act, and three in the task's
+     * life (FR16 of add-signal-transitions). The second opened the canonical state's current visit,
+     * so the canonical document pins a signalled visit and the {@code transitions} section.
+     */
+    private static TransitionCounts referenceTransitions() {
+        def revise = new RuleRef('review', LawReadings.NEEDS_REVISION)
+        TransitionCounts.recorded([5, 7].collect {
+            new StageVisit(it, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE))
+        }, 3)
     }
 
     /**
@@ -127,10 +142,10 @@ final class StatusReportReferenceFixture {
                 new DenialIdentity('guard-start-2', '3'))
         def consult = new RecordedConsult('claude@built-in', DecisionScope.TASK, Instant.parse('2026-07-16T14:41:02Z'),
                 new RecordedConsult.CannotDecide(UntrustedText.agent('no recorded decision covers it')), [consultDenial])
-        def stop = new Stop.DecisionNeeded(UntrustedText.agent('Pin the client library or vendor it?'), [
+        def stop = new Stop.DecisionNeeded(UntrustedText.agent('Pin the client library or vendor it?'), ConsultOptions.ofGnome([
             UntrustedText.agent('pin'),
             UntrustedText.agent('vendor')
-        ], consult)
+        ]), consult)
         AttemptRecords.identified(
                 TASK_ID, 'implement', RoundToken.of('4b7e1d0c9a8f7e6d5c4b3a291807f6e5d4c3b2a1'),
                 2, AttemptRecord.Result.DECISION_NEEDED, Instant.parse('2026-07-16T14:40:00Z'),
@@ -146,10 +161,11 @@ final class StatusReportReferenceFixture {
 
     /**
      * The whole canonical report: the state above, the recorded escalation, no outcome, and the
-     * task's interrupted-round denials ({@link #referenceInterruptedRoundDenials}).
+     * task's interrupted-round denials ({@link #referenceInterruptedRoundDenials}), read against the
+     * law at a commit unless the caller names another reading.
      */
-    static StatusReport referenceReport() {
-        StatusReport.build(referenceContext(), referenceTaskState(), referenceEscalation(), null,
+    static StatusReport referenceReport(StatusLawReading law = LawReadings.AT_COMMIT) {
+        StatusReport.build(referenceContext(), referenceTaskState(), law, referenceEscalation(), null,
                 referenceInterruptedRoundDenials())
     }
 
@@ -173,7 +189,8 @@ final class StatusReportReferenceFixture {
      * to {@code status-report-v1.escalations.reference.jsonl}. The {@code CannotExecute}
      * sample carries a denial: its serialized form is what pins FR2's additive field, and
      * an empty list would pin nothing. The {@code TransitionStopped} sample (FR7 of
-     * add-signal-transitions) carries two transitions of two sources, for the same reason.
+     * add-signal-transitions) carries transitions of two sources and the findings that repeat (FR14),
+     * for the same reason.
      */
     static List<EscalationReport> referenceEscalations() {
         [
@@ -183,6 +200,7 @@ final class StatusReportReferenceFixture {
             new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('removed-stage'))),
             new EscalationReport.PipelineMismatch(new MismatchCause.ExecutorVersion(
                     UntrustedText.manifest('acme'), UntrustedText.branchDocument('1.4.0'), UntrustedText.subprocess('2.0.0'))),
+            new EscalationReport.PipelineMismatch(new MismatchCause.RuleGone(new RuleRef('review', new Signal('revise')))),
             new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out after 15m'), [
                 Denial.unidentified(new Finding(
                         'egress denied: paste.example.com:443',
@@ -195,15 +213,17 @@ final class StatusReportReferenceFixture {
     }
 
     /**
-     * A review whose {@code revise} rule spent its limit of two: the two transitions it took since
-     * the last human act, one on the stage's own signal and one on the arbiter's.
+     * A review whose {@code revise} rule makes no progress: the transitions it took since the last
+     * human act, one on the arbiter's signal and two on the stage's own, and what the refused third
+     * firing in a row found again.
      */
     private static EscalationReport referenceTransitionStopped() {
         def revise = new RuleRef('review', new Signal('revise'))
-        new EscalationReport.TransitionStopped(revise, EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 2, [
-            new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE)),
-            new StageVisit(4, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.ARBITER))
-        ])
+        new EscalationReport.TransitionStopped(revise, EscalationReport.TransitionStopped.Reason.NO_PROGRESS, 3, [
+            new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.ARBITER), OptionalInt.of(1)),
+            new StageVisit(4, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE), OptionalInt.empty(), [SignalFindings.BLOCKING]),
+            new StageVisit(6, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE), OptionalInt.empty(), [SignalFindings.BLOCKING])
+        ], [SignalFindings.BLOCKING])
     }
 
     /**

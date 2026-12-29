@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
+import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.ClosedRound
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
@@ -14,11 +15,14 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.executorcontract.Answer
+import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -135,6 +139,49 @@ class HostSnapshotFlowSpec extends Specification implements HostSnapshotRound {
         shape | answer
         'failed' | failed()
         'decision-asking' | asking()
+        'refused-signal' | signalling('approved')
+    }
+
+    // FR5, NFR-R1 of add-signal-transitions (design D22): the round's answer file is in the tree of its
+    //     snapshot, so a round that gave a signal closes as any verifiable round does, and what a pickup
+    //     reads at the register is the signal the live round gave
+    def "FR5: a host round that gave a signal closes in a verifiable snapshot that carries its answer (#how)"() {
+        given:
+        def token = cell.opened()
+        def work = {
+            gnomeWorks()
+            Files.createDirectories(ownAnswerFile().parent)
+            Files.writeString(ownAnswerFile(), '{"kind":"signal","name":"needs-revision"}')
+        }
+
+        when:
+        def answer = signalling('needs-revision')
+        def result = polled
+                ? pollRound(answer, new PendingTurn(new PendingKey('k'), PendingTurn.Origin.ISSUED), work)
+                : runRound(answer, work)
+
+        then: 'the snapshot is one a pickup verifies'
+        result.is(answer)
+        def snapshot = tip()
+        fileAt(snapshot, 'notes.md') == 'left on disk'
+        cell.closed() == new ClosedRound(token, snapshot, snapshot, RoundClose.VERIFIABLE)
+
+        and: 'the recogniser reads the signal at the register'
+        def pending = new SnapshotTipCheck(runner, cloneDir).inspect(TASK).get()
+        pending.attemptCommit() == snapshot
+        ((pending.answer() as AnswerFileReading.Answered).answer() as Answer.Signal).name().toString() == 'needs-revision'
+
+        when:
+        persistRound()
+
+        then:
+        gitOutput(cloneDir, 'rev-parse', tip() + '^') == snapshot
+        registeredId(cloneDir, TASK) == tip()
+
+        where:
+        how | polled
+        'on its start' | false
+        'on its terminal poll' | true
     }
 
     // Scenario: git/git-task-persistence / A boundary violation of a completed host round takes no snapshot

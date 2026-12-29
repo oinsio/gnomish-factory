@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.Threshold;
+import java.util.Optional;
 
 /**
  * The SARIF 2.1.0 level of one result of a verdict answer, in rising order of severity — the
@@ -17,17 +18,47 @@ import com.github.oinsio.gnomish.domain.pipeline.Threshold;
  * levels in the same rising order, each contract level with exactly one counterpart here (no shared
  * classpath, so the reference is by name).
  *
- * <p>Implements FR7 of migrate-verify-to-executor-contract.
+ * <p>Each level has one word ({@link #wire()}), SARIF's own, and {@link #fromWire(String)} is its one
+ * reader. The state file records a signal's findings with it and the briefing prints it (design D13 of
+ * add-signal-transitions), so a word is never renamed with its constant.
+ *
+ * <p>Implements FR7 of migrate-verify-to-executor-contract; FR12, FR13 of add-signal-transitions.
  */
 public enum ResultLevel {
     /** No severity: reaches no threshold. */
-    NONE,
+    NONE("none"),
     /** A note. */
-    NOTE,
+    NOTE("note"),
     /** A warning. */
-    WARNING,
+    WARNING("warning"),
     /** An error. */
-    ERROR;
+    ERROR("error");
+
+    private final String wire;
+
+    ResultLevel(String wire) {
+        this.wire = wire;
+    }
+
+    /** The word SARIF, the state file and the briefing spell this level with. */
+    public String wire() {
+        return wire;
+    }
+
+    /**
+     * The level {@code word} names, compared exactly (no case folding).
+     *
+     * @param word a level word as read; never null
+     * @return the level, or empty when the word names none
+     */
+    public static Optional<ResultLevel> fromWire(String word) {
+        for (ResultLevel level : values()) {
+            if (level.wire.equals(word)) {
+                return Optional.of(level);
+            }
+        }
+        return Optional.empty();
+    }
 
     /**
      * Whether a result at this level fails a check judged against {@code threshold}: it does when

@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
@@ -116,7 +117,7 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
         last(world.repo).get() == new RecordedDecision(FIRST, 1, firstCommit)
 
         when: 'a second decision is appended'
-        world.store.apply(TASK, new RunCommand.ReturnWithReply(SECOND, RuleFreeLaw.DEFINITION))
+        world.store.apply(TASK, Replies.returned(SECOND, RuleFreeLaw.DEFINITION))
         String secondCommit = registered(world.repo)
 
         then: 'the read names the second, its number two, its own commit'

@@ -1,12 +1,15 @@
 package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.UsageProvenance
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.executorcontract.Answer
 import com.github.oinsio.gnomish.executorcontract.AnswerReading
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
@@ -29,10 +32,10 @@ class ConsultResultMappingSpec extends Specification {
 
     static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(
     UntrustedText.agent('Which base?'),
-    [
+    ConsultOptions.ofGnome([
         UntrustedText.agent('main'),
         UntrustedText.agent('release/1.x')
-    ])
+    ]))
 
     private static ExecutorResult result(Status status, FailureClass failureClass = null, String reason = null,
             String answer = null, Usage usage = Usage.absent()) {
@@ -54,8 +57,8 @@ class ConsultResultMappingSpec extends Specification {
         then:
         outcome instanceof ConsultOutcome.Decided
         with(outcome as ConsultOutcome.Decided) {
-            chosen() == UntrustedText.agent('release/1.x')
-            chosen().provenance() == com.github.oinsio.gnomish.untrustedtext.Provenance.AGENT
+            chosen().wording() == UntrustedText.agent('release/1.x')
+            chosen().wording().provenance() == com.github.oinsio.gnomish.untrustedtext.Provenance.AGENT
             rationale() == UntrustedText.subprocess('The task names the release line.')
         }
     }
@@ -71,19 +74,20 @@ class ConsultResultMappingSpec extends Specification {
     def "FR4: a choice equal to an option's rendered form decides that option, its own text kept"() {
         given: 'an option carrying a control character, rendered visibly in the briefing'
         def bell = UntrustedText.agent('ring\u0007')
-        def request = new Stop.DecisionNeeded(UntrustedText.agent('Which?'), [
+        def request = new Stop.DecisionNeeded(UntrustedText.agent('Which?'), ConsultOptions.ofGnome([
             bell,
             UntrustedText.agent('quiet')
-        ])
+        ]))
 
         when: 'the consult echoes the rendered form it read'
         def outcome = map(result(Status.COMPLETED, null, null,
                 '{"kind":"select","chosen":"' + bell.forConsole() + '"}'), request)
 
         then:
-        (outcome as ConsultOutcome.Decided).chosen().is(bell)
+        (outcome as ConsultOutcome.Decided).chosen().wording().is(bell)
     }
 
+    // Scenario: executor/wire-contract / A signal answer on a verdict or decision request is malformed
     // FR4, NFR-R2, NFR-S1, D4: every other result kind is cannot-decide with its reason; an infrastructure
     // failure and a malformed answer the reader refuses are cannot-consult (D4 as amended 2026-12-07)
     def "FR4: #kind maps to #outcome with reason '#reason'"() {
@@ -99,6 +103,7 @@ class ConsultResultMappingSpec extends Specification {
         'no answer' | result(Status.COMPLETED) || 'CannotDecide' | "consult executor 'claude@built-in' completed with no answer"
         'a verdict answer' | result(Status.COMPLETED, null, null, '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[]}}') || 'CannotDecide' | "consult executor 'claude@built-in' answered a verdict where a decision was asked"
         'a decision-request answer' | result(Status.COMPLETED, null, null, '{"kind":"decision-request","question":"q","options":["a","b"]}') || 'CannotDecide' | "consult executor 'claude@built-in' asked a question where a decision was asked"
+        'a signal answer' | result(Status.COMPLETED, null, null, '{"kind":"signal","name":"approved"}') || 'CannotDecide' | "consult executor 'claude@built-in' gave a signal where a decision was asked"
         'a choice outside' | result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"develop"}') || 'CannotDecide' | "consult executor 'claude@built-in' chose 'develop', which is none of the options the request offered"
         'a prefix of an option' | result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"mai"}') || 'CannotDecide' | "consult executor 'claude@built-in' chose 'mai', which is none of the options the request offered"
         'failed/quality' | result(Status.FAILED, FailureClass.QUALITY, 'options are both wrong') || 'CannotDecide' | 'options are both wrong'
@@ -115,7 +120,7 @@ class ConsultResultMappingSpec extends Specification {
         given: 'two distinct options whose console renderings collide'
         def control = UntrustedText.agent('a\u0007')
         def literal = UntrustedText.agent(control.forConsole())
-        def request = new Stop.DecisionNeeded(UntrustedText.agent('Which?'), [control, literal])
+        def request = new Stop.DecisionNeeded(UntrustedText.agent('Which?'), ConsultOptions.ofGnome([control, literal]))
 
         when:
         def outcome = map(result(Status.COMPLETED, null, null,
@@ -131,15 +136,15 @@ class ConsultResultMappingSpec extends Specification {
     def "FR4: an option the request repeats verbatim is still one option"() {
         given:
         def request = new Stop.DecisionNeeded(UntrustedText.agent('Which?'),
-                [
+                ConsultOptions.ofGnome([
                     UntrustedText.agent('main'),
                     UntrustedText.agent('main'),
                     UntrustedText.agent('dev')
-                ])
+                ]))
 
         expect:
         (map(result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"main"}'), request) as ConsultOutcome.Decided)
-                .chosen() == UntrustedText.agent('main')
+                .chosen().wording() == UntrustedText.agent('main')
     }
 
     // NFR-O1, D10: every outcome carries the consult's usage as the engine records it
@@ -202,5 +207,61 @@ class ConsultResultMappingSpec extends Specification {
             UntrustedText.subprocess(text)
         })
         (reading as AnswerReading.Malformed).reason().excerpt(512)
+    }
+
+    private static final ConsultOption.Law REPLAN =
+    new ConsultOption.Law(UntrustedText.manifest('Return the plan'), new Signal('plan-invalid'))
+
+    private static Stop.DecisionNeeded withLaw(ConsultOption.Law... options) {
+        new Stop.DecisionNeeded(REQUEST.question(), new ConsultOptions(REQUEST.options().gnome(), options as List), null)
+    }
+
+    // FR9 of add-signal-transitions, D16: the choice keeps its origin, so the decision knows the signal it gives
+    def "FR9 of add-signal-transitions: a choice equal to #whose option decides that option with its origin"() {
+        expect:
+        (map(result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"' + chosen + '"}'), withLaw(REPLAN)) as ConsultOutcome.Decided)
+                .chosen() == option
+
+        where:
+        whose | chosen | option
+        "a rule's" | 'Return the plan' | REPLAN
+        "the gnome's" | 'main' | new ConsultOption.Gnome(UntrustedText.agent('main'))
+    }
+
+    // D8 of add-signal-transitions, as amended during task 7.2: the list says which option a text names, the law's first
+    def "FR9 of add-signal-transitions: a choice of a text the gnome and the law both offer decides the law's option"() {
+        given:
+        def repeated = new Stop.DecisionNeeded(REQUEST.question(),
+                new ConsultOptions([
+                    UntrustedText.agent('Return the plan')
+                ] * 2, [REPLAN]), null)
+
+        expect:
+        (map(result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"Return the plan"}'), repeated) as ConsultOutcome.Decided)
+                .chosen() == REPLAN
+    }
+
+    // NFR-S1 of add-signal-transitions: naming the signal is no choice of its option
+    def "NFR-S1 of add-signal-transitions: the name of a rule's signal is none of the options"() {
+        when:
+        def outcome = map(result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"plan-invalid"}'), withLaw(REPLAN))
+
+        then:
+        (outcome as ConsultOutcome.CannotDecide).reason().forLog() ==
+                "consult executor 'claude@built-in' chose 'plan-invalid', which is none of the options the request offered"
+    }
+
+    // NFR-S1 of add-signal-transitions: a choice that names two transitions gives none. The load refuses such a
+    //     law (ArbiterOptionRule); a list built by hand still holds it, and fails closed.
+    def "NFR-S1 of add-signal-transitions: two rules with one option text make the choice of it cannot-decide"() {
+        given:
+        def twin = new ConsultOption.Law(UntrustedText.manifest('Return the plan'), new Signal('split-task'))
+
+        when:
+        def outcome = map(result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"Return the plan"}'), withLaw(REPLAN, twin))
+
+        then:
+        (outcome as ConsultOutcome.CannotDecide).reason().forLog() ==
+                "consult executor 'claude@built-in' chose 'Return the plan', which matches more than one option the request offered"
     }
 }

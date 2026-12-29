@@ -6,6 +6,7 @@ import static com.github.oinsio.gnomish.app.condition.ConditionFixtures.record
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ModelScope
@@ -61,7 +62,7 @@ class ProviderRoundGateClosingSpec extends ProviderRoundGateClosingSpecBase {
 
         where:
         name | outcome
-        'decided' | new ConsultOutcome.Decided(UntrustedText.agent('a'), null, REPORTED, [])
+        'decided' | new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('a')), null, REPORTED, [])
         'cannot decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no option fits'), REPORTED, [])
     }
 

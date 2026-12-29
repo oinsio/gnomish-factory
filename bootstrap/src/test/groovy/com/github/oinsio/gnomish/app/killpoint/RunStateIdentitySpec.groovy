@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.KeptBoxKill
 import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.app.TaskGitFixture
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -13,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -45,10 +47,10 @@ class RunStateIdentitySpec extends Specification implements TakeKillPointWorlds 
 
     private static final Decision REPLY = new Decision('take the second option', null, null, null, DecisionScope.TASK)
 
-    private static final EscalationReport ASKED = new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
+    private static final EscalationReport ASKED = new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), ConsultOptions.ofGnome([
         UntrustedText.agent('a'),
         UntrustedText.agent('b')
-    ])
+    ]))
 
     // Scenario: lifecycle/task-branch-contract / The classifier and a resume read one run
     def "FR15: on #medium a branch #history is #state to the classifier and to the run a resume loads"() {
@@ -103,7 +105,7 @@ class RunStateIdentitySpec extends Specification implements TakeKillPointWorlds 
                 { TakeKillPointWorld w, String m ->
                     end(w, new RecordedOutcome.Escalated(ASKED))
                     w.store.confirmTerminalWrite(w.taskId)
-                    w.store.apply(w.taskId, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
+                    w.store.apply(w.taskId, Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
                 }
             ],
             [

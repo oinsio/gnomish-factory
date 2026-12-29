@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.app.port
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunRefusal
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -37,7 +39,8 @@ class AppliedRunSpec extends Specification {
         where:
         answer | detail
         new RunChange.Unchanged(RUN) | 'changed nothing'
-        new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [])) | 'is still asked'
+        new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([]))) | 'is still asked'
+        new RunChange.Mismatched(new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('retired')))) | 'met a pipeline mismatch'
         new RunChange.Refused(RunRefusal.NO_OUTCOME) | 'was refused NO_OUTCOME'
     }
 }

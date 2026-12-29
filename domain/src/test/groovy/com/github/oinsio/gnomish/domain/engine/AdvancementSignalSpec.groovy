@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -25,8 +26,9 @@ import spock.lang.Specification
  *
  * <p>What a refusal does to the task (the transition-stopped escalation, rows 14 and 18) is task
  * 3.3 and 6.2: here the consumers hold the position, the visit and the counts. The pending signal
- * of a gate (rows 15 and 21's pending branch) is task 7.4's, the mistyped signal line (rows 20 and
- * 23) task 7.3's and 7.5's.
+ * of a gate is held by row 15 and followed by row 21's pending branch ({@code
+ * TaskStatePendingSignalSpec}); a reply's line, mistyped or absent (rows 20, 21 and 23), is read from
+ * its text in {@code DecisionBuilderSignalSpec} and {@code GateReplySpec}.
  *
  * <p>Implements FR2, FR6, FR7, FR8 of add-signal-transitions (task 3.2).
  */
@@ -85,6 +87,18 @@ class AdvancementSignalSpec extends Specification {
         ], new StageExit.ToStage('plan')),
         stage('sign-off', AdvancementMode.MANUAL, [], new StageExit.End())
     ], TransitionLimits.DEFAULTS)
+
+    /** {@link #LAW} with the gate's rule open to the stage too, so a passing round's signal can wait at the gate. */
+    static final PipelineDefinition LAW_WITH_PENDING = new PipelineDefinition('1', LIMITS, LAW.stages().collect {
+        it.name() == 'review-plan'
+        ? stage('review-plan', AdvancementMode.MANUAL, [
+            rule(PLAN_INVALID, 'revise-plan', [
+                SignalSource.HUMAN,
+                SignalSource.STAGE
+            ] as Set)
+        ])
+        : it
+    }, null, [], [], LAW.sideStages(), TransitionLimits.DEFAULTS)
 
     /** {@code count} transitions of {@code rule} since the last human act, {@code lifetime} in the task's life. */
     static TransitionCounts counts(RuleRef rule, int count, int lifetime = count) {
@@ -160,13 +174,13 @@ class AdvancementSignalSpec extends Specification {
         def earlier = counts(REVIEW_REVISION, 4, 9)
 
         expect: 'the chosen position is the target, with the rule and the source stage'
-        Advancement.positionOn(LAW, 'review', NEEDS_REVISION, SignalSource.STAGE, earlier) ==
-                new PositionChoice.Chosen(new Position.AtStage('implement'), new EntryReason(REVIEW_REVISION, SignalSource.STAGE))
-        Advancement.positionOn(LAW, 'review', SIGN, SignalSource.STAGE, earlier) ==
-                new PositionChoice.Chosen(new Position.AtStage('sign-off'), new EntryReason(REVIEW_SIGN, SignalSource.STAGE))
+        Advancement.positionOn(LAW, 'review', NEEDS_REVISION, SignalSource.STAGE, earlier, []) ==
+        new PositionChoice.Chosen(new Position.AtStage('implement'), new EntryReason(REVIEW_REVISION, SignalSource.STAGE))
+        Advancement.positionOn(LAW, 'review', SIGN, SignalSource.STAGE, earlier, []) ==
+        new PositionChoice.Chosen(new Position.AtStage('sign-off'), new EntryReason(REVIEW_SIGN, SignalSource.STAGE))
 
         when:
-        def next = at(new Position.AtStage('review'), earlier).recordSignalledPass(passed(), LAW.findStage('review'), NEEDS_REVISION, LAW, ExecutorVersions.none())
+        def next = at(new Position.AtStage('review'), earlier).recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), LAW.findStage('review'), LAW, ExecutorVersions.none())
 
         then:
         next.position() == new Position.AtStage('implement')
@@ -178,7 +192,7 @@ class AdvancementSignalSpec extends Specification {
 
     def "row 14: a pass with a signal whose #limit limit is spent is refused, naming the limit #value"() {
         expect:
-        Advancement.positionOn(LAW, 'review', signal, source, spent) == new PositionChoice.Refused(rule, limit, value)
+        Advancement.positionOn(LAW, 'review', signal, source, spent, []) == new PositionChoice.Refused(rule, limit, value)
 
         where:
         signal | source | spent || rule | limit | value
@@ -191,7 +205,7 @@ class AdvancementSignalSpec extends Specification {
 
     def "row 14: one transition short of each limit is still chosen"() {
         expect:
-        Advancement.positionOn(LAW, 'review', signal, source, below) instanceof PositionChoice.Chosen
+        Advancement.positionOn(LAW, 'review', signal, source, below, []) instanceof PositionChoice.Chosen
 
         where:
         signal | source | below
@@ -206,10 +220,11 @@ class AdvancementSignalSpec extends Specification {
         def state = at(new Position.AtStage('review'), spent)
 
         when:
-        def next = state.recordSignalledPass(passed(), LAW.findStage('review'), NEEDS_REVISION, LAW, ExecutorVersions.none())
+        def next = state.recordPassAndAdvance(AttemptRecords.signalling(passed(), NEEDS_REVISION), LAW.findStage('review'), LAW, ExecutorVersions.none())
 
         then:
-        next == state.recordUnburnedRound(passed(), ExecutorVersions.none())
+        next == state.recordUnburnedRound(AttemptRecords.signalling(passed(), NEEDS_REVISION), ExecutorVersions.none())
+                .refusing(new RefusedSignal(new EntryReason(REVIEW_REVISION, SignalSource.STAGE), []))
         next.position() == new Position.AtStage('review')
         next.visit() == new StageVisit(4, VisitOpening.ADVANCED)
         next.transitions() == spent
@@ -219,7 +234,7 @@ class AdvancementSignalSpec extends Specification {
 
     // --- Row 15: at stage S --round passed with a signal, manual--> awaiting approval of S ---
 
-    def "row 15: a pass of a manual stage stops at its gate, so the pass transition refuses its signal until the pending signal (task 7.4)"() {
+    def "row 15: a pass of a manual stage stops at its gate, and the pass transition holds its signal there"() {
         given:
         def gate = LAW.findStage('review-plan')
 
@@ -227,10 +242,17 @@ class AdvancementSignalSpec extends Specification {
         Advancement.positionAfter(LAW, gate) == new Position.AwaitingApproval('review-plan')
 
         when:
-        at(new Position.AtStage('review-plan')).recordSignalledPass(passed(), gate, PLAN_INVALID, LAW, ExecutorVersions.none())
+        def next = at(new Position.AtStage('review-plan'), counts(REVIEW_REVISION, 5)).recordPassAndAdvance(AttemptRecords.signalling(passed(), PLAN_INVALID), gate, LAW, ExecutorVersions.none())
 
-        then:
-        thrown(IllegalStateException)
+        then: 'no limit is judged here: the approval, a human act, resets the counts first'
+        next.position() == new Position.AwaitingApproval('review-plan')
+        next.visit() == new StageVisit(4, VisitOpening.ADVANCED)
+        next.transitions() == counts(REVIEW_REVISION, 5)
+        next.pendingSignal() == Optional.of(new PendingSignal(PLAN_INVALID, SignalSource.STAGE, []))
+        next.attemptsUsed() == 0
+        next.consultsUsed() == 0
+        next.attempts()*.visit() == [4]
+        next.attempts()*.signal() == [Optional.of(PLAN_INVALID)]
     }
 
     // --- Row 16: at stage S --round failed verification--> as rows 5 and 6, the signal ignored ---
@@ -256,8 +278,8 @@ class AdvancementSignalSpec extends Specification {
         def earlier = counts(REVIEW_REVISION, 3)
 
         expect:
-        Advancement.positionOn(LAW, 'review', REPLAN, SignalSource.ARBITER, earlier) ==
-                new PositionChoice.Chosen(new Position.AtStage('plan'), new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER))
+        Advancement.positionOn(LAW, 'review', REPLAN, SignalSource.ARBITER, earlier, []) ==
+        new PositionChoice.Chosen(new Position.AtStage('plan'), new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER))
 
         when:
         def run = applied(live(at(new Position.AtStage('review'), earlier)).handle(new RunCommand.ArbiterDecided(decision(REPLAN), LAW)))
@@ -265,47 +287,51 @@ class AdvancementSignalSpec extends Specification {
         then:
         run.context() == CONTEXT.withDecision(decision(REPLAN))
         run.state().position() == new Position.AtStage('plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded(earlier.sinceHumanAct() + [run.state().visit()], 4)
         run.state().transitions().perRule() == [(REVIEW_REVISION): 3, (REVIEW_REPLAN): 1]
     }
 
     // --- Row 18: at stage S --round stopped, the arbiter chose a rule's option, a limit stops it--> parked at S ---
 
-    def "row 18: an arbiter's signal whose limit is spent is refused, and the decision is recorded with the state held"() {
+    def "row 18: an arbiter's signal whose limit is spent is refused, and the decision is recorded with the refusal and the rest of the state held"() {
         given:
         def state = at(new Position.AtStage('review'), counts(REVIEW_REPLAN, 2))
 
         expect:
-        Advancement.positionOn(LAW, 'review', REPLAN, SignalSource.ARBITER, state.transitions()) ==
-                new PositionChoice.Refused(REVIEW_REPLAN, PositionChoice.Limit.RULE, 2)
+        Advancement.positionOn(LAW, 'review', REPLAN, SignalSource.ARBITER, state.transitions(), []) ==
+        new PositionChoice.Refused(REVIEW_REPLAN, PositionChoice.Limit.RULE, 2)
 
         when:
         def run = applied(live(state).handle(new RunCommand.ArbiterDecided(decision(REPLAN), LAW)))
 
         then:
-        run == new TaskRun(CONTEXT.withDecision(decision(REPLAN)), state, null, null, false)
+        run == new TaskRun(CONTEXT.withDecision(decision(REPLAN)), state.refusing(new RefusedSignal(new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER), [])), null, null, false)
     }
 
     // --- Row 19: parked at S --a human replied with a signal, a rule allows human--> at the target ---
 
     // Scenario: pipeline/stage-transitions / A reply after a spent limit lets the rule fire again
     def "row 19: a human's signal is judged after the reset, so a spent rule fires again and counts one"() {
-        given:
+        given: 'a task parked on the spent limit of the rule'
         def spent = counts(REVIEW_REVISION, 5, 8)
+        def state = at(new Position.AtStage('review'), spent)
+        def refused = Advancement.positionOn(LAW, 'review', NEEDS_REVISION, SignalSource.STAGE, spent, []) as PositionChoice.Refused
+        def stopped = TransitionStoppedReport.of(refused, state)
+        def onTheLimit = new TaskRun(CONTEXT, state, new RecordedOutcome.Escalated(stopped), stopped, false)
 
         expect: 'refused against the spent counts, chosen against the reset ones'
-        Advancement.positionOn(LAW, 'review', NEEDS_REVISION, SignalSource.HUMAN, spent) instanceof PositionChoice.Refused
-        Advancement.positionOn(LAW, 'review', NEEDS_REVISION, SignalSource.HUMAN, counts(REVIEW_REVISION, 0, 8)) ==
-                new PositionChoice.Chosen(new Position.AtStage('implement'), new EntryReason(REVIEW_REVISION, SignalSource.HUMAN))
+        Advancement.positionOn(LAW, 'review', NEEDS_REVISION, SignalSource.HUMAN, spent, []) instanceof PositionChoice.Refused
+        Advancement.positionOn(LAW, 'review', NEEDS_REVISION, SignalSource.HUMAN, counts(REVIEW_REVISION, 0, 8), []) ==
+        new PositionChoice.Chosen(new Position.AtStage('implement'), new EntryReason(REVIEW_REVISION, SignalSource.HUMAN))
 
         when:
-        def run = applied(parked(at(new Position.AtStage('review'), spent)).handle(new RunCommand.ReturnWithReply(decision(NEEDS_REVISION), LAW)))
+        def run = applied(onTheLimit.handle(Replies.returned(decision(NEEDS_REVISION), LAW)))
 
         then:
         run.outcome() == null
         run.state().position() == new Position.AtStage('implement')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.HUMAN))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.HUMAN), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded([run.state().visit()], 9)
     }
 
@@ -316,10 +342,10 @@ class AdvancementSignalSpec extends Specification {
         def state = at(new Position.AtStage(stage), counts(REVIEW_REVISION, 2))
 
         expect:
-        Advancement.positionOn(LAW, stage, signal, SignalSource.HUMAN, state.transitions()) == new PositionChoice.NoRule()
+        Advancement.positionOn(LAW, stage, signal, SignalSource.HUMAN, state.transitions(), []) == new PositionChoice.NoRule()
 
         when:
-        def run = applied(parked(state).handle(new RunCommand.ReturnWithReply(decision(signal), LAW)))
+        def run = applied(parked(state).handle(Replies.returned(decision(signal), LAW)))
 
         then:
         run.state() == state.humanDecided()
@@ -342,7 +368,7 @@ class AdvancementSignalSpec extends Specification {
         def position = new Position.AwaitingApproval(gate)
 
         expect:
-        Advancement.afterGate(LAW, LAW.findStage(gate)) == exit
+        Advancement.afterApproval(LAW, gate, Optional.empty()) == new ApprovalTarget.Leads(exit)
 
         when:
         def run = applied(gated(at(position, counts(REVIEW_REVISION, 3))).handle(new RunCommand.Approve(position, LAW)))
@@ -366,52 +392,52 @@ class AdvancementSignalSpec extends Specification {
         def spent = TASK_SPENT
 
         expect:
-        Advancement.positionOn(LAW, 'review-plan', PLAN_INVALID, SignalSource.HUMAN, spent) instanceof PositionChoice.Refused
+        Advancement.positionOn(LAW, 'review-plan', PLAN_INVALID, SignalSource.HUMAN, spent, []) instanceof PositionChoice.Refused
 
         when:
-        def run = applied(gated(at(position, spent)).handle(new RunCommand.ReturnWithReply(decision(PLAN_INVALID), LAW)))
+        def run = applied(gated(at(position, spent)).handle(Replies.returned(decision(PLAN_INVALID), LAW)))
 
         then:
         run.context() == CONTEXT.withDecision(decision(PLAN_INVALID))
         run.outcome() == null
         run.state().position() == new Position.AtStage('revise-plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded([run.state().visit()], 16)
     }
 
     // --- Row 23: awaiting approval of S --a reply with no signal the gate can follow--> awaiting approval of S ---
 
-    def "row 23: a reply at a gate with no signal the law gives a human there is no position, and nothing is written"() {
+    def "row 23: a reply at a gate with a signal the law gives no human there is no position, and nothing is written"() {
         given:
         def run = gated(at(new Position.AwaitingApproval('review-plan')))
 
         expect:
-        signal == null || Advancement.positionOn(LAW, 'review-plan', signal, SignalSource.HUMAN, TransitionCounts.none()) == new PositionChoice.NoRule()
-        run.handle(new RunCommand.ReturnWithReply(decision(signal), LAW)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
+        Advancement.positionOn(LAW, 'review-plan', signal, SignalSource.HUMAN, TransitionCounts.none(), []) == new PositionChoice.NoRule()
+        run.handle(Replies.returned(decision(null), new UnhonouredLine.OfSignal(SignalLine.spell(signal)), LAW)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
 
         where:
-        signal << [null, NEEDS_REVISION, AGAIN]
+        signal << [NEEDS_REVISION, AGAIN]
     }
 
     // --- The refusal of a human's signal, which the reset makes unreachable through the counts alone ---
 
-    def "a refused human signal records the decision and holds the run as it was: #place"() {
+    def "a refused human signal records the decision with the refusal and holds the rest of the run: #place"() {
         given: 'a task limit of zero, which the load checks refuse, is the only way to spend a limit the reset leaves'
         def tight = new PipelineDefinition('1', LIMITS, LAW.stages(), null, [], [], LAW.sideStages(), new TransitionLimits(5, 0))
         def before = factory(at(position))
 
         when:
-        def run = applied(before.handle(new RunCommand.ReturnWithReply(decision(signal), tight)))
+        def run = applied(before.handle(Replies.returned(decision(signal), tight)))
 
         then:
-        run == new TaskRun(CONTEXT.withDecision(decision(signal)), before.state(), before.outcome(), before.lastEscalation(), before.trackerWriteOwed())
+        run == new TaskRun(CONTEXT.withDecision(decision(signal)), before.state().refusing(new RefusedSignal(new EntryReason(rule, SignalSource.HUMAN), [])), before.outcome(), before.lastEscalation(), before.trackerWriteOwed())
 
         where:
-        place | position | signal | factory
-        'parked' | new Position.AtStage('review') | NEEDS_REVISION | { TaskState s ->
+        place | position | signal | rule | factory
+        'parked' | new Position.AtStage('review') | NEEDS_REVISION | REVIEW_REVISION | { TaskState s ->
             parked(s)
         }
-        'at a gate' | new Position.AwaitingApproval('review-plan') | PLAN_INVALID | { TaskState s ->
+        'at a gate' | new Position.AwaitingApproval('review-plan') | PLAN_INVALID | GATE_PLAN_INVALID | { TaskState s ->
             gated(s)
         }
     }

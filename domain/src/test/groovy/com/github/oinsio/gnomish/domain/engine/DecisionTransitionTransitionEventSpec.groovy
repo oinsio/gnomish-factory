@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.TransitionRule
 
 /**
  * NFR-O1 of add-signal-transitions on the engine's decision path (row 17): an arbiter's decision
@@ -20,6 +22,16 @@ class DecisionTransitionTransitionEventSpec extends DecisionTransitionSpecBase {
 
     static final EntryReason AGAIN = new EntryReason(new RuleRef('plan', new Signal('again')), SignalSource.ARBITER)
 
+    /** The pipeline whose law holds the rule of {@link #AGAIN}, as a pickup of the transition reads it (FR15). */
+    static final PipelineDefinition RULED = pipeline(ruled(stage('plan')))
+
+    private static StageDefinition ruled(StageDefinition plan) {
+        new StageDefinition(plan.name(), plan.purpose(), plan.inputs(), plan.outputs(), plan.executor(), plan.instructionsRef(),
+                plan.verify(), plan.limits(), plan.advancement(), plan.allowsProtected(), plan.decisions(), [
+                    new TransitionRule(AGAIN.rule().signal(), 'plan', [AGAIN.source()] as Set, null, null)
+                ], null)
+    }
+
     /** An arbiter whose decision commit lands the signalled transition of {@link #AGAIN} back to plan. */
     ScriptedArbiter signalling() {
         new ScriptedArbiter(persistence) {
@@ -27,7 +39,7 @@ class DecisionTransitionTransitionEventSpec extends DecisionTransitionSpecBase {
                     TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
                         def applied = super.record(taskId, decision, definition)
                         def moved = persistence.entries.last().state.signalled(
-                                new PositionChoice.Chosen(new Position.AtStage('plan'), AGAIN))
+                                new PositionChoice.Chosen(new Position.AtStage('plan'), AGAIN), 1)
                         new TaskRun(applied.context(), moved, null, null, false)
                     }
                 }
@@ -92,17 +104,17 @@ class DecisionTransitionTransitionEventSpec extends DecisionTransitionSpecBase {
         executor.scripted << asks()
         executor.scripted << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
-        new Engine().run(pipeline(stage('plan')), CONTEXT, TaskState.atStart(pipeline(stage('plan'))), WORKSPACE, portsWith(signaller))
+        new Engine().run(RULED, CONTEXT, TaskState.atStart(RULED), WORKSPACE, portsWith(signaller))
         assert taken().size() == 1
         def recorded = signaller.recorded[0]
-        def moved = persistence.entries[0].state.signalled(new PositionChoice.Chosen(new Position.AtStage('plan'), AGAIN))
+        def moved = persistence.entries[0].state.signalled(new PositionChoice.Chosen(new Position.AtStage('plan'), AGAIN), 1)
 
         and: 'the next pickup will pass'
         executor.scripted << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
 
         when: 'a pickup continues from the recorded transition'
-        def outcome = new Engine().run(pipeline(stage('plan')), CONTEXT.withDecision(recorded.decision as Decision), moved,
+        def outcome = new Engine().run(RULED, CONTEXT.withDecision(recorded.decision as Decision), moved,
                 WORKSPACE, portsWith(signaller))
 
         then:

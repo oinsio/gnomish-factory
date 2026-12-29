@@ -3,12 +3,14 @@ package com.github.oinsio.gnomish.status
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -48,7 +50,7 @@ class StatusReportSpec extends Specification {
         def state = StartStates.at('implement')
 
         when: 'a report is built from the state alone'
-        def report = StatusReport.build(context(), state, null, null, [])
+        def report = StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, [])
 
         then: 'currentStage names the stage'
         report.currentStage() == 'implement'
@@ -61,7 +63,7 @@ class StatusReportSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'a report is built'
-        def report = StatusReport.build(context(), state, null, null, [])
+        def report = StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, [])
 
         then: 'currentStage is null'
         report.currentStage() == null
@@ -76,7 +78,7 @@ class StatusReportSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AwaitingApproval('release'), 0, [passedRound()], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'a report is built'
-        def report = StatusReport.build(context(), state, null, null, [])
+        def report = StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, [])
 
         then: 'the position is the gate and currentStage names the stage that passed'
         report.position() == new Position.AwaitingApproval('release')
@@ -97,7 +99,7 @@ class StatusReportSpec extends Specification {
         def ctx = context([decision])
 
         when: 'a report is built'
-        def report = StatusReport.build(ctx, state, null, null, [])
+        def report = StatusReport.build(ctx, state, LawReadings.NOT_READ, null, null, [])
 
         then: 'the state-derived fields pass through unchanged'
         report.taskId() == ctx.taskId()
@@ -118,7 +120,7 @@ class StatusReportSpec extends Specification {
         def ctx = context([first, second])
 
         when: 'a report is built'
-        def report = StatusReport.build(ctx, StartStates.at('implement'), null, null, [])
+        def report = StatusReport.build(ctx, StartStates.at('implement'), LawReadings.NOT_READ, null, null, [])
 
         then: 'lastDecision is the most recent one'
         report.lastDecision() == second
@@ -128,7 +130,7 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / The last escalation and the last decision
     def "resolves lastDecision to null when decisions is empty"() {
         when: 'a report is built with no decisions'
-        def report = StatusReport.build(context(), StartStates.at('implement'), null, null, [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), LawReadings.NOT_READ, null, null, [])
 
         then: 'lastDecision is null'
         report.lastDecision() == null
@@ -138,7 +140,7 @@ class StatusReportSpec extends Specification {
     // no recorded outcome and no escalation
     def "a report built from the state alone has no outcome and no lastEscalation"() {
         when: 'a report is built with nothing recorded beside the state'
-        def report = StatusReport.build(context(), StartStates.at('implement'), null, null, [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), LawReadings.NOT_READ, null, null, [])
 
         then: 'the recorded fields are absent'
         report.outcome() == null
@@ -149,13 +151,13 @@ class StatusReportSpec extends Specification {
     def "surfaces a recorded escalation report on the built StatusReport"() {
         given: 'a state and a recorded escalation report'
         def state = StartStates.at('implement')
-        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
+        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), ConsultOptions.ofGnome([
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
-        ])
+        ]))
 
         when: 'a report is built'
-        def report = StatusReport.build(context(), state, escalation, null, [])
+        def report = StatusReport.build(context(), state, LawReadings.NOT_READ, escalation, null, [])
 
         then: 'the escalation is surfaced and no outcome is invented'
         report.lastEscalation() == escalation
@@ -168,7 +170,7 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / The last escalation and the last decision
     def "surfaces each of the escalation kinds: #escalation.class.simpleName"() {
         expect:
-        StatusReport.build(context(), StartStates.at('implement'), escalation, null, []).lastEscalation() == escalation
+        StatusReport.build(context(), StartStates.at('implement'), LawReadings.NOT_READ, escalation, null, []).lastEscalation() == escalation
 
         and:
         EscalationReport.permittedSubclasses*.simpleName as Set == [
@@ -188,7 +190,7 @@ class StatusReportSpec extends Specification {
     // D7 of add-manual-run; FR6 of make-run-headless: a recorded terminal outcome surfaces on the report
     def "surfaces a recorded outcome on the built StatusReport"() {
         when: 'a report is built with a recorded Completed outcome'
-        def report = StatusReport.build(context(), StartStates.at('implement'), null, new Outcome.Completed(), [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), LawReadings.NOT_READ, null, new Outcome.Completed(), [])
 
         then: 'the outcome is surfaced and no escalation is invented'
         report.outcome() == new Outcome.Completed()
@@ -198,7 +200,7 @@ class StatusReportSpec extends Specification {
     // FR11: attempts is defensively copied and unmodifiable
     def "exposes attempts as unmodifiable"() {
         given: 'a report'
-        def report = new StatusReport('t1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), new Position.AtStage('stage'), 0, [passedRound()], [], null,
+        def report = new StatusReport('t1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), new Position.AtStage('stage'), StageVisit.first(), LawReadings.NO_TRANSITIONS, 0, [passedRound()], [], null,
         UsageSnapshot.EMPTY, null, null, [])
 
         when: 'a caller tries to mutate the exposed list'
@@ -212,7 +214,7 @@ class StatusReportSpec extends Specification {
     def "exposes decisions as unmodifiable"() {
         given: 'a report'
         def decision = new Decision('do it', null, null, null, DecisionScope.TASK)
-        def report = new StatusReport('t1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), new Position.AtStage('stage'), 0, [], [decision], decision,
+        def report = new StatusReport('t1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), new Position.AtStage('stage'), StageVisit.first(), LawReadings.NO_TRANSITIONS, 0, [], [decision], decision,
         UsageSnapshot.EMPTY, null, null, [])
 
         when: 'a caller tries to mutate the exposed list'
@@ -229,10 +231,10 @@ class StatusReportSpec extends Specification {
         def ctx = context()
 
         expect: 'two reports built from equal inputs are equal'
-        StatusReport.build(ctx, state, null, null, []) == StatusReport.build(ctx, state, null, null, [])
+        StatusReport.build(ctx, state, LawReadings.NOT_READ, null, null, []) == StatusReport.build(ctx, state, LawReadings.NOT_READ, null, null, [])
 
         and: 'a differing currentStage makes them unequal'
-        StatusReport.build(ctx, state, null, null, []) !=
-        StatusReport.build(ctx, StartStates.at('other'), null, null, [])
+        StatusReport.build(ctx, state, LawReadings.NOT_READ, null, null, []) !=
+        StatusReport.build(ctx, StartStates.at('other'), LawReadings.NOT_READ, null, null, [])
     }
 }

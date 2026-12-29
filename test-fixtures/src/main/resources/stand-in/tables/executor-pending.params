@@ -45,12 +45,16 @@ poll exit 0
 [transform-scripted]
 # A pollable transform program whose run lives outside its working copy (design D11 of
 # extract-agent-round-runner, task 6.4a): describe lists the role transform alone, with poll
-# (data/executor-describe#transform-poll); each start and poll answers the next line of the spec's
-# `<link>.script` and logs to `<link>.heads` (steps/scripted-verdict.sh), as `[verdict-scripted]`.
+# and signals (data/executor-describe#transform-poll-signals): each start and poll answers the next line
+# of the spec's `<link>.script`, which may be a signal (task 5.4a of add-signal-transitions), and logs
+# to `<link>.heads` (steps/scripted-verdict.sh), as `[verdict-scripted]`. Each start also keeps its
+# request in `<link>.requests` (steps/request-log.sh, task 7.7 of add-signal-transitions).
 * export SCRIPT_FILE @script
 * export HEADS_FILE @heads
-describe result data/executor-describe#transform-poll
+* export REQUESTS_FILE @requests
+describe result data/executor-describe#transform-poll-signals
 describe exit 0
+start run steps/request-log.sh
 start run steps/scripted-verdict.sh
 start exit 0
 poll run steps/scripted-verdict.sh

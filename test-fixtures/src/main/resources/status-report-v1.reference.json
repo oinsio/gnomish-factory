@@ -10,6 +10,15 @@
   },
   "outcome" : null,
   "currentStage" : {
+    "visit" : {
+      "number" : 7,
+      "opening" : "signalled",
+      "rule" : {
+        "stage" : "review",
+        "signal" : "needs-revision"
+      },
+      "source" : "stage"
+    },
     "attemptsUsed" : 1,
     "attempts" : [ {
       "taskId" : "manual-20260716-143502-x7",
@@ -97,6 +106,29 @@
         "byModel" : { }
       } ]
     } ]
+  },
+  "law" : {
+    "type" : "atCommit",
+    "commit" : "7c3f0e9d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d"
+  },
+  "transitions" : {
+    "rules" : [ {
+      "stage" : "review",
+      "signal" : "needs-revision",
+      "count" : 2,
+      "limit" : {
+        "type" : "known",
+        "value" : 5
+      }
+    } ],
+    "task" : {
+      "count" : 2,
+      "limit" : {
+        "type" : "known",
+        "value" : 15
+      }
+    },
+    "lifetime" : 3
   },
   "totals" : {
     "byRole" : {

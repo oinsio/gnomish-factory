@@ -16,10 +16,12 @@ import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
@@ -28,8 +30,10 @@ import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.UnhonouredLine
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -75,7 +79,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
     static final EscalationReport EARLIER = new EscalationReport.AttemptsExhausted(3)
     static final EscalationReport LATER = new EscalationReport.AttemptsExhausted(5)
     static final EscalationReport QUESTION = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'),
-    [UntrustedText.agent('yes')])
+    ConsultOptions.ofGnome([UntrustedText.agent('yes')]))
     static final Decision REPLY = new Decision('ship it', 'implement', 'alice', Instant.parse('2026-12-18T10:00:00Z'),
     DecisionScope.TASK)
     static final RecordedOutcome ABORTED = new RecordedOutcome.Aborted('PROJ-1/implement/0', UntrustedText.subprocess('disk full'))
@@ -231,11 +235,12 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
 
         where:
         event | start | recorded | command | lifecycle
-        'a reply on an escalation' | atStage() | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION) | TaskLifecycleEvent.RESUMED
+        'a reply on an escalation' | atStage() | new RecordedOutcome.Escalated(QUESTION) | Replies.returned(REPLY, RuleFreeLaw.DEFINITION) | TaskLifecycleEvent.RESUMED
         'a bare return of a spent limit' | atStage() | new RecordedOutcome.Escalated(EARLIER) | new RunCommand.ReturnWithoutReply() | TaskLifecycleEvent.RESUMED
         'a bare return of an abort' | atStage() | ABORTED | new RunCommand.ReturnWithoutReply() | TaskLifecycleEvent.RESUMED
         "an arbiter's decision" | atStage() | null | new RunCommand.ArbiterDecided(REPLY, RuleFreeLaw.DEFINITION) | TaskLifecycleEvent.RESUMED
         'an approval' | atGate() | new RecordedOutcome.Paused('implement') | new RunCommand.Approve(GATE, PIPELINE) | TaskLifecycleEvent.APPROVED
+        'a reply that approves a gate' | atGate() | new RecordedOutcome.Paused('implement') | Replies.returned(REPLY, PIPELINE) | TaskLifecycleEvent.RESUMED
         'an escalated outcome' | atStage() | null | end(new RecordedOutcome.Escalated(EARLIER)) | TaskLifecycleEvent.ESCALATED
         'a paused outcome' | atGate() | null | end(new RecordedOutcome.Paused('implement')) | TaskLifecycleEvent.PAUSED
         'a completed outcome' | atStage() | null | end(new RecordedOutcome.Completed()) | TaskLifecycleEvent.COMPLETED
@@ -354,15 +359,15 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
                     'a reply on an outcome that is no escalation',
                     atStage(),
                     ABORTED,
-                    new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION),
+                    Replies.returned(REPLY, RuleFreeLaw.DEFINITION),
                     ResumedWriteRefusedException,
                     'records the outcome Aborted'
                 ],
                 [
-                    'a reply at a gate',
+                    'a reply at a gate whose signal line gives no signal',
                     atGate(),
                     new RecordedOutcome.Paused('implement'),
-                    new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION),
+                    Replies.returned(REPLY, new UnhonouredLine.OfSignal('Signal: go-back'), PIPELINE),
                     ResumedWriteRefusedException,
                     'records the outcome Paused'
                 ],
@@ -395,6 +400,39 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
         mediumName << ['host', 'objects']
     }
 
+    // FR15 of add-signal-transitions: the reply is recorded nowhere, and the tip stays the park it was
+    def "FR15: a #act of a gate whose stage left the law lands nothing on the #mediumName medium and is answered as the mismatch"() {
+        given:
+        initial = atGate()
+        def medium = mediumName == 'host' ? host() : objects()
+        medium.repository().apply(TASK, end(new RecordedOutcome.Paused('implement')))
+        def head = rev(medium, HEAD)
+
+        expect:
+        medium.repository().apply(TASK, command) ==
+                new RunChange.Mismatched(new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('implement'))))
+        rev(medium, HEAD) == head
+        rev(medium, REGISTER) == head
+
+        where:
+        [mediumName, act, command] << [
+            ['host', 'objects'],
+            [
+                [
+                    'bare approval',
+                    new RunCommand.Approve(GATE, WITHOUT_GATE)
+                ],
+                [
+                    'reply',
+                    Replies.returned(REPLY, WITHOUT_GATE)
+                ]
+            ]
+        ].combinations().collect { m, row -> [m] + row }
+    }
+
+    /** A law the stage of the gate left. */
+    static final PipelineDefinition WITHOUT_GATE = new PipelineDefinition('1', PIPELINE.stages().last().limits(), [PIPELINE.stages().last()])
+
     // Scenario: git/git-task-persistence / An event is decided on the commit it replaces
     def "FR14: on the #mediumName medium an event is decided on the commit the write reads, not on the caller's earlier read"() {
         given: 'a parked task a caller has read'
@@ -404,7 +442,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
         def callersRead = record(medium).run(state(medium))
 
         and: 'another writer returns the task with a reply, moving the branch'
-        medium.repository().apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
+        medium.repository().apply(TASK, Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
         def moved = rev(medium, HEAD)
 
         expect: 'the run the caller read would have admitted a bare return'
@@ -437,7 +475,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
             held.apply(TASK, new RunCommand.ReturnWithoutReply())
         }
         gate.awaitRead()
-        free.apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
+        free.apply(TASK, Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
         def landed = gitOutput(origin, 'rev-parse', HEAD)
         gate.release()
         def loss = outcomeOf(heldRun)
@@ -542,7 +580,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
     }
 
     // Scenario: git/git-task-persistence / Both media land the same documents for one event
-    def "FR14: on the #mediumName medium an approval and a bare return each write their INFO line after the commit"() {
+    def "FR14: on the #mediumName medium an approval (#approval) and a bare return each write their INFO line after the commit"() {
         given:
         initial = atGate()
         def medium = mediumName == 'host' ? host() : objects()
@@ -551,7 +589,7 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
         def returns = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when: 'the gate opens, the next stage parks, and the task is returned'
-        medium.repository().apply(TASK, new RunCommand.Approve(GATE, PIPELINE))
+        medium.repository().apply(TASK, command)
         medium.repository().apply(TASK, end(new RecordedOutcome.Escalated(EARLIER)))
         medium.repository().apply(TASK, new RunCommand.ReturnWithoutReply())
 
@@ -568,7 +606,24 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
         returns?.detach()
 
         where:
-        mediumName << ['host', 'objects']
+        mediumName | approval | command
+        'host' | 'bare' | new RunCommand.Approve(GATE, PIPELINE)
+        'objects' | 'bare' | new RunCommand.Approve(GATE, PIPELINE)
+        'host' | 'with a reply' | Replies.returned(REPLY, PIPELINE)
+        'objects' | 'with a reply' | Replies.returned(REPLY, PIPELINE)
+    }
+
+    // Design D16 of add-signal-transitions: away from a gate the decision commit has no line of its own
+    def "FR14: a reply on an escalation writes no approval line"() {
+        given:
+        initial = atStage()
+        def medium = objects()
+        medium.repository().apply(TASK, end(new RecordedOutcome.Escalated(QUESTION)))
+
+        expect:
+        LogCaptureSupport.capture(CheckpointApprovalCheck, Level.INFO) {
+            medium.repository().apply(TASK, Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
+        }.isEmpty()
     }
 
     def "FR14: an aborted outcome on the object medium carries the registered state.json, not a range above it"() {

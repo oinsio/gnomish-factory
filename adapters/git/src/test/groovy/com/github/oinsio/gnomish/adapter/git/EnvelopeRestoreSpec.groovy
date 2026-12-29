@@ -57,7 +57,7 @@ class EnvelopeRestoreSpec extends Specification implements BareGitRepoFixture, R
         git.calls(['clean'])*.argv == [
             [
                 'clean',
-                '-fdq',
+                '-fdxq',
                 '--',
                 '.gnomish-task',
                 ':(exclude).gnomish-task/decisions'
@@ -149,13 +149,62 @@ class EnvelopeRestoreSpec extends Specification implements BareGitRepoFixture, R
         def git = new ScriptedGit().answer(['status'], answer)
 
         expect:
-        new EnvelopeRestore(git, WORKTREE).uncommittedEdits().class == expected
+        new EnvelopeRestore(git, WORKTREE).uncommittedEdits(PathPermit.none()).class == expected
 
         where:
         outcome | answer || expected
         'clean' | GitCommandResult.of(0, '', '') || RangeVerdict.Clean
-        'an edit' | GitCommandResult.of(0, ' M .gnomish-task/task.json\n', '') || RangeVerdict.Violated
+        'an edit' | GitCommandResult.of(0, ' M .gnomish-task/task.json\0', '') || RangeVerdict.Violated
         'a failed status' | GitCommandResult.of(128, '', 'fatal: no') || RangeVerdict.CannotVerify
         'a status cut short' | GitCommandResult.of(0, '', '', Termination.INTERRUPTED) || RangeVerdict.CannotVerify
+    }
+
+    // FR5 of add-signal-transitions (design D22): the round's own answer file is the one path permitted
+    def "FR5: the working-tree half permits exactly the path it is given — #shape"() {
+        given:
+        def git = new ScriptedGit().answer(['status'], 0, entries.collect {
+            it + '\0'
+        }.join(''))
+
+        when:
+        def verdict = new EnvelopeRestore(git, WORKTREE).uncommittedEdits(PathPermit.only('.gnomish-task/decisions/own.json'))
+
+        then:
+        verdict instanceof RangeVerdict.Clean == refused.isEmpty()
+        refused.isEmpty() || (verdict as RangeVerdict.Violated).reason().forLog() ==
+                '.gnomish-task/ was modified by the gnome in the working tree: ' + refused.join(', ')
+
+        where:
+        shape | entries || refused
+        'untracked' | [
+            '?? .gnomish-task/decisions/own.json'
+        ] || []
+        'staged' | [
+            'A  .gnomish-task/decisions/own.json'
+        ] || []
+        'the name of another round\'s file' | [
+            '?? .gnomish-task/decisions/other.json'
+        ] || [
+            '.gnomish-task/decisions/other.json'
+        ]
+        'ignored' | [
+            '!! .gnomish-task/decisions/own.json',
+            '!! .gnomish-task/planted.txt'
+        ] || [
+            '.gnomish-task/planted.txt'
+        ]
+        'beside two edits' | [
+            ' M .gnomish-task/state.json',
+            '?? .gnomish-task/decisions/own.json',
+            '?? .gnomish-task/x y.txt'
+        ] || [
+            '.gnomish-task/state.json',
+            '.gnomish-task/x y.txt'
+        ]
+        'a file under a directory of that name' | [
+            '?? .gnomish-task/decisions/own.json/x'
+        ] || [
+            '.gnomish-task/decisions/own.json/x'
+        ]
     }
 }

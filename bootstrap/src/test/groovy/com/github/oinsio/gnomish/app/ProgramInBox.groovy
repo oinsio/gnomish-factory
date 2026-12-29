@@ -69,8 +69,8 @@ final class ProgramInBox {
     }
 
     static ExecutorRequest request() {
-        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform('build it'),
-                JsonNodeFactory.instance.objectNode(), ProgramBounds.DEFAULTS.hints(), [], null)
+        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform('build it', []),
+        JsonNodeFactory.instance.objectNode(), ProgramBounds.DEFAULTS.hints(), [], null)
     }
 
     static TimeEquipment realTime() {

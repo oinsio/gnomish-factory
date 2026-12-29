@@ -21,10 +21,10 @@ class RecordedConsultSpec extends Specification {
     static final Denial SECOND = new Denial(new Finding('egress denied: npmjs.org', 'npmjs.org', null), new DenialIdentity('start-2', '1'))
     static final ExecutorUsage USAGE =new ExecutorUsage(null, [], ['opus': new ModelUsage(new TokenUsage(1, 2, 0, 0), null)])
     static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(UntrustedText.agent('Keep it?'),
-    [
+    ConsultOptions.ofGnome([
         UntrustedText.agent('keep it'),
         UntrustedText.agent('remove it')
-    ])
+    ]))
 
     // FR5, D12: every live outcome kind maps onto its recorded kind with its texts, the usage dropped
     def "the #live.class.simpleName outcome is recorded as #recorded.class.simpleName with its texts"() {
@@ -33,10 +33,10 @@ class RecordedConsultSpec extends Specification {
 
         where:
         live || recorded
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), USAGE, []) ||
-        new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'))
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), null, USAGE, []) ||
-        new RecordedConsult.Decided(UntrustedText.agent('keep it'), null)
+        new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'), USAGE, []) ||
+        new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'))
+        new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), null, USAGE, []) ||
+        new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), null)
         new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE, []) ||
         new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))
         new ConsultOutcome.CannotConsult(UntrustedText.factory('down'), USAGE, []) ||
@@ -58,7 +58,7 @@ class RecordedConsultSpec extends Specification {
 
         where:
         live << [
-            new ConsultOutcome.Decided(UntrustedText.agent('keep it'), null, USAGE, [FIRST, SECOND]),
+            new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), null, USAGE, [FIRST, SECOND]),
             new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE, [FIRST, SECOND]),
             new ConsultOutcome.CannotConsult(UntrustedText.factory('down'), USAGE, [FIRST, SECOND])
         ]
@@ -110,7 +110,7 @@ class RecordedConsultSpec extends Specification {
             new RecordedConsult(' ', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('x')), [])
         }
         'RecordedConsult.Decided.chosen' | {
-            new RecordedConsult.Decided(UntrustedText.agent(' '), null)
+            new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent(' ')), null)
         }
         'RecordedConsult.CannotDecide.reason' | {
             new RecordedConsult.CannotDecide(UntrustedText.agent(''))

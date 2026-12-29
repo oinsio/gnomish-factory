@@ -1,12 +1,16 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -28,10 +32,10 @@ class ConsultDenialsRenderSpec extends Specification {
     ]
 
     private static EscalationReport.DecisionNeeded asked(RecordedConsult.Outcome outcome, List<Denial> denials) {
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([
             UntrustedText.agent('A'),
             UntrustedText.agent('B')
-        ], [
+        ]), [
             new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, outcome, denials)
         ])
     }
@@ -43,8 +47,8 @@ class ConsultDenialsRenderSpec extends Specification {
         def bare = asked(outcome, [])
 
         expect: "the tracker's park comment"
-        EscalationParkComment.compose(refused, DECISIONS, '') == EscalationParkComment.compose(bare, DECISIONS, '')
-        !EscalationParkComment.compose(refused, DECISIONS, '').contains('pypi.org')
+        EscalationParkComment.compose(refused, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, DECISIONS, '') == EscalationParkComment.compose(bare, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, DECISIONS, '')
+        !EscalationParkComment.compose(refused, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, DECISIONS, '').contains('pypi.org')
 
         and: 'the stop render and the status case on every plane'
         ReportPlane.values().every { plane ->
@@ -57,7 +61,7 @@ class ConsultDenialsRenderSpec extends Specification {
         outcome << [
             new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')),
             new RecordedConsult.CannotConsult(UntrustedText.factory('environment: box not created')),
-            new RecordedConsult.Decided(UntrustedText.agent('A'), null)
+            new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('A')), null)
         ]
     }
 }

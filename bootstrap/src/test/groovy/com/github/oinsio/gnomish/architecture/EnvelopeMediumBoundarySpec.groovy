@@ -53,6 +53,9 @@ class EnvelopeMediumBoundarySpec extends Specification {
      * <ul>
      *   <li>{@code TaskWorktreeManager} — {@code isDirectory} on the worktree path before
      *       registration;
+     *   <li>{@code RoundStaging} — {@code isDirectory} on the state directory, since git refuses to
+     *       stage a path that matches nothing; it reads no file there and judges nothing by it
+     *       (add-signal-transitions, design D22 as amended);
      *   <li>{@code DirectoryWorkspace} — {@code isDirectory} on the workspace root;
      *   <li>{@code WorktreeJanitor} — {@code isDirectory}/{@code list} over workspace roots;
      *   <li>{@code WorktreeActivity} — {@code walk} under one workspace for its newest file's
@@ -68,6 +71,7 @@ class EnvelopeMediumBoundarySpec extends Specification {
      * </ul>
      */
     private static final List<String> NON_ENVELOPE_READERS = [
+        'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/RoundStaging.java',
         'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/TaskWorktreeManager.java',
         'application/src/main/java/com/github/oinsio/gnomish/app/AdHocTaskSynthesizer.java',
         'application/src/main/java/com/github/oinsio/gnomish/app/project/FactoryHome.java',

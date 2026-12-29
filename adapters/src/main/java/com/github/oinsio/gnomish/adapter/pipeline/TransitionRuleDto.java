@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * on:
  *   needs-revision:
  *     goto: implement
- *     by: [stage, arbiter]       # stage | arbiter | human
+ *     by: [stage, arbiter]       # stage | arbiter | human; arbiter needs the stage's decisions:
  *     limit: 3                   # optional
  *     option: "Send it back"     # required exactly when by lists arbiter
  * }</pre>

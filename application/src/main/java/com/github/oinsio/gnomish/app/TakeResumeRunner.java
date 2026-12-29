@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Two resume entry points mirror the two shapes a park can be resumed from (design D3): {@link
  * #resumeWithoutDecision} for a tip whose outcome is {@code null} — never recorded, or consumed by
  * the approval or the resumed write that preceded the call — no decision involved; {@link
- * #resumeDecided} for an {@code ESCALATION} return, from a context the caller's
+ * #resumeDecided} for an {@code ESCALATION} return or a gate opened with a reply, from a context the caller's
  * {@link #appendDecision} has already committed when there was a reply to commit, from the run
  * that write applied, as {@link EscalationResume#resume} continues from its own (design D17 of
  * model-task-run-aggregate).
@@ -32,11 +33,11 @@ import org.jspecify.annotations.Nullable;
  * <p>Kept in sync with {@link TakeContainerResumeRunner}: both resolve the resumed law binding
  * through {@link ResumeLawBinding} (pinned-ref tip resolution) before building their execution
  * tail — the current tip of the pinned base ref, narrow-fetched or read locally, parking or
- * releasing the claim exactly alike on the two failure branches. The two outcome-clearing writes a
- * reply-less continuation needs — the approval of a gate and the resumed write — are not part of
- * this pair: they live in the shared seam, {@link ResumeMechanics#approveCheckpoint} and {@link
- * ResumeMechanics#resumeFrom}, implemented once per medium by {@link HostResumeMechanics} and
- * {@link ContainerResumeMechanics} (design D6 of make-checkpoint-gate-durable).
+ * releasing the claim exactly alike on the two failure branches.
+ * Neither end decides how a gate opens or an outcome is consumed: {@link #approveCheckpoint} hands the
+ * recorded run and the reply to {@link CheckpointApproval}, the one owner for both media, and the
+ * resumed write of a return with no reply is {@link ResumeMechanics#resumeFrom} (design D6 of
+ * make-checkpoint-gate-durable; design D12 of add-signal-transitions).
  *
  * <p>Implements FR9, FR12, D3 of add-tracker-port; FR12, D13 of add-base-ref-resolution; FR9 of
  * add-project-registry.
@@ -164,12 +165,30 @@ final class TakeResumeRunner {
         var taskRepository = git.store().taskRepository(clone);
         // FR18 of supervise-daemon-loops-and-embed-dashboard: the decision stamp reads the run
         // assembly's one time source, the root's.
-        var decision = ResumeDecisionCommit.decisionFor(
+        var answer = ResumeDecisionCommit.answerFor(
                 finalState,
                 bootstrap.outcome(),
                 bootstrap.context(),
                 text,
+                definition,
                 assembly.timeEquipment().clock().instant());
-        return taskRepository.apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(decision, definition));
+        return taskRepository.apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(answer, definition));
+    }
+
+    /**
+     * Opens the gate the branch is held at, through {@link CheckpointApproval#approve}: the approval, with
+     * the tracker reply {@code reply} recorded by the same commit when there is one (FR3 of
+     * make-checkpoint-gate-durable; FR10, FR11 of add-signal-transitions).
+     *
+     * @return the answer of {@link CheckpointApproval#approve}: applied, or mismatched when the law lost
+     *     what the gate needs
+     */
+    RunChange approveCheckpoint(ResumeBootstrap bootstrap, PipelineDefinition definition, Optional<String> reply) {
+        return CheckpointApproval.approve(
+                git.store().taskRepository(clone),
+                bootstrap.run(bootstrap.recorded().stateOrStart(definition)),
+                definition,
+                reply.map(text -> GateReply.fromTracker(
+                        text, assembly.timeEquipment().clock().instant())));
     }
 }

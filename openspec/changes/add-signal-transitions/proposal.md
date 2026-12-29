@@ -23,7 +23,7 @@ touch requirements this change modifies and are layered on it (see "Impact").
 
 - **ADDED** transition rules in the pipeline law: stage, signal, who may give it, target stage,
   limit, and for the arbiter the option text it is offered.
-- **ADDED** side stages: stages off the main line, entered only by a transition, each with a
+- **ADDED** side stages: stages off the main line, entered by a transition or by the exit of another side stage, each with a
   declared exit.
 - **ADDED** load checks that refuse a pipeline with an unreachable stage, a stage with no way to
   the end, a signal with no rule, an unbounded cycle, or a required input with no producer on some
@@ -55,7 +55,10 @@ touch requirements this change modifies and are layered on it (see "Impact").
   transition section and its load checks.
 - `pipeline/stage-engine`: advancement on a pass that carries a signal; a seventh escalation kind;
   the return rule admits a reply at a gate.
-- `cli/manual-run`: `run --resume --decision` is accepted at a gate.
+- `cli/manual-run`: `run --resume --decision` is accepted at a gate; a pipeline mismatch parks
+  the task and exits 10, where it was an internal error.
+- `tracker/tracker-port`: replies are collected from the factory's first park after the last
+  ack, never from the start of the thread.
 - `tracker/tracker-take`: a returned checkpoint reads its reply, and one with a mistyped signal is
   parked again.
 - `pipeline/decision-arbiter`: options the law attaches to a signal.
@@ -105,6 +108,43 @@ touch requirements this change modifies and are layered on it (see "Impact").
   `ResumeMechanics`, or that takes up NG2 of `model-task-run-aggregate`. If the reply has to widen
   `TakeLoadedBranchRoutes.resumeAtGate`, the condition is met here and a preparatory task replaces
   this non-goal.
+- NG11: the attempt limit in the status document. `make-run-headless` withdrew
+  `currentStage.attemptLimit` because nothing filled it, and it is the same kind of value as the
+  transition limits: a limit of the law beside a recorded count. This change gives the status a
+  reading of the law (design D21) and shows only the transition limits through it. Pickup
+  condition: the change that next changes how the attempt limit is resolved (`AutonomyLimits`) or
+  shown to the operator.
+- NG12: binding a returned task's definition from the tip of its pinned ref. The stable
+  requirement "Configuration binds in two tiers" of `pipeline/pipeline-config` promises
+  it, and the code runs a returned task under the definition its command loaded at startup
+  (design D21, verified 2026-12-26). The defect predates this change: it is NG4 of
+  `introduce-take-order` and the open question "Resume rebinding of the definition" of
+  `add-pipeline-routing`. This change makes it matter more, since the rules and limits a returned
+  task follows now come from that definition. It is not fixed here: the fix changes both resume
+  pairs and the park of a law that fails to load at a resume, which is an initiative of its own.
+  Pickup condition: the change that settles that open question, or the first task returned on a
+  base other than the default branch in a pipeline that declares a transition rule.
+- NG13: a tracker record for a return that carried no reply. A bare approval writes no ack, so a
+  comment a human posts while the next stage runs is collected as a reply at the next return
+  (design D26). The same holds for a reply to a park that `take` reads no reply on, such as an
+  `INFRA` park at a stage: it stays unacknowledged and is collected at the next return that
+  reads one. The defect predates this change for the return of an escalation. Closing it
+  needs a new marker kind and a new port operation. Pickup condition: the change that next adds
+  a marker kind to the tracker port, or the first recorded decision that was such a comment.
+- NG14: resetting the working counts when a human returns a task the abort fuse parked. The
+  branch records an abort the same way whether the factory or a human returned the task, so
+  the return resets nothing (design D6 as amended). Pickup condition: the first task parked by
+  a spent transition limit whose counts were raised before a park of the abort fuse, or the
+  change that records on the branch who returned an aborted task.
+- NG15: decision numbers in the briefing's Decisions section. The entry section names the
+  decision that overruled an entry decision by its number, and the Decisions section prints
+  none, so the gnome cannot match the two (design D13 as amended). Pickup condition: the change
+  that next edits the Decisions section of the briefing.
+- NG16: a bound on the findings kept for past transitions. Each transition since the last human
+  act keeps its findings whole in the state file, though the no-progress exit needs only the
+  fingerprint and the level of a past firing. The answer's bounds and the task limit bound the
+  file, at tens of megabytes in the worst case. Pickup: the first state file above one megabyte
+  seen in a run, or the change that next edits the record of transitions.
 
 ## Users & Scenarios
 
@@ -155,7 +195,9 @@ touch requirements this change modifies and are layered on it (see "Impact").
 - FR15: a recorded transition or gate target whose rule the law no longer holds SHALL park the
   task as a pipeline mismatch.
 - FR16: the status document and the tracker reports SHALL show the visit, the transitions taken
-  and the counts.
+  and the counts against their limits, and at a gate the stage an approval leads to. The limits
+  and that stage SHALL be read from the task's law, and a law that cannot be read SHALL leave the
+  recorded facts shown.
 - FR17: the conformance kit SHALL exercise the `signal` answer.
 
 ### Non-Functional: Reliability
@@ -201,7 +243,15 @@ touch requirements this change modifies and are layered on it (see "Impact").
 ## Success Metrics
 
 - M1: each of the five load checks has a scenario with its error text, and a 30-stage pipeline
-  with 60 rules loads in under 50 ms on the reference machine.
+  with 60 rules loads in under 50 ms on the reference machine, in a warmed JVM. The metric
+  bounds what the checks of this change add, so the condition leaves out the start of the JVM.
+  Measured in task 12.2 (Apple M4 Max, JDK 25.0.3, `PipelineLoader.load`, 26 main-line and 4
+  side stages, 60 rules, three processes of 1500 loads, the second half counted): the median is
+  5.9 to 7.0 ms and the 95th percentile 6.8 to 9.5 ms. The same 30 stages with no rule take 6.6
+  to 7.0 ms, so the rules add no time that can be measured. Pipelines of 15, 30, 60 and 120
+  stages take about 3.7, 6.4, 12.8 and 26.8 ms, which is linear (NFR-P1). The first load of a
+  new process takes 440 to 520 ms with the rules and 410 to 490 ms without them. That cost
+  stood before this change and was not profiled.
 - M2: every row of the state table in `design.md` has a scenario, and every forbidden pair has one.
 - M3: the kill-point matrix gains one row per new kill window, each with a second recovery pass
   that changes nothing.
@@ -218,7 +268,7 @@ None.
 
 - Modules: `:domain` (pipeline rules, engine), `:executor-contract` (answer kind, schema),
   `:adapters` (pipeline loader), `:adapters:agent` (Claude answer schema, briefing),
-  `:adapters:git` (state mapper), `:application` (resume routes, status), `:bootstrap`
+  `:adapters:git` (state mapper, the status reader), `:application` (resume routes, status, which now reads the task's law), `:bootstrap`
   (conformance kit, architecture specs), `docs/`.
 - The executor contract's answer vocabulary grows by one kind: a minor version of the contract.
 - Layered deltas: `enforce-artifact-contracts` modifies "Outcome and report model" and "Artifact

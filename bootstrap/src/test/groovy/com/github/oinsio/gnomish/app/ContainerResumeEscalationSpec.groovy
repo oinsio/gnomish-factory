@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
@@ -10,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.testfixtures.logging.AllowsUnexpectedLogEvents
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -24,7 +26,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
 
     private static final EscalationReport QUESTION =
-    new EscalationReport.DecisionNeeded(UntrustedText.agent('how?'), [UntrustedText.agent('a')])
+    new EscalationReport.DecisionNeeded(UntrustedText.agent('how?'), ConsultOptions.ofGnome([UntrustedText.agent('a')]))
 
     private void recordEscalated(String taskId, EscalationReport report = QUESTION) {
         repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
@@ -88,10 +90,11 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
         docker.runs.isEmpty()
     }
 
-    // FR9 of make-run-headless; FR4 of make-checkpoint-gate-durable: a --decision over a task at a
-    // gate is a usage error naming the conflict, raised after task.json and state.json are read and
-    // before any branch write or box.
-    def "a --decision over a task paused at a gate is a usage error that writes nothing"() {
+    // Row 23 of add-signal-transitions: a gate reads a --decision, and one whose signal line gives no
+    // signal is a usage error naming the line, before any branch write or box. The one warning is
+    // CheckpointApprovalReplySpec's subject.
+    @AllowsUnexpectedLogEvents(reason = 'the warning naming the refused line is pinned by CheckpointApprovalReplySpec')
+    def "a --decision whose signal is mistyped over a task paused at a gate is a usage error that writes nothing"() {
         given:
         repository.createTask(context('T-PAUSED-D'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitStateAtGate('T-PAUSED-D')
@@ -99,13 +102,13 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
         def tipBefore = tipOf('T-PAUSED-D')
 
         when:
-        resume('T-PAUSED-D', 'no question was asked', sink())
+        resume('T-PAUSED-D', 'Signal: go-back', sink())
 
         then:
         def e = thrown(UsageException)
         e.message.contains('--decision')
         e.message.contains('T-PAUSED-D')
-        e.message.contains("awaiting approval after stage 'build'")
+        e.message.contains("'Signal: go-back'")
 
         and:
         tipOf('T-PAUSED-D') == tipBefore

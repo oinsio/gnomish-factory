@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -23,6 +24,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -100,11 +102,11 @@ class StateDirectoryWritersSpec extends Specification implements BareGitRepoFixt
         when: 'a round, a park answered by a decision, a round at the gate approved, a park continued without a reply'
         round(StartStates.at('review'), 0, 1)
         repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
+                new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), ConsultOptions.ofGnome([
                     UntrustedText.agent('a'),
                     UntrustedText.agent('b')
-                ]))), TrackerWrite.OWED))
-        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('a', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
+                ])))), TrackerWrite.OWED))
+        repository.apply(TASK, Replies.returned(new Decision('a', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         round(gate, 1, 1)
         repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gate, FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         repository.apply(TASK, new RunCommand.Approve(new Position.AwaitingApproval('implement'), gated))

@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
@@ -57,7 +58,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         when:
         def events = capture {
-            repository.apply(TASK_ID, new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
+            repository.apply(TASK_ID, Replies.returned(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
 
         then:
@@ -208,7 +209,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         where:
         event | command
-        'resumed' | new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION)
+        'resumed' | Replies.returned(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION)
         'resumed' | new RunCommand.ReturnWithoutReply()
         'resumed' | new RunCommand.ArbiterDecided(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION)
         'approved' | new RunCommand.Approve(new Position.AwaitingApproval('work'), null)

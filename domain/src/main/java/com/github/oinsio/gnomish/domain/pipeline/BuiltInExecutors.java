@@ -16,7 +16,7 @@ import java.util.List;
  * ({@link #CHECK_NAMES}). Each built-in's own {@code NAME} constant refers to its constant here.
  *
  * <p>Implements FR1, FR13 of migrate-verify-to-executor-contract; FR14 of extract-agent-round-runner;
- * FR3 of harden-verification-integrity.
+ * FR3 of harden-verification-integrity; FR5 of add-signal-transitions.
  */
 public final class BuiltInExecutors {
 
@@ -52,6 +52,17 @@ public final class BuiltInExecutors {
      * this list.
      */
     public static final List<ExecutorRole> COMMAND_ROLES = List.of(ExecutorRole.TRANSFORM);
+
+    /**
+     * Whether the {@link #COMMAND} built-in can answer a round with a signal (design D24 of
+     * add-signal-transitions): no, because a command round writes no answer. Its one statement, read by
+     * the load rule {@link StageSignalExecutorRule}, which refuses a {@code command} stage that holds a
+     * rule by the stage, and by the built-in's own describe, which maps it onto the contract's capability
+     * {@code signals}. It is a flag and not a list beside {@link #COMMAND_ROLES}: signals are the one
+     * capability a rule of the domain asks about, so a list would need a type of one constant. {@code
+     * ExecutorRegistryEntrySpec} pins the real entry's describe to this statement.
+     */
+    public static final boolean COMMAND_GIVES_SIGNALS = false;
 
     /**
      * The agent entry an {@code agent-cli} executor block resolves to (design D12 of

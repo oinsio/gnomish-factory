@@ -51,12 +51,19 @@ public interface Tracker extends ConditionTracker {
     TrackerTask fetchTask(TaskRef ref);
 
     /**
-     * Returns human reply comments posted after the factory's last decision ack, in posting
-     * order. Empty means no new reply since the last {@link #acknowledgeDecision(TaskRef,
-     * String)} — a stale reply must never resurface after an ack (FR12).
-     * <p>Implements FR12 of add-tracker-port.
+     * Returns the human's replies, in posting order: the human comments posted after the first
+     * {@link #park(TaskRef, ParkReason, String)} that follows the factory's last {@link
+     * #acknowledgeDecision(TaskRef, String)}, or after the task's first park when it holds no ack.
+     *
+     * <p>A comment before that park answers nothing, because the factory had not turned to a human
+     * yet: a comment older than the first park, and one posted while the task runs between an ack
+     * and the next park, are never returned. A task that was never parked has no reply. The first
+     * park is the anchor and not the last one: a reply the factory left unacknowledged is followed
+     * by a second park, and the next return must still find it. A stale reply never resurfaces after
+     * an ack (FR12). The rule is the adapter's alone, since callers compare no times.
+     * <p>Implements FR12 of add-tracker-port; FR10, FR11 of add-signal-transitions.
      * @param ref the task's canonical identity; never null
-     * @return replies since the last ack, in posting order, possibly empty; never null
+     * @return the replies, in posting order, possibly empty; never null
      */
     List<HumanReply> collectDecisions(TaskRef ref);
 
@@ -143,7 +150,7 @@ public interface Tracker extends ConditionTracker {
 
     /**
      * Posts an "acting on decision" marker naming {@code decisionText}, so a later {@link
-     * #collectDecisions(TaskRef)} is empty until a new human reply arrives — the single
+     * #collectDecisions(TaskRef)} is empty until the next park and a human reply after it — the single
      * mechanism that both records the acted-on reply and anchors future collection (FR12, UX3).
      * <p>Implements FR12 of add-tracker-port.
      * @param ref the task's canonical identity; never null

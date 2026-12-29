@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -25,6 +26,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.GitObjects
+import com.github.oinsio.gnomish.status.StatusTransitionsFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -296,6 +298,31 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         1 * worktreeDisposal.dispose('PROJ-1')
     }
 
+    // FR16 of add-signal-transitions (design D21): the summary of a task found already complete is
+    // read against the definition the order carries, whether its cleanup already landed or is owed.
+    def "FR16: the summary of a completed branch shows the counts against the order's own law: #tip"() {
+        given:
+        def state = StatusTransitionsFixture.revising(StatusTransitionsFixture.revised(1))
+        record = envelope ? recordWith(new RecordedOutcome.Completed()) : null
+        stateRead = { Optional.of(state) }
+        shapeRead = { shape }
+        deliveredRead = {
+            new DeliveredRecord.Read(new DeliveredBranchState(freshRecord().context(), state))
+        }
+
+        when:
+        resume()
+
+        then:
+        console.printed.join('').contains("  task: 1 of ${completingPipeline().transitionLimits().taskLimit()}\n")
+        !console.printed.join('').contains('\nLaw ')
+
+        where:
+        tip | envelope | shape
+        'delivered' | false | new BranchShape.Delivered()
+        'cleanup owed' | true | new BranchShape.Run(new RunState.CompletedUncleaned())
+    }
+
     // FR9 of make-run-headless over the Delivered route (task 3.4): a --decision over a task whose
     // cleanup already landed is refused as over any completed outcome, before anything is printed.
     def "refuses a --decision over a completed branch whose cleanup already landed, writing nothing"() {
@@ -373,10 +400,10 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
     // and the engine resumes from the reset state. Nothing is printed before the engine runs.
     def "records a --decision over an escalated task as the operator's, scoped to the stage, in one write"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
-        ])
+        ]))
         record = recordWith(new RecordedOutcome.Escalated(report), report)
 
         when:
@@ -384,8 +411,8 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
 
         then: 'the answer is recorded as the operator\'s, scoped to the stage it answers, with the reset state'
         1 * lifecycleStore.apply('PROJ-1', {
-            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'use postgres' &&
-            it.decision().author() == 'operator' && it.decision().stage() == 'build'
+            it instanceof RunCommand.ReturnWithReply && it.answer().decision().body() == 'use postgres' &&
+            it.answer().decision().author() == 'operator' && it.answer().decision().stage() == 'build'
         }) >> { String id, RunCommand command -> written(id, command) }
         landed.state().attemptsUsed() == 0
 
@@ -432,9 +459,9 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
     // question and the return path are restated, no round runs, nothing is written.
     def "restates a DecisionNeeded resumed without --decision and writes nothing"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres')
-        ])
+        ]))
         record = recordWith(new RecordedOutcome.Escalated(report), report)
 
         when:
@@ -541,6 +568,36 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         'a stale escalation' | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | new EscalationReport.AttemptsExhausted(3)
     }
 
+    // Rows 21 and 22 of add-signal-transitions: the operator's --decision is recorded by the one approval write
+    // Scenario: cli/manual-run / A decision at a gate is read
+    def "a --decision at a gate whose outcome is #label is recorded by the one commit that approves it"() {
+        given:
+        record = recorded == null ? freshRecord() : recordWith(recorded, report)
+        stateRead = {
+            Optional.of(StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], StartStates.at('build').totals(), ExecutorVersions.none()))
+        }
+
+        when:
+        resume('Looks good.')
+
+        then:
+        1 * lifecycleStore.apply('PROJ-1', _ as RunCommand.ReturnWithReply) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state().position() == new Position.PipelineEnd()
+        with(landed.context().decisions().last()) {
+            body() == 'Looks good.'
+            author() == 'operator'
+        }
+        executor.requests.isEmpty()
+
+        where:
+        label | recorded | report
+        'not recorded (park lost)' | null | null
+        'paused (park landed)' | new RecordedOutcome.Paused('build') | null
+        'a stale escalation' | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | new EscalationReport.AttemptsExhausted(3)
+    }
+
     // FR1, FR10 of make-run-headless (design D8): a resumed run that stops again records the park
     // through the same recorder, keeps the worktree, and leaves by its outcome with the return path.
     def "records the park of a resumed run that escalates again and exits by it"() {
@@ -567,12 +624,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
     // Scenario: cli/manual-run / Decision without a question is a usage error
     def "refuses a --decision over a task whose recorded outcome is #label, writing nothing"() {
         given:
-        record = recorded == null ? freshRecord() : recordWith(recorded, recorded instanceof RecordedOutcome.Escalated ? recorded.report() : null)
-        if (gate) {
-            stateRead = {
-                Optional.of(StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], StartStates.at('build').totals(), ExecutorVersions.none()))
-            }
-        }
+        record = recorded == null ? freshRecord() : recordWith(recorded)
 
         when:
         resume('nobody asked')
@@ -588,14 +640,12 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         0 * lifecycleStore._
         0 * salvager._
 
-        where: 'FR4 of make-checkpoint-gate-durable: a gate refuses whatever its outcome says'
-        label | recorded | gate | named
-        'paused' | new RecordedOutcome.Paused('build') | false | "paused at a manual checkpoint after stage 'build'"
-        'completed' | new RecordedOutcome.Completed() | false | 'completed'
-        'aborted' | new RecordedOutcome.Aborted('build', UntrustedText.branchDocument('persistence failed')) | false | 'aborted'
-        'not recorded' | null | false | 'interrupted run with no recorded outcome'
-        'paused at a gate' | new RecordedOutcome.Paused('build') | true | "awaiting approval after stage 'build'"
-        'escalated at a gate' | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | true | "awaiting approval after stage 'build'"
+        where: 'a gate is no row here: it reads a reply whatever its outcome says (rows 21 to 23 of add-signal-transitions)'
+        label | recorded | named
+        'paused' | new RecordedOutcome.Paused('build') | "already past the manual checkpoint after stage 'build'"
+        'completed' | new RecordedOutcome.Completed() | 'completed'
+        'aborted' | new RecordedOutcome.Aborted('build', UntrustedText.branchDocument('persistence failed')) | 'aborted'
+        'not recorded' | null | 'interrupted run with no recorded outcome'
     }
 
     // FR8: outcome `aborted` means a prior visit's durability guarantee broke. There is nothing to

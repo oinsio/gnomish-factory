@@ -6,8 +6,10 @@ import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingPollRecord
@@ -23,7 +25,10 @@ import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.TransitionRule
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -42,11 +47,14 @@ trait HostSnapshotRound implements RegisteredRoundFixture {
 
     CurrentRound cell = new CurrentRound()
 
+    /** The stage may itself give the signal {@code needs-revision}. */
     static final StageDefinition STAGE = new StageDefinition(
     'implement', 'purpose', [], [],
     new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'claude-fake-main-1', [:]),
     'instructions.md', [],
-    new AutonomyLimits(3), AdvancementMode.AUTO)
+    new AutonomyLimits(3), AdvancementMode.AUTO, false, null, [
+        new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, null, null)
+    ], null)
 
     static final int ROUND = 1
 
@@ -65,7 +73,7 @@ trait HostSnapshotRound implements RegisteredRoundFixture {
         def chain = new GitHostRounds(git, new VirtualClock(), epochs).snapshotting(stageExecutor, cell)
         chain.execute(new StageExecutor.Request(
                         new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                        STAGE, new DirectoryWorkspace(worktree()), ROUND, []))
+                        STAGE, new DirectoryWorkspace(worktree()), ROUND, [], new EntryExplanation.NoReason()))
     }
 
     /**
@@ -87,7 +95,7 @@ trait HostSnapshotRound implements RegisteredRoundFixture {
         def chain = new GitHostRounds(runner, new VirtualClock(), ClaimEpochSource.NONE).snapshotting(stageExecutor, cell)
         chain.poll(new StageExecutor.Request(
                         new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                        STAGE, new DirectoryWorkspace(worktree()), ROUND, []), turn)
+                        STAGE, new DirectoryWorkspace(worktree()), ROUND, [], new EntryExplanation.NoReason()), turn)
     }
 
     /** The round's close through the production persistence over the run's cell. */
@@ -141,9 +149,20 @@ trait HostSnapshotRound implements RegisteredRoundFixture {
         new ToolTrace(new AttemptKey(TASK, 'implement', ROUND), []), [])
     }
 
+    /** A completed round whose answer gives the signal {@code name}. */
+    static ExecutionResult signalling(String name) {
+        new ExecutionResult(new ExecutionResult.Completed(), new ExecutionResult.SignalReply(UntrustedText.agent(name), []),
+        ExecutorUsage.none(), new ToolTrace(new AttemptKey(TASK, 'implement', ROUND), []), [])
+    }
+
     void gnomeWorks() {
         commit(worktree(), 'App.java', 'class App {}')
         Files.writeString(worktree().resolve('notes.md'), 'left on disk')
+    }
+
+    /** The open round's own answer file in the worktree, where the host-git decoration names it (design D22 of add-signal-transitions). */
+    Path ownAnswerFile() {
+        worktree().resolve(EnvelopePaths.answerFile(new AttemptKey(TASK, 'implement', ROUND), cell.opened()).relative())
     }
 
     String tip() {

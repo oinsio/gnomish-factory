@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.port.check
 
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.FindingFingerprint
 import com.github.oinsio.gnomish.domain.engine.ResultLevel
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.executorcontract.Answer
@@ -14,14 +15,14 @@ import spock.lang.Specification
  * FR5, FR6, FR7 of migrate-verify-to-executor-contract (design D18, D19, D23): the one reading of a
  * SARIF result onto the engine's verdict answer — every level to the engine level of its name, the
  * location as the URI with its start line, and the result's own details as the finding's details, the
- * message unchanged — and of a verdict answer's run URL, the first run's that carries one.
+ * message unchanged, with the fingerprint of its rule and place (FR13 of add-signal-transitions) — and of a verdict answer's run URL, the first run's that carries one.
  */
 class SarifResultReadingSpec extends Specification {
 
     def "FR7: a #level result reads as the engine's level of its name"() {
         expect:
-        SarifResultReading.toDomain(new SarifResult(null, level, UntrustedText.subprocess('m'), null, null)) ==
-                new VerdictAnswer.Result(ResultLevel.valueOf(level.name()), new Finding('m', null, null))
+        SarifResultReading.toDomain(new SarifResult(null, level, UntrustedText.subprocess('m'), null, null, null, null)) ==
+                new VerdictAnswer.Result(ResultLevel.valueOf(level.name()), new Finding('m', null, null), Optional.empty())
 
         where:
         level << SarifLevel.values()
@@ -30,7 +31,7 @@ class SarifResultReadingSpec extends Specification {
     def "FR5: the location is the URI, with its start line when the result names one"() {
         expect:
         SarifResultReading.toDomain(new SarifResult(null, SarifLevel.ERROR, UntrustedText.subprocess('m'),
-                uri == null ? null : UntrustedText.subprocess(uri), line)).finding().location() == location
+                uri == null ? null : UntrustedText.subprocess(uri), line, null, null)).finding().location() == location
 
         where:
         uri | line || location
@@ -42,8 +43,32 @@ class SarifResultReadingSpec extends Specification {
     def "FR5: a result's properties.details become the finding's details, its message unchanged"() {
         expect:
         SarifResultReading.toDomain(new SarifResult(UntrustedText.subprocess('r1'), SarifLevel.ERROR,
-                UntrustedText.subprocess('build red'), null, null, UntrustedText.subprocess('last lines'))) ==
-                new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('build red', null, 'last lines'))
+                UntrustedText.subprocess('build red'), null, null, null, UntrustedText.subprocess('last lines'))) ==
+                new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('build red', null, 'last lines'), FindingFingerprint.of('r1', null, null))
+    }
+
+    // D10 of add-signal-transitions: the artifact is the URI, never the finding's location, which has the line
+    def "FR13: a result's fingerprint is the one of its rule, its URI without the line, and its symbol: #why"() {
+        when:
+        def read = SarifResultReading.toDomain(new SarifResult(text(rule), SarifLevel.ERROR, UntrustedText.subprocess('m'),
+                text(uri), line, text(symbol), null))
+
+        then:
+        read.fingerprint() == FindingFingerprint.of(rule, uri, symbol)
+        read.fingerprint().isPresent() == (rule != null)
+
+        where:
+        why | rule | uri | line | symbol
+        'all three' | 'r' | 'src/A.java' | 3 | 'A.load'
+        'another line' | 'r' | 'src/A.java' | 9 | 'A.load'
+        'a rule alone' | 'r' | null | null | null
+        'a file alone beside the rule' | 'r' | 'src/A.java' | null | null
+        'a symbol alone beside the rule' | 'r' | null | null | 'A.load'
+        'no rule' | null | 'src/A.java' | 3 | 'A.load'
+    }
+
+    private static UntrustedText text(String written) {
+        written == null ? null : UntrustedText.subprocess(written)
     }
 
     def "FR6: a verdict answer's run URL is the first run's, in the order written, that carries one: #why"() {

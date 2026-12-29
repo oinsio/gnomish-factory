@@ -69,6 +69,10 @@ public interface PipelineSource {
      * @return the task tier and the law commit; never null
      * @throws IOException if the law cannot be read at all — an I/O fault, never a validation
      *     problem
+     * @throws com.github.oinsio.gnomish.app.UsageException if the binding's ref or revision names no
+     *     commit in the repository
+     * @throws com.github.oinsio.gnomish.gitobjects.GitObjectsException if git could not read the ref or
+     *     the law's tree
      */
     BoundTaskTier bindTaskTier(LawBinding binding) throws IOException;
 }

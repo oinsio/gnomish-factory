@@ -31,6 +31,7 @@ import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Path
+import java.util.function.UnaryOperator
 
 /**
  * The real take entries a kill-point pickup runs through (NFR-R1, design D8 of
@@ -65,7 +66,9 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
     Entries host(
             RegisteredClone clone, TaskGit git, Tracker tracker, PipelineDefinition definition, FactoryProperties agent) {
         def wiring = wiring(clone, git, tracker, agent, ContainerTakeSupportFixture.hostOnly())
-        entries(new HostResumeMechanics(new TakeResumeRunner(wiring), git, clone), wiring)
+        entries(new HostResumeMechanics(new TakeResumeRunner(wiring), git, clone), wiring) {
+            host(clone, RoundKills.killedBeforeRound(git), tracker, definition, agent)
+        }
     }
 
     /**
@@ -74,11 +77,12 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
      * @param tracker the tracker the routes' abort fuse reports to
      * @param definition the pinned pipeline the routes run
      * @param docker the scripted docker every box of the pickup runs on
+     * @param supports what the run's box support is wrapped by, for a pickup that dies
      * @return the container take entries
      */
     Entries container(
             RegisteredClone clone, TaskGit git, Tracker tracker, PipelineDefinition definition,
-            ScriptedSandboxDocker docker) {
+            ScriptedSandboxDocker docker, UnaryOperator<ContainerSupportFactory> supports = UnaryOperator.identity()) {
         Path guard = clone.clonePath().resolveSibling('guard')
         // The settlement of a kept box merges its guard against what the task records, through the
         // production supplier (D20 of model-task-run-aggregate), as ContainerRunSupportFactory wires it.
@@ -90,16 +94,18 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
         } as ContainerSupportFactory
         // The routes run the container mechanics directly, never the selector; the finished-task
         // disposition asks it which medium cleans, so it plans the container mode, daemon-free.
-        def support = new ContainerTakeSupport(containerSelector(), factory)
+        def support = new ContainerTakeSupport(containerSelector(), supports.apply(factory))
         def wiring = wiring(clone, git, tracker, testProperties(), support)
-        entries(new ContainerResumeMechanics(new TakeContainerResumeRunner(wiring), definition), wiring)
+        entries(new ContainerResumeMechanics(new TakeContainerResumeRunner(wiring), definition), wiring) {
+            container(clone, git, tracker, definition, docker, RoundKills.&killedBeforeRound as UnaryOperator<ContainerSupportFactory>)
+        }
     }
 
     /**
      * The routes over {@code wiring}'s own git and terminal-write retry, as {@code TakeWorkRouter}
      * builds them, and the disposition over the same slot, as {@code TakeCommands} builds it.
      */
-    private static <B extends ResumedBranch> Entries entries(ResumeMechanics<B> mechanics, SlotWiring wiring) {
+    private static <B extends ResumedBranch> Entries entries(ResumeMechanics<B> mechanics, SlotWiring wiring, Closure<Entries> dyingAtRound) {
         def routes = new TakeLoadedBranchRoutes<B>(mechanics, new TakeDecisionResume<B>(mechanics), wiring.git(),
                 wiring.terminalWriteRetry())
         def disposition = new TakeDisposition(wiring, false, TakeoverConfirmation.UNAVAILABLE)
@@ -116,7 +122,7 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
             // model-task-run-aggregate). No route runs, so nothing past the load is written.
             B branch = mechanics.loadBranch(order.run().cloneDir(), order.taskId())
             branch == null ? null : branch.run(branch.recorded().stateOrStart(order.run().definition()))
-        })
+        }, dyingAtRound)
     }
 
     /** A selector that plans the container mode with no daemon: an image, and a runtime probe that answers yes. */
@@ -147,6 +153,8 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
      * through its one failure dispatch (design D28 rule 4 of harden-verification-integrity) — and
      * {@link #load}, {@code (TakeOrder) -> TaskRun}, the task run a resume of the order loads
      * before it routes, or {@code null} for a delivered tip (D19 of model-task-run-aggregate).
+     * {@link #dyingAtRound} makes the entries of the same instance that dies as its next round opens
+     * ({@link RoundKills}; NFR-R2 of add-signal-transitions).
      */
     static final class Entries {
 
@@ -154,12 +162,15 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
         final Closure<TakeResult> dispose
         final Closure<TakeResult> claimed
         final Closure<TaskRun> load
+        final Closure<Entries> dyingAtRound
 
-        Entries(Closure<TakeResult> route, Closure<TakeResult> dispose, Closure<TakeResult> claimed, Closure<TaskRun> load) {
+        Entries(Closure<TakeResult> route, Closure<TakeResult> dispose, Closure<TakeResult> claimed, Closure<TaskRun> load,
+        Closure<Entries> dyingAtRound) {
             this.route = route
             this.dispose = dispose
             this.claimed = claimed
             this.load = load
+            this.dyingAtRound = dyingAtRound
         }
     }
 }

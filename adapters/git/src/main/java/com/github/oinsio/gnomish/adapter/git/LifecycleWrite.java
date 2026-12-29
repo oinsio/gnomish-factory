@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
+import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.RunRefusal;
@@ -33,7 +34,8 @@ import org.slf4j.LoggerFactory;
  *       state.json} to commit, or {@link Decided.LandOutcome}, the {@code task.json} alone of an
  *       outcome event. The facts of the task's birth and the interrupted-round denials come from
  *       the document read; every other field from the run.
- *   <li>{@link RunChange.Unchanged} and {@link RunChange.StillAsked}: nothing to land.
+ *   <li>{@link RunChange.Unchanged}, {@link RunChange.StillAsked} and {@link RunChange.Mismatched}:
+ *       nothing to land.
  *   <li>{@link RunChange.Refused}: thrown before anything is written, as the exception {@link
  *       LifecycleRefusal#of} names; an approval away from its gate writes its catalogued WARN
  *       first.
@@ -109,7 +111,8 @@ final class LifecycleWrite {
         /**
          * Nothing to land.
          *
-         * @param change the {@link RunChange.Unchanged} or {@link RunChange.StillAsked} answer
+         * @param change the {@link RunChange.Unchanged}, {@link RunChange.StillAsked} or {@link
+         *     RunChange.Mismatched} answer
          */
         record Keep(RunChange change) implements Decided {}
     }
@@ -158,14 +161,15 @@ final class LifecycleWrite {
             case RunChange.Applied applied -> landing(applied);
             case RunChange.Unchanged unchanged -> unchanged(unchanged);
             case RunChange.StillAsked asked -> new Decided.Keep(asked);
+            case RunChange.Mismatched mismatched -> new Decided.Keep(mismatched);
             case RunChange.Refused(var refusal) -> throw refusal(refusal);
         };
     }
 
     /**
      * Writes the INFO line of a landed event, after its commit (NFR-O1 of
-     * make-checkpoint-gate-durable): the approval's and the bare return's, as their port methods
-     * wrote them; the other events write none of their own.
+     * make-checkpoint-gate-durable): the approval's, with a reply or with none, and the bare
+     * return's, as their port methods wrote them; the other events write none of their own.
      *
      * @param landed the answer whose commit landed
      */
@@ -176,7 +180,11 @@ final class LifecycleWrite {
             case RunCommand.ReturnWithoutReply ignored ->
                 ResumedWriteCheck.resumed(taskId, Objects.requireNonNull(run.outcome()), after.state());
             case RunCommand.ReturnWithReply ignored -> {
-                // The decision commit has no line of its own, as appendDecision had none.
+                // At a gate the decision commit is the approval as well, so it writes the approval's
+                // line. Elsewhere it has no line of its own.
+                if (run.state().position() instanceof Position.AwaitingApproval gate) {
+                    CheckpointApprovalCheck.approved(taskId, gate, after.state());
+                }
             }
             case RunCommand.ArbiterDecided ignored -> {
                 // As the decision commit above.

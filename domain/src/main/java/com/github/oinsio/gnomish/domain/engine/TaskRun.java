@@ -2,7 +2,9 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,17 +23,22 @@ import org.jspecify.annotations.Nullable;
  *       unless a human must answer it ({@link #replyRequired}), which is {@link RunChange.StillAsked} (row 15);
  *   <li>an abort, or a pause recorded at a position that is no gate, returned with no reply
  *       continues from the state as recorded (row 14); a reply on either is refused;
- *   <li>a pause at its gate, a completion, or no outcome refuses both returns.
+ *   <li>a completion, or no outcome, refuses both returns, and a pause at its gate refuses the bare
+ *       one, whose event is {@code Approve}; a reply at a gate is judged by its line, below.
  * </ul>
  *
  * <p>A decision that gives a signal moves the task where {@link Advancement#positionOn} chooses
  * (rows 17, 19 and 22 of add-signal-transitions' state table, design D7, D16): an arbiter's
  * decision of a live round, a reply on an escalation, and a reply at a gate. Each lands in a visit
- * opened {@code signalled} with the counts raised, a human's after the working counts are reset. A
- * signal refused on a spent limit records the decision and holds the state (rows 14 and 18; the
- * escalation is tasks 3.3 and 6.2). A decision whose signal has no rule is an ordinary decision; a
- * reply at a gate that gives no signal with a rule is still refused (task 7.5 of
- * add-signal-transitions admits it, rows 21 and 23). A reply, a bare return and an
+ * opened {@code signalled} that names the decision by its number, with the counts raised, a human's
+ * after the working counts are reset. A
+ * signal refused on a spent limit records the decision with the refusal and holds the rest of the
+ * state (row 18), so the engine raises the transition-stopped escalation from the record ({@link
+ * RefusedTransition}). A decision whose signal has no rule is an ordinary decision. A reply at a gate
+ * that opens with no signal line is an approval with the reply recorded (row 21), and one whose
+ * signal line gives no signal is refused (row 23). An approval, with a reply or with none, of a gate
+ * whose pending signal lost its rule, or whose stage left the law, is {@link RunChange.Mismatched} and
+ * records nothing; the reply's own signal is followed before that is asked (design D25). A reply, a bare return and an
  * approval are human acts and reset the working counts; an arbiter's decision resets nothing (design
  * D6, FR8).
  *
@@ -46,7 +53,8 @@ import org.jspecify.annotations.Nullable;
  * RUN_ERROR and dropped them out of the mutation gate (hcoles/pitest#1285; the precedent is {@code
  * EgressRefusal}). The accessors keep a record's names.
  *
- * <p>Implements FR9, FR14, G5 of model-task-run-aggregate; FR6, FR7, FR8 of add-signal-transitions.
+ * <p>Implements FR9, FR14, G5 of model-task-run-aggregate; FR6, FR7, FR8, FR11, FR12,
+ * FR15 of add-signal-transitions.
  */
 public final class TaskRun {
 
@@ -118,7 +126,7 @@ public final class TaskRun {
      * @return the run state; never null
      */
     public RunState runState() {
-        if (state.position() instanceof Position.AwaitingApproval) {
+        if (state.atGate()) {
             return new RunState.AwaitingApproval();
         }
         return switch (outcome) {
@@ -130,12 +138,30 @@ public final class TaskRun {
         };
     }
 
+    /**
+     * Whether the recorded outcome is the park of the gate this run stands at, so that a human who
+     * returns the task has read that park and a reply answers it: the checkpoint that names the gate, or
+     * a pipeline mismatch, which a run at a gate ends with when the law lost what the gate rests on
+     * (design D25 of add-signal-transitions). An outcome recorded before the gate was reached, an
+     * earlier stage's pause or an escalation of a round, is no park of it.
+     *
+     * <p>Implements FR11, FR15 of add-signal-transitions.
+     */
+    public boolean parkedAtGate() {
+        return state.position() instanceof Position.AwaitingApproval(var gate)
+                && switch (outcome) {
+                    case RecordedOutcome.Paused(var passed) -> passed.equals(gate);
+                    case RecordedOutcome.Escalated(var report) -> report instanceof EscalationReport.PipelineMismatch;
+                    case null, default -> false;
+                };
+    }
+
     /** The run state with no outcome recorded: the round list and the visit's opening decide. */
     private RunState resumable() {
         if (!state.attempts().isEmpty()) {
             return new RunState.InProgress();
         }
-        return state.visit().opening() == VisitOpening.DECIDED ? new RunState.Answered() : new RunState.Created();
+        return state.visitOpenedByDecision() ? new RunState.Answered() : new RunState.Created();
     }
 
     /**
@@ -147,7 +173,7 @@ public final class TaskRun {
      */
     public RunChange handle(RunCommand command) {
         return switch (command) {
-            case RunCommand.ReturnWithReply(var decision, var definition) -> returnWithReply(decision, definition);
+            case RunCommand.ReturnWithReply(var answer, var definition) -> returnWithReply(answer, definition);
             case RunCommand.ReturnWithoutReply() -> returnWithoutReply();
             case RunCommand.ArbiterDecided(var decision, var definition) -> arbiterDecided(decision, definition);
             case RunCommand.Approve(var gate, var definition) -> approve(gate, definition);
@@ -177,17 +203,17 @@ public final class TaskRun {
         };
     }
 
-    // A gate asks no question, so a reply is refused there before the outcome is read: the
-    // escalation a gate may carry answers nothing either (the state table's note of 2026-12-19) —
-    // but a reply whose signal has a rule for a human moves the task by it (row 22 of
-    // add-signal-transitions), whatever the outcome says.
-    private RunChange returnWithReply(Decision decision, PipelineDefinition definition) {
+    // A reply at a gate is judged by its line before the outcome is read, since a gate waits for a
+    // human whatever the outcome says (rows 21 to 23 of add-signal-transitions).
+    private RunChange returnWithReply(DecisionBuilder.Answer answer, PipelineDefinition definition) {
+        var decision = answer.decision();
         if (state.position() instanceof Position.AwaitingApproval(var gate)) {
-            return switch (choiceOf(decision, gate, SignalSource.HUMAN, definition)) {
-                case PositionChoice.Chosen chosen -> cleared(context.withDecision(decision), state.signalled(chosen));
-                case PositionChoice.Refused ignored -> stopped(decision);
-                case PositionChoice.NoRule ignored -> new RunChange.Refused(RunRefusal.REPLY_AT_GATE);
-            };
+            // The reply's own signal is asked first: it replaces the pending one, whose rule then decides nothing.
+            if (opensWithSignal(answer) && RecordedRuleCheck.holdsStage(definition, gate)) {
+                return followed(decision, gate, SignalSource.HUMAN, definition)
+                        .orElseGet(() -> new RunChange.Refused(RunRefusal.REPLY_AT_GATE));
+            }
+            return opened(context.withDecision(decision), definition);
         }
         return switch (outcome) {
             case null -> new RunChange.Refused(RunRefusal.NO_OUTCOME);
@@ -198,15 +224,24 @@ public final class TaskRun {
         };
     }
 
+    /**
+     * Whether the reply opened with a line that meant a signal, followed or not: the decision carries
+     * the signal, or the builder handed the line back. The one test between approving a gate and
+     * judging a signal there, so a mistyped signal never reads as an approval (design D12, NFR-S2 of
+     * add-signal-transitions).
+     */
+    private static boolean opensWithSignal(DecisionBuilder.Answer answer) {
+        return answer.decision().signal() != null
+                || answer.unhonoured().orElse(null) instanceof UnhonouredLine.OfSignal;
+    }
+
     private RunChange returnWithoutReply() {
         return switch (outcome) {
             case null -> new RunChange.Refused(RunRefusal.NO_OUTCOME);
             case RecordedOutcome.Escalated(var report) -> resumedOrAsked(report);
             case RecordedOutcome.Aborted ignored -> cleared(context, state);
             case RecordedOutcome.Paused ignored ->
-                state.position() instanceof Position.AwaitingApproval
-                        ? new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION)
-                        : cleared(context, state);
+                state.atGate() ? new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION) : cleared(context, state);
             case RecordedOutcome.Completed ignored -> new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION);
         };
     }
@@ -223,56 +258,91 @@ public final class TaskRun {
     }
 
     /**
-     * What a decision of {@code source} at a stage changes, by {@link Advancement}'s answer for its
-     * signal: the signalled transition when it chooses a position (rows 17 and 19 of
-     * add-signal-transitions); the stopped transition when it refuses (row 18); else the decided
-     * visit — the arbiter's, which resets nothing, or a human's, which resets the working counts
-     * (rows 7 and 9).
+     * What a decision of {@code source} at a stage changes: what its signal's rule makes of it ({@link
+     * #followed}), or, when no rule takes it, the decided visit — the arbiter's, which resets nothing,
+     * or a human's, which resets the working counts (rows 7 and 9).
      */
     private RunChange decidedBy(Decision decision, SignalSource source, PipelineDefinition definition) {
-        PositionChoice choice = state.position() instanceof Position.AtStage(var stage)
-                ? choiceOf(decision, stage, source, definition)
-                : new PositionChoice.NoRule();
-        return switch (choice) {
-            case PositionChoice.Chosen chosen -> cleared(context.withDecision(decision), state.signalled(chosen));
-            case PositionChoice.Refused ignored -> stopped(decision);
-            case PositionChoice.NoRule ignored ->
-                cleared(
-                        context.withDecision(decision),
-                        source == SignalSource.HUMAN ? state.humanDecided() : state.decided());
+        Optional<RunChange> bySignal = state.position() instanceof Position.AtStage(var stage)
+                ? followed(decision, stage, source, definition)
+                : Optional.empty();
+        return bySignal.orElseGet(() -> cleared(
+                context.withDecision(decision), source == SignalSource.HUMAN ? state.humanDecided() : state.decided()));
+    }
+
+    /**
+     * What the signal {@code decision} gives at {@code stage} makes of it, by {@link Advancement}'s
+     * answer: the signalled transition when it chooses a position (rows 17, 19 and 22 of
+     * add-signal-transitions), the stopped transition when it refuses (row 18), and nothing when no
+     * rule takes the signal, or the decision gives none.
+     *
+     * <p>Only an arbiter's signal is ever refused. A human's is judged against counts its own act set
+     * to zero ({@link TaskState#countsFor}), and a limit is at least one.
+     */
+    private Optional<RunChange> followed(
+            Decision decision, String stage, SignalSource source, PipelineDefinition definition) {
+        return switch (choiceOf(decision, stage, source, definition)) {
+            case PositionChoice.Chosen chosen -> Optional.of(moved(decision, chosen));
+            case PositionChoice.Refused refused -> Optional.of(stopped(decision, refused, source));
+            case PositionChoice.NoRule ignored -> Optional.empty();
         };
     }
 
     /**
+     * A decision whose signal {@link Advancement} followed (rows 17, 19 and 22 of
+     * add-signal-transitions): the decision is appended, and the visit the transition opens names it by
+     * its number, the length of the list it was just appended to. The one writer of that number
+     * (design D13 as amended, D16), so the list and the number cannot part.
+     */
+    private RunChange moved(Decision decision, PositionChoice.Chosen chosen) {
+        var decided = context.withDecision(decision);
+        return cleared(decided, state.signalled(chosen, decided.decisions().size()));
+    }
+
+    /**
      * {@link Advancement}'s answer for the signal {@code decision} gives at {@code stage}, judged
-     * against the counts {@link TaskState#countsFor} the source; a decision that gives no signal has
-     * no rule.
+     * against the counts {@link TaskState#countsFor} the source and with no findings, since a decision
+     * carries none; a decision that gives no signal has no rule.
      */
     private PositionChoice choiceOf(
             Decision decision, String stage, SignalSource source, PipelineDefinition definition) {
         var signal = decision.signal();
         return signal == null
                 ? new PositionChoice.NoRule()
-                : Advancement.positionOn(definition, stage, signal, source, state.countsFor(source));
+                : Advancement.positionOn(definition, stage, signal, source, state.countsFor(source), List.of());
     }
 
     /**
-     * A decision whose signal {@link Advancement} refused on a spent limit (rows 14 and 18 of
-     * add-signal-transitions): the decision is recorded, and the position, the visit, the counts and
-     * the outcome are held. The one place a refused decision lands: tasks 3.3 and 6.2 hand it the
-     * {@link PositionChoice.Refused} and record here the transition-stopped escalation that parks
-     * the task.
+     * A decision whose signal {@link Advancement} refused on a spent limit (row 18 of
+     * add-signal-transitions): the decision and the refusal of its transition are recorded together,
+     * and the position, the visit, the rounds, the counts and the outcome are held. The one place a
+     * refused decision lands.
      */
-    private RunChange stopped(Decision decision) {
-        return new RunChange.Applied(
-                new TaskRun(context.withDecision(decision), state, outcome, lastEscalation, trackerWriteOwed));
+    private RunChange stopped(Decision decision, PositionChoice.Refused refused, SignalSource source) {
+        return new RunChange.Applied(new TaskRun(
+                context.withDecision(decision),
+                state.refusing(new RefusedSignal(new EntryReason(refused.rule(), source), List.of())),
+                outcome,
+                lastEscalation,
+                trackerWriteOwed));
     }
 
     private RunChange approve(Position.AwaitingApproval gate, PipelineDefinition definition) {
         if (!state.position().equals(gate)) {
             return new RunChange.Refused(RunRefusal.NOT_AT_GATE);
         }
-        return cleared(context, state.approved(definition));
+        return opened(context, definition);
+    }
+
+    /**
+     * The gate opened by an approval, with a reply recorded or with none (row 21 of
+     * add-signal-transitions), or the mismatch when the law lost the rule of the pending signal or the
+     * gate's stage (FR15): then nothing is recorded, a reply included.
+     */
+    private RunChange opened(TaskContext approvedContext, PipelineDefinition definition) {
+        return RecordedRuleCheck.missing(definition, state)
+                .<RunChange>map(RunChange.Mismatched::new)
+                .orElseGet(() -> cleared(approvedContext, state.approved(definition)));
     }
 
     private RunChange end(RecordedOutcome ended, TrackerWrite trackerWrite) {

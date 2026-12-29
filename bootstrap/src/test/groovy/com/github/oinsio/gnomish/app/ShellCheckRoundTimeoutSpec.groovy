@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.check.ShellExecutor
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -61,7 +62,7 @@ class ShellCheckRoundTimeoutSpec extends Specification {
         def result = round.execute(new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'),
                 UntrustedText.tracker('b'), []), new StageDefinition('build', 'p', [], [],
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]), 'i.md', [check], new AutonomyLimits(1),
-                AdvancementMode.AUTO), new DirectoryWorkspace(tempDir), 0, [], check, CheckRef.of(0, check)))
+                AdvancementMode.AUTO), new DirectoryWorkspace(tempDir), 0, [], new EntryExplanation.NoReason(), check, CheckRef.of(0, check)))
 
         then: 'a quality failure whose one finding names the timeout and carries the tail'
         def failed = result.status() as ExecutionResult.Failed

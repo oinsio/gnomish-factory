@@ -9,17 +9,26 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerUnavailableException
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.EntryReason
+import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.HumanAuthor
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RefusedSignal
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TransitionCounts
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.SignalFindings
+import com.github.oinsio.gnomish.domain.engine.fake.SignalledVisits
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -145,12 +154,34 @@ class TrackerAdvisoryNoteSpec extends Specification {
         label | decisions | state | outcome || posts
         'Answered, the arbiter\'s last' | [HUMANS, ARBITERS] | decided() | null || 1
         'Answered, a renamed arbiter\'s last' | [RENAMED] | decided() | null || 1
+        'the arbiter\'s signal moved the task, no round since' | [ARBITERS] | signalled(SignalSource.ARBITER) | null || 1
+        'the arbiter\'s signal was refused, the park not recorded' | [ARBITERS] | refused() | null || 1
+        'a round\'s own signal was refused after the arbiter decided, the park not recorded' | [ARBITERS] | refusedRound() | null || 0
+        'the arbiter\'s signal was refused and the park is recorded' | [ARBITERS] | refused() | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(1)) || 0
+        'a round\'s own signal moved the task since' | [ARBITERS] | signalled(SignalSource.STAGE) | null || 0
         'an outcome is recorded' | [ARBITERS] | decided() | new RecordedOutcome.Paused('build') || 0
         'a round ran since' | [ARBITERS] | withRound(decided()) | null || 0
         'no decision recorded' | [] | decided() | null || 0
         'a tracker reply last' | [ARBITERS, HUMANS] | decided() | null || 0
         'an operator decision last' | [ARBITERS, OPERATORS] | decided() | null || 0
         'an unattributed decision last' | [ARBITERS, UNATTRIBUTED] | decided() | null || 0
+    }
+
+    private static final RuleRef RULE = new RuleRef('build', new Signal('plan-invalid'))
+
+    private static TaskState signalled(SignalSource source) {
+        def visit = SignalledVisits.opened(2, RULE, source)
+        new TaskState(new Position.AtStage('plan'), visit, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0,
+        TransitionCounts.recorded([visit], 1), Optional.empty(), Optional.empty())
+    }
+
+    private static TaskState refused() {
+        withRound(StartStates.at('build')).refusing(new RefusedSignal(new EntryReason(RULE, SignalSource.ARBITER), []))
+    }
+
+    /** The visit the arbiter's decision opened, whose first round passed with a signal a limit refused (row 14). */
+    private static TaskState refusedRound() {
+        withRound(decided()).refusing(new RefusedSignal(new EntryReason(RULE, SignalSource.STAGE), SignalFindings.TWO))
     }
 
     // FR3 of model-task-run-aggregate, D4: the opening is read from the visit record

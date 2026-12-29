@@ -18,8 +18,8 @@ import org.jspecify.annotations.Nullable;
  * issue currently reads — a human editing the issue mutates it via {@link
  * InMemoryTrackerHarness#edit}; FR11's claim-time freeze lives in the taken
  * task's {@code task.json}, not here), the current
- * {@link TrackerTaskState}, abort history, pending human replies, the
- * decision-ack boundary, the last report/summary text a park/finish call
+ * {@link TrackerTaskState}, abort history, the pending human replies
+ * and whether a park has asked for one since the last ack, the last report/summary text a park/finish call
  * recorded, and the ordered {@link CorrespondenceEntry} thread narrating every
  * coordination write (FR18, M3, UX4). Not part of the {@code Tracker} port's
  * public shape — a plain data bag the adapter mutates under its own lock (see
@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  * this same store and need a natural place to append a reply or flip a state
  * without reconstructing the whole holder.
  *
- * <p>Implements FR1, FR2, FR3 of add-tracker-port.
+ * <p>Implements FR1, FR2, FR3 of add-tracker-port; FR10, FR11 of add-signal-transitions.
  */
 final class TrackedTask {
 
@@ -41,7 +41,7 @@ final class TrackedTask {
     private int recoveryCount;
     private @Nullable Instant lastAbortAt;
     private final List<HumanReply> pendingReplies = new ArrayList<>();
-    private @Nullable Instant lastAckAt;
+    private boolean parkedSinceAck;
     private @Nullable String lastReport;
     private @Nullable String lastSummary;
     private @Nullable ClaimMarker claimMarker;
@@ -114,9 +114,13 @@ final class TrackedTask {
         return lastClaimHolder;
     }
 
-    /** Remembers the reason of the latest park, so a lagging park flip can be completed with it. */
-    void parkReason(ParkReason reason) {
+    /**
+     * Records a park: from here on a human's comment is a reply, until the next ack (design D26 of
+     * add-signal-transitions). The reason is kept so a lagging park flip can be completed with it.
+     */
+    void parked(ParkReason reason) {
         this.lastParkReason = reason;
+        this.parkedSinceAck = true;
     }
 
     /** The latest recorded park reason, or {@code null} when this task was never parked. */
@@ -158,34 +162,28 @@ final class TrackedTask {
         lastAbortAt = null;
     }
 
+    /**
+     * Takes a human's comment. One posted while no park has followed the last ack answers nothing, and no
+     * later park turns it into a reply, so it is not kept (design D26 of add-signal-transitions).
+     */
     void addReply(HumanReply reply) {
-        pendingReplies.add(reply);
-    }
-
-    /** Replies posted after {@code lastAckAt}, in posting order (FR12). */
-    List<HumanReply> decisionsSinceAck() {
-        if (lastAckAt == null) {
-            return List.copyOf(pendingReplies);
+        if (parkedSinceAck) {
+            pendingReplies.add(reply);
         }
-        return pendingReplies.stream()
-                .filter(reply -> reply.postedAt().isAfter(lastAckAt))
-                .toList();
     }
 
     /**
-     * Anchors the ack boundary to the {@code postedAt} of the most recent
-     * currently-pending reply, not wall-clock "now": {@code postedAt} values are
-     * caller-supplied (fixture seeding, or a tracker adapter's own comment
-     * timestamps) and are not guaranteed to be close to real time, so anchoring
-     * to {@link Instant#now()} could leave a just-seeded reply "after" the ack
-     * boundary and wrongly still pending (FR12). A no-op when there are no
-     * pending replies to anchor to.
+     * The human's replies since the first park that follows the last ack, in posting order (FR12). The
+     * order of the calls is the order of the thread: {@code postedAt} is the caller's and decides nothing.
      */
+    List<HumanReply> decisionsSinceAck() {
+        return List.copyOf(pendingReplies);
+    }
+
+    /** Consumes every pending reply: the next one has to follow a new park (FR12). */
     void acknowledge() {
-        pendingReplies.stream()
-                .map(HumanReply::postedAt)
-                .max(Instant::compareTo)
-                .ifPresent(latest -> this.lastAckAt = latest);
+        pendingReplies.clear();
+        parkedSinceAck = false;
     }
 
     void report(String report) {

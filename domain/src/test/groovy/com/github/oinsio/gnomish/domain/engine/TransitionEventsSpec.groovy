@@ -13,6 +13,7 @@ import static com.github.oinsio.gnomish.domain.engine.TransitionCountsSpec.decis
 import static com.github.oinsio.gnomish.domain.engine.TransitionCountsSpec.live
 import static com.github.oinsio.gnomish.domain.engine.TransitionCountsSpec.parked
 
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.domain.pipeline.TransitionLimits
@@ -31,6 +32,12 @@ class TransitionEventsSpec extends Specification {
         (before.handle(command) as RunChange.Applied).run().state()
     }
 
+    /** A park that leaves no question open, so a return with no reply is allowed. */
+    private static TaskRun exhausted(TaskState state) {
+        def report = new EscalationReport.AttemptsExhausted(3)
+        new TaskRun(TransitionCountsSpec.CONTEXT, state, new RecordedOutcome.Escalated(report), report, true)
+    }
+
     // Scenario: pipeline/stage-transitions / A transition taken is logged once
     def "NFR-O1: a decision whose signal moved the task (#row) is one event naming the task, the rule, the source, the target and the visit"() {
         given:
@@ -43,8 +50,8 @@ class TransitionEventsSpec extends Specification {
         where:
         row | before | command | rule | source | target
         'row 17, the arbiter' | live(at(new Position.AtStage('review'))) | new RunCommand.ArbiterDecided(decision(REPLAN), LAW) | REVIEW_REPLAN | SignalSource.ARBITER | 'plan'
-        'row 19, a reply on a park' | parked(at(new Position.AtStage('review'))) | new RunCommand.ReturnWithReply(decision(NEEDS_REVISION), LAW) | REVIEW_REVISION | SignalSource.HUMAN | 'implement'
-        'row 22, a reply at a gate' | parked(at(new Position.AwaitingApproval('review-plan'))) | new RunCommand.ReturnWithReply(decision(PLAN_INVALID), LAW) | GATE_PLAN_INVALID | SignalSource.HUMAN | 'revise-plan'
+        'row 19, a reply on a park' | parked(at(new Position.AtStage('review'))) | Replies.returned(decision(NEEDS_REVISION), LAW) | REVIEW_REVISION | SignalSource.HUMAN | 'implement'
+        'row 22, a reply at a gate' | parked(at(new Position.AwaitingApproval('review-plan'))) | Replies.returned(decision(PLAN_INVALID), LAW) | GATE_PLAN_INVALID | SignalSource.HUMAN | 'revise-plan'
     }
 
     def "NFR-O1: a decision that gives no signal with a rule opens a decided visit and takes no transition"() {
@@ -74,11 +81,36 @@ class TransitionEventsSpec extends Specification {
         TransitionEvents.taken('TASK-1', recorded, recorded).isEmpty()
     }
 
+    // The visit keeps the entry reason (D13) and has a number of its own, so only its opening says it is no transition
+    def "NFR-O1: a #act after an arbiter's signal takes no second transition, though its visit keeps the reason"() {
+        given:
+        def moved = applied(live(at(new Position.AtStage('review'))), new RunCommand.ArbiterDecided(decision(REPLAN), LAW))
+
+        when:
+        def later = applied(before.call(moved), command)
+
+        then:
+        later.visit() == new StageVisit(6, opening, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER), OptionalInt.of(1))
+        TransitionEvents.taken('TASK-1', moved, later).isEmpty()
+
+        where:
+        act | before | command | opening
+        'bare return' | { TaskState it ->
+            exhausted(it)
+        } | new RunCommand.ReturnWithoutReply() | VisitOpening.RESUMED
+        'reply with no signal' | { TaskState it ->
+            parked(it)
+        } | Replies.returned(decision(null), LAW) | VisitOpening.DECIDED
+        'decision with no signal' | { TaskState it ->
+            live(it)
+        } | new RunCommand.ArbiterDecided(decision(null), LAW) | VisitOpening.DECIDED
+    }
+
     def "NFR-O1: a signalled visit read at no stage names no target and is no event"() {
         given: 'a signalled visit recorded at the pipeline end, which no transition leads to'
         def before = at(new Position.AtStage('review'))
         def reason = new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER)
-        def after = new TaskState(new Position.PipelineEnd(), new StageVisit(5, VisitOpening.SIGNALLED, reason), 0, [],
+        def after = new TaskState(new Position.PipelineEnd(), new StageVisit(5, VisitOpening.SIGNALLED, reason, OptionalInt.of(1)), 0, [],
         UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, before.transitions())
 
         expect:

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.agent.contract.HostRoundSources
 import com.github.oinsio.gnomish.app.port.agent.contract.RoundEnvironmentSourceContract
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -48,7 +49,7 @@ class MidRoundPushRoundsContractSpec extends RoundEnvironmentSourceContract impl
                 new AutonomyLimits(3), AdvancementMode.AUTO)
         new StageExecutor.Request(
                 new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stage, new DirectoryWorkspace(repo), 0, [])
+                stage, new DirectoryWorkspace(repo), 0, [], new EntryExplanation.NoReason())
     }
 
     @Override

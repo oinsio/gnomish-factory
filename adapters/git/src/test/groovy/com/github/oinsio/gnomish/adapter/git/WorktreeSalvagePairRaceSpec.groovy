@@ -111,6 +111,8 @@ implements RegisteredRoundFixture, PairMoveFixture, PlumbingCommitFixture {
             'ls-tree',
             'restore',
             'clean',
+            // the whole working copy, then what an ignore rule hides under the state directory
+            'status',
             'status'
         ]
         gitOutput(cloneDir, 'rev-parse', TIP_REF) == tip

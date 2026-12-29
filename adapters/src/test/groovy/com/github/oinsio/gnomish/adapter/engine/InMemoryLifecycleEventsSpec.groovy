@@ -4,10 +4,12 @@ import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
 import com.github.oinsio.gnomish.app.port.LifecycleRefusal
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
@@ -18,8 +20,10 @@ import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.UnhonouredLine
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -45,7 +49,7 @@ class InMemoryLifecycleEventsSpec extends Specification {
     static final Position.AwaitingApproval GATE = new Position.AwaitingApproval('implement')
     static final EscalationReport SPENT = new EscalationReport.AttemptsExhausted(3)
     static final EscalationReport QUESTION = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'),
-    [UntrustedText.agent('yes')])
+    ConsultOptions.ofGnome([UntrustedText.agent('yes')]))
     static final Decision REPLY = new Decision('ship it', 'implement', 'alice', Instant.parse('2026-12-18T10:00:00Z'),
     DecisionScope.TASK)
     static final Decision ARBITER = new Decision('take the first', 'implement', 'arbiter', Instant.parse('2026-12-18T11:00:00Z'),
@@ -98,7 +102,7 @@ class InMemoryLifecycleEventsSpec extends Specification {
         event | start | before | command
         'a reply on an escalation' | atStage() | [
             end(new RecordedOutcome.Escalated(QUESTION))
-        ] | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)
+        ] | Replies.returned(REPLY, RuleFreeLaw.DEFINITION)
         'a bare return of a spent limit' | atStage() | [
             end(new RecordedOutcome.Escalated(SPENT))
         ] | new RunCommand.ReturnWithoutReply()
@@ -141,13 +145,30 @@ class InMemoryLifecycleEventsSpec extends Specification {
         medium.lastState().is(held)
 
         and: 'the next event reads the run as the last applied one left it'
-        events.apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) ==
-                runAfter(atStage(), [end(outcome)]).handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
+        events.apply(TASK, Replies.returned(REPLY, RuleFreeLaw.DEFINITION)) ==
+                runAfter(atStage(), [end(outcome)]).handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
 
         where:
         answer | outcome | command
         RunChange.Unchanged | new RecordedOutcome.Escalated(SPENT) | end(new RecordedOutcome.Escalated(SPENT))
         RunChange.StillAsked | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ReturnWithoutReply()
+    }
+
+    // FR15 of add-signal-transitions: a gate the law cannot open stays as it is
+    def "FR15: an approval answered as a mismatch keeps nothing"() {
+        given:
+        def events = new InMemoryLifecycleEvents(CONTEXT, atGate(), medium)
+        def held = medium.lastState()
+        def without = new PipelineDefinition('1', new AutonomyLimits(5), [
+            stage('verify', AdvancementMode.AUTO)
+        ])
+
+        when:
+        def change = events.apply(TASK, new RunCommand.Approve(GATE, without))
+
+        then:
+        change == new RunChange.Mismatched(new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('implement'))))
+        medium.lastState().is(held)
     }
 
     def "FR14: an event after a #write reads the state the medium recorded"() {
@@ -176,11 +197,11 @@ class InMemoryLifecycleEventsSpec extends Specification {
         def first = events.apply(TASK, end(new RecordedOutcome.Escalated(SPENT), TrackerWrite.NONE)) as RunChange.Applied
 
         when:
-        def second = events.apply(TASK, new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) as RunChange.Applied
+        def second = events.apply(TASK, Replies.returned(REPLY, RuleFreeLaw.DEFINITION)) as RunChange.Applied
         def third = events.apply(TASK, new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION)) as RunChange.Applied
 
         then: 'the return consumed the outcome the first kept and carried its report'
-        second.run() == first.run().handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)).run()
+        second.run() == first.run().handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION)).run()
         second.run().lastEscalation() == SPENT
 
         and: 'the decision of the arbiter reads the reply the return kept, and the state it recorded'
@@ -214,10 +235,10 @@ class InMemoryLifecycleEventsSpec extends Specification {
         event | start | before | command | type
         'a return with no outcome' | atStage() | [] | new RunCommand.ReturnWithoutReply() | ResumedWriteRefusedException
         'an approval away from its gate' | atStage() | [] | new RunCommand.Approve(GATE, PIPELINE) | CheckpointApprovalRefusedException
-        'a reply on an abort' | atStage() | [end(ABORTED)] | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION) | ResumedWriteRefusedException
-        'a reply at a gate' | atGate() | [
+        'a reply on an abort' | atStage() | [end(ABORTED)] | Replies.returned(REPLY, RuleFreeLaw.DEFINITION) | ResumedWriteRefusedException
+        'a reply at a gate whose signal line gives no signal' | atGate() | [
             end(new RecordedOutcome.Paused('implement'))
-        ] | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION) | ResumedWriteRefusedException
+        ] | Replies.returned(REPLY, new UnhonouredLine.OfSignal('Signal: go-back'), PIPELINE) | ResumedWriteRefusedException
         "an arbiter's decision on a parked run" | atStage() | [
             end(new RecordedOutcome.Escalated(SPENT))
         ] | new RunCommand.ArbiterDecided(ARBITER, RuleFreeLaw.DEFINITION) | ResumedWriteRefusedException

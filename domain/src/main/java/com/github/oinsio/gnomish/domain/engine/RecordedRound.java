@@ -1,8 +1,10 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,6 +34,8 @@ record RecordedRound(AttemptKey key, @Nullable RoundToken token, Instant started
      * @param votes the round's judge votes as {@code verdict} entries, in vote order; possibly empty
      * @param denials the round's egress denials; possibly empty
      * @param stop the stop the round raised; never null
+     * @param signal the signal a passed round gave; empty for every other round (FR5 of
+     *     add-signal-transitions)
      * @return the record carrying this identity and, as its usage, the executor's entries followed by
      *     the votes; never null
      */
@@ -40,11 +44,22 @@ record RecordedRound(AttemptKey key, @Nullable RoundToken token, Instant started
             List<CheckResult> checks,
             List<ParticipantUsage> votes,
             List<Denial> denials,
-            Stop stop) {
+            Stop stop,
+            Optional<Signal> signal) {
         var usage = new ArrayList<ParticipantUsage>();
         usage.addAll(executed);
         usage.addAll(votes);
         return new AttemptRecord(
-                key.taskId(), key.stage(), token, key.attempt(), result, startedAt, checks, usage, denials, stop);
+                key.taskId(),
+                key.stage(),
+                token,
+                key.attempt(),
+                result,
+                startedAt,
+                checks,
+                usage,
+                denials,
+                stop,
+                signal);
     }
 }

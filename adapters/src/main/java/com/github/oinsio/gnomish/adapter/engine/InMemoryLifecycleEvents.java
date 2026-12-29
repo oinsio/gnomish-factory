@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * <p>{@link #apply} asks {@link TaskRun#handle}, the rule a branch write asks, on the run the
  * medium holds: the last state recorded (the initial state while nothing was), with what the last
  * applied event kept. An {@link RunChange.Applied} answer is kept, and its state recorded as the
- * last state. {@link RunChange.Unchanged} and {@link RunChange.StillAsked} keep nothing, and a
+ * last state. {@link RunChange.Unchanged}, {@link RunChange.StillAsked} and {@link RunChange.Mismatched} keep nothing, and a
  * {@link RunChange.Refused} is thrown through {@link LifecycleRefusal#of} and keeps nothing.
  *
  * <p>Crash consistency: no durable step. The memory of an in-place run ends with its process, and
@@ -70,6 +70,9 @@ public final class InMemoryLifecycleEvents implements LifecycleEvents {
             }
             case RunChange.StillAsked ignored -> {
                 // The question is still open: nothing changes.
+            }
+            case RunChange.Mismatched ignored -> {
+                // The gate stays closed: nothing changes.
             }
             case RunChange.Refused(var refusal) -> throw LifecycleRefusal.of(taskId, run, refusal, command);
         }

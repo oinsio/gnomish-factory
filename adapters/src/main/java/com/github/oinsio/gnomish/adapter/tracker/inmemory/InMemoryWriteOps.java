@@ -51,7 +51,7 @@ record InMemoryWriteOps(InMemoryTracker tracker) {
             TrackedTask task = tracker.lookup.require(ref);
             task.state(new TrackerTaskState.AwaitingHuman(reason));
             task.clearClaim();
-            task.parkReason(reason);
+            task.parked(reason);
             task.report(report);
             task.note(CorrespondenceEntry.Kind.PARK, "parked (" + reason + "): " + report);
         });

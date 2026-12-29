@@ -35,6 +35,7 @@ class GateApprovalIdentitySpec extends Specification {
     //     iff the outcome is cleared, in the approval's one commit; at the position the pinned
     //     definition names after the gate
     // Scenario: lifecycle/task-branch-contract / Only the approval write opens a gate
+    // Scenario: pipeline/stage-transitions / Approval with no pending signal takes the exit
     // Scenario: lifecycle/task-branch-contract / No tip says continue before the approval
     def "FR3, FR4: after a manual pass and its approval, every tip on #medium is at the gate or carries the approval (#pipeline)"() {
         given: 'a manual pass of "build" parked at its gate, on origin'

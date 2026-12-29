@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.briefing
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
@@ -28,10 +29,10 @@ class BriefingDecisionsSpec extends Specification {
     // FR9: the question, each option and the reply, the reply attributed
     def "a decision answering a request renders its question, its options and the reply"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), ConsultOptions.ofGnome([
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
-        ])
+        ]))
 
         expect:
         rendered([
@@ -50,7 +51,7 @@ class BriefingDecisionsSpec extends Specification {
     // FR9: an open question says it offered no options; an unattributed reply says so
     def "an open question renders without options, and an unattributed reply as such"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which library?'), [])
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which library?'), ConsultOptions.ofGnome([]))
 
         expect:
         rendered([
@@ -68,9 +69,9 @@ class BriefingDecisionsSpec extends Specification {
     //     sequence the gnome wrote is made visible, never passed to the next round raw
     def "the question and the options are rendered through the console exit"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('A\u001B[2K?'), [
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('A\u001B[2K?'), ConsultOptions.ofGnome([
             UntrustedText.agent('b\u0007')
-        ])
+        ]))
 
         when:
         def text = rendered([
@@ -88,7 +89,7 @@ class BriefingDecisionsSpec extends Specification {
     // Scenario: executor/agent-executor / A decision without a question renders as author and body
     def "a decision recording no question renders as author and body only"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [])
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([]))
 
         expect:
         rendered([

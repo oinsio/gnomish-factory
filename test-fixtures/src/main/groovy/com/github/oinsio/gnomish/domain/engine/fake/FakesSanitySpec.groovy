@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine.fake
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -30,7 +31,7 @@ class FakesSanitySpec extends Specification {
     }
 
     private static StageExecutor.Request request(int attempt) {
-        new StageExecutor.Request(CTX, null, WS, attempt, [])
+        new StageExecutor.Request(CTX, null, WS, attempt, [], new EntryExplanation.NoReason())
     }
 
     // Suppressed: IntelliJ's Groovy static checker misinfers the [r0, r1] literal's common

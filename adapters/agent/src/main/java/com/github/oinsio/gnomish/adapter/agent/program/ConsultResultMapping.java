@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions;
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome;
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
@@ -17,11 +18,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * The one mapping of a consult's contract result onto the engine's {@link ConsultOutcome} (design
  * D2, D4 of add-decision-arbiter): a selector, not a generator. A consult decides only when its
- * result is {@code completed} with a {@code select} answer whose {@code chosen} is exactly one of the
- * request's option texts, compared as the one briefing renderer renders a text — the console exit,
- * {@link UntrustedText#forConsole()}, through which the options reach a prompt — and the decision
- * then carries the request's own option, never the arbiter's echo of it, with the answer's
- * rationale. A {@code failed/infrastructure} result is the consult's infrastructure failure ({@link
+ * result is {@code completed} with a {@code select} answer whose {@code chosen} names one of the
+ * request's options. Which one it names is the list's own answer ({@link ConsultOptions#choiceOf}); this
+ * class compares no text. The decision then carries the request's own option, never the arbiter's
+ * echo of it, with the answer's rationale. A {@code failed/infrastructure} result is the consult's infrastructure failure ({@link
  * ConsultOutcome.CannotConsult}, NFR-R2), and so is a completed result whose answer the contract's
  * reader refuses as malformed: what the reader refuses is no result, reason {@code no-result}, on
  * every path — as an answer file the reader refuses already is ({@link AnswerOutcome#refused}) — so
@@ -44,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  * (design D20 of fix-egress-denial-channel): this class classifies the answer and never reads them.
  *
  * <p>Implements FR4, FR11, FR12, NFR-R2, NFR-S1, M3 of add-decision-arbiter; FR4 of
- * add-subscription-limit-gate; FR20 of fix-egress-denial-channel.
+ * add-subscription-limit-gate; FR20 of fix-egress-denial-channel; FR5, FR9 of add-signal-transitions.
  */
 public final class ConsultResultMapping {
 
@@ -100,6 +100,8 @@ public final class ConsultResultMapping {
                 cannotDecide(executor, "answered a verdict where a decision was asked", usage, denials);
             case AnswerReading.Parsed(Answer.DecisionRequest ignored) ->
                 cannotDecide(executor, "asked a question where a decision was asked", usage, denials);
+            case AnswerReading.Parsed(Answer.Signal ignored) ->
+                cannotDecide(executor, "gave a signal where a decision was asked", usage, denials);
         };
     }
 
@@ -109,26 +111,23 @@ public final class ConsultResultMapping {
             Answer.Select select,
             ExecutorUsage usage,
             List<Denial> denials) {
-        String chosen = select.chosen().forConsole();
-        List<UntrustedText> matches = request.options().stream()
-                .filter(option -> option.forConsole().equals(chosen))
-                .distinct()
-                .toList();
-        if (matches.size() == 1) {
-            return new ConsultOutcome.Decided(matches.getFirst(), select.rationale(), usage, denials);
-        }
-        String quoted = "'" + select.chosen().excerpt(EXCERPT_CHARS) + "'";
-        return matches.isEmpty()
-                ? cannotDecide(
+        return switch (request.options().choiceOf(select.chosen())) {
+            case ConsultOptions.Choice.Named(var option) ->
+                new ConsultOutcome.Decided(option, select.rationale(), usage, denials);
+            case ConsultOptions.Choice.NotOffered ignored ->
+                cannotDecide(
+                        executor, chose(select) + ", which is none of the options the request offered", usage, denials);
+            case ConsultOptions.Choice.Ambiguous ignored ->
+                cannotDecide(
                         executor,
-                        "chose " + quoted + ", which is none of the options the request offered",
-                        usage,
-                        denials)
-                : cannotDecide(
-                        executor,
-                        "chose " + quoted + ", which matches more than one option the request offered",
+                        chose(select) + ", which matches more than one option the request offered",
                         usage,
                         denials);
+        };
+    }
+
+    private static String chose(Answer.Select select) {
+        return "chose '" + select.chosen().excerpt(EXCERPT_CHARS) + "'";
     }
 
     /**

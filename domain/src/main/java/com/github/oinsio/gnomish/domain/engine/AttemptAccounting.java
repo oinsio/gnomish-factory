@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * What one executor result means for the stage's attempt accounting — the one answer {@link
@@ -9,10 +10,12 @@ import java.util.List;
  * status again.
  *
  * <ul>
- *   <li>{@link Proceed} — {@code completed} with no answer: the verify chain judges the round, and
- *       its verdict decides whether an attempt is burned.
- *   <li>{@link BurnAttempt} — {@code failed/quality}: the round is recorded with the executor's
- *       findings and burns one attempt; no check runs.
+ *   <li>{@link Proceed} — {@code completed} with no answer, or with a signal the law lets the stage
+ *       give: the verify chain judges the round, and its verdict decides whether an attempt is burned
+ *       and whether the signal counts.
+ *   <li>{@link BurnAttempt} — {@code failed/quality}, or a signal the law does not let the stage give
+ *       (design D5 of add-signal-transitions): the round is recorded with the findings and burns one
+ *       attempt; no check runs.
  *   <li>{@link EndStage} — the round is recorded WITHOUT burning an attempt and its {@link Stop}
  *       ends the stage: a {@code decision-request} answer ({@link Stop.DecisionNeeded}) or {@code
  *       failed/limit} ({@link Stop.BudgetExhausted}).
@@ -23,7 +26,8 @@ import java.util.List;
  *       escalates {@link EscalationReport.CannotExecute} from the state the round started from.
  * </ul>
  *
- * <p>Implements FR7 of define-executor-contract; FR10 of extract-agent-round-runner.
+ * <p>Implements FR7 of define-executor-contract; FR10 of extract-agent-round-runner; FR5 of
+ * add-signal-transitions.
  */
 sealed interface AttemptAccounting
         permits AttemptAccounting.Proceed,
@@ -31,13 +35,18 @@ sealed interface AttemptAccounting
                 AttemptAccounting.EndStage,
                 AttemptAccounting.Escalate {
 
-    /** A {@code completed} round with no answer: the verify chain's verdict decides. */
-    record Proceed() implements AttemptAccounting {}
+    /**
+     * A {@code completed} round the verify chain's verdict decides on.
+     *
+     * @param signal the signal the round gave, empty when it gave none
+     */
+    record Proceed(Optional<RoundSignal> signal) implements AttemptAccounting {}
 
     /**
-     * A {@code failed/quality} round: recorded with the executor's findings, one attempt burned.
+     * A {@code failed/quality} round, or one whose signal the law refused: recorded with its findings,
+     * one attempt burned.
      *
-     * @param findings the executor's findings, fed to the next attempt; defensively copied
+     * @param findings what the round found wrong, fed to the next attempt; defensively copied
      */
     record BurnAttempt(List<Finding> findings) implements AttemptAccounting {
 

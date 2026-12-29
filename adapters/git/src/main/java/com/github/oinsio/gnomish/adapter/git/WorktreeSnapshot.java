@@ -18,7 +18,7 @@ import java.util.Optional;
  * then the uncommitted envelope edits, before any restore; the step settled the {@code state.json}
  * lag of the pending round commits before either ({@link PendingStateLag}). After a clean verdict the pair is read once
  * ({@link WriteReading}), the factory-owned paths are restored from the registered commit it names
- * ({@link EnvelopeRestore}), the whole working tree is staged, and a closing commit lands with its
+ * ({@link EnvelopeRestore}), the whole working tree is staged ({@link RoundStaging}), and a closing commit lands with its
  * register under that reading, in one ref transaction ({@link
  * WorktreeClosingCommit#commitAllowingEmpty}): a round that changed nothing still gets its commit. No push — the round's next pending commit or its round commit
  * carries it. At the snapshot no check runs yet, so the worktree's index has one writer. The closing
@@ -33,6 +33,7 @@ final class WorktreeSnapshot implements SnapshotMedium {
     private final GitRunner runner;
     private final Path worktree;
     private final HostRoundBoundary boundary;
+    private final RoundStaging staging;
     private final WorktreeClosingCommit closingCommit;
     private final ClaimEpochSource epochs;
     private final PendingStateLag lag;
@@ -49,6 +50,7 @@ final class WorktreeSnapshot implements SnapshotMedium {
         this.worktree = worktree;
         this.epochs = epochs;
         this.boundary = new HostRoundBoundary(runner, worktree, taskId);
+        this.staging = new RoundStaging(runner, worktree);
         this.closingCommit = new WorktreeClosingCommit(runner);
         this.lag = new PendingStateLag(WorkingCopyGit.host(runner, worktree));
     }
@@ -60,11 +62,11 @@ final class WorktreeSnapshot implements SnapshotMedium {
 
     @Override
     public RangeVerdict judge(SnapshotOrder order) {
-        RangeVerdict committed = boundary.committed(order.base());
+        RangeVerdict committed = boundary.committed(order.base(), order.key(), order.token());
         if (!(committed instanceof RangeVerdict.Clean)) {
             return committed;
         }
-        return boundary.uncommitted();
+        return boundary.uncommitted(order.key(), order.token());
     }
 
     @Override
@@ -76,10 +78,14 @@ final class WorktreeSnapshot implements SnapshotMedium {
             throw new GitPersistFailedException(
                     key.taskId(), key.stage(), key.attempt(), "restore of the factory-owned paths", failure);
         });
-        GitCommandResult add = runner.run(worktree, "add", "-A");
-        if (add.exitCode() != 0) {
-            throw new GitPersistFailedException(key.taskId(), key.stage(), key.attempt(), "git add -A", add.stderr());
-        }
+        staging.stage().ifPresent(refused -> {
+            throw new GitPersistFailedException(
+                    key.taskId(),
+                    key.stage(),
+                    key.attempt(),
+                    refused.command(),
+                    refused.result().stderr());
+        });
         String message = ClaimEpochTrailer.stamp(
                 order.subject(), epochs.epochFor(key.taskId()).orElse(null));
         return switch (closingCommit.commitAllowingEmpty(

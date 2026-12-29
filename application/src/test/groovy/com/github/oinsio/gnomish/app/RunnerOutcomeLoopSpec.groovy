@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -33,17 +34,22 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.TransitionLimits
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.ReportPlane
+import com.github.oinsio.gnomish.status.StatusTransitionsFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
 
 /**
  * FR9, D8 of add-manual-run; FR1, FR2, FR6, FR7 of make-run-headless: the outcome dispatch —
- * exhaustive {@link TaskOutcome} switch, the {@code PipelineMismatch} internal-error special case,
+ * exhaustive {@link TaskOutcome} switch
  * and the stops: {@code Escalated} and {@code Paused} print their render and are returned to the
  * terminal boundary; the console is never read.
  */
@@ -89,7 +95,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         def outcome = new TaskOutcome.Completed(STATE, CONTEXT)
 
         expect:
-        loop.dispatch(outcome, RETURN_PATH).is(outcome)
+        loop.dispatch(RuleFreeLaw.DEFINITION, outcome, RETURN_PATH).is(outcome)
 
         and: 'a final status summary was printed, naming the task'
         io.printed.any { it.contains(CONTEXT.taskId()) }
@@ -101,11 +107,11 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         def outcome = new TaskOutcome.Paused(StartStates.inFirstVisit(new Position.AtStage('deploy'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, 'build')
 
         expect:
-        loop.dispatch(outcome, RETURN_PATH).is(outcome)
+        loop.dispatch(RuleFreeLaw.DEFINITION, outcome, RETURN_PATH).is(outcome)
 
         and: 'exactly the stop render, on one print, and no prompt'
         io.printed == [
-            TerminalOutcomeRender.paused('build', RETURN_PATH) + ConsoleIO.LINE_END
+            TerminalOutcomeRender.paused('build', RuleFreeLaw.DEFINITION, RETURN_PATH) + ConsoleIO.LINE_END
         ]
     }
 
@@ -115,11 +121,27 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         def outcome = new TaskOutcome.Escalated(StartStates.inFirstVisit(new Position.AtStage('build'), 3, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, report)
 
         expect:
-        loop.dispatch(outcome, RETURN_PATH).is(outcome)
+        loop.dispatch(RuleFreeLaw.DEFINITION, outcome, RETURN_PATH).is(outcome)
 
         and:
         io.printed == [
-            TerminalOutcomeRender.escalated(report, RETURN_PATH) + ConsoleIO.LINE_END
+            TerminalOutcomeRender.escalated(report, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, RETURN_PATH) + ConsoleIO.LINE_END
+        ]
+    }
+
+    // D11 of add-signal-transitions: a fresh stop tells the operator which signals a reply may give, as a restated one does
+    def "FR7 of add-signal-transitions: a stopped transition prints its transitions and the Signal: lines of the run's law"() {
+        given:
+        def outcome = new TaskOutcome.Escalated(STATE, CONTEXT, TransitionStoppedRenderSpec.STOPPED)
+
+        when:
+        loop.dispatch(TransitionStoppedRenderSpec.LAW, outcome, RETURN_PATH)
+
+        then:
+        io.printed == [
+            TransitionStoppedRender.head(TransitionStoppedRenderSpec.STOPPED, ReportPlane.CONSOLE) + '\n' +
+            TransitionStoppedRender.signals(TransitionStoppedRenderSpec.STOPPED, TransitionStoppedRenderSpec.LAW) + '\n' +
+            RETURN_PATH.line() + ConsoleIO.LINE_END
         ]
     }
 
@@ -129,7 +151,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         def outcome = new TaskOutcome.Paused(STATE, CONTEXT, 'build')
 
         when:
-        loop.dispatch(outcome, null)
+        loop.dispatch(RuleFreeLaw.DEFINITION, outcome, null)
 
         then:
         io.printed == [
@@ -137,21 +159,37 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         ]
     }
 
-    def "dispatch throws InternalErrorException carrying the console render for PipelineMismatch, printing nothing"() {
+    // FR15, D25 of add-signal-transitions: a law that changed under a recorded task is a stop like any
+    //     other escalation, and a run in place, which has nothing to resume, prints no return path
+    def "FR15: dispatch prints a PipelineMismatch (#cause.class.simpleName) and returns it, with the return path #path"() {
         given:
-        def report = new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('\u001B[31mstale-stage @team #12')))
+        def report = new EscalationReport.PipelineMismatch(cause)
+        def escalated = new TaskOutcome.Escalated(STATE, CONTEXT, report)
 
         when:
-        loop.dispatch(new TaskOutcome.Escalated(STATE, CONTEXT, report), RETURN_PATH)
+        def answered = loop.dispatch(RuleFreeLaw.DEFINITION, escalated, returnPath)
 
         then:
-        def ex = thrown(InternalErrorException)
-        ex.message == TerminalOutcomeRender.renderEscalation(report, ReportPlane.CONSOLE)
-        ex.message.contains('^[[31m')
-        !ex.message.contains('~~~~')
+        answered.is(escalated)
+        io.printed == [
+            TerminalOutcomeRender.escalated(report, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, returnPath) + ConsoleIO.LINE_END
+        ]
+        io.printed.first().contains('To continue: gnomish run') == (returnPath != null)
 
-        and:
-        io.printed.isEmpty()
+        and: 'text the branch and the executor gave is neutralized for the console, with no comment fence'
+        !io.printed.first().contains('\u001B')
+        !io.printed.first().contains('~~~~')
+
+        where:
+        [cause, returnPath] << [
+            [
+                new MismatchCause.StaleStage(UntrustedText.branchDocument('\u001B[31mstale-stage @team #12')),
+                new MismatchCause.ExecutorVersion(UntrustedText.manifest('acme'), UntrustedText.branchDocument('1'), UntrustedText.subprocess('\u001B[31m2')),
+                new MismatchCause.RuleGone(new RuleRef('build', new Signal('needs-revision')))
+            ],
+            [RETURN_PATH, null]
+        ].combinations()
+        path = returnPath == null ? 'absent in place' : 'printed'
     }
 
     // Scenario: cli/manual-run / Persistence failure is Aborted
@@ -166,7 +204,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         System.err = new PrintStream(capturedErr)
 
         when:
-        loop.dispatch(outcome, RETURN_PATH)
+        loop.dispatch(RuleFreeLaw.DEFINITION, outcome, RETURN_PATH)
 
         then:
         def ex = thrown(AbortedException)
@@ -235,6 +273,27 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
 
         expect:
         loop.run(pipeline, CONTEXT, STATE, new FakeWorkspace(), ports(new ScriptedExecutor([completed()]), [new Verdict.Pass(null, [])]), RETURN_PATH) instanceof TaskOutcome.Completed
+    }
+
+    // FR16 of add-signal-transitions (design D21): the summary of a finished run states the limits of
+    //     the definition its engine ran with, and names no commit.
+    def "FR16: the summary of a completed run shows the counts against the limits of the run's own definition"() {
+        given: 'a law with limits of its own, and a task that took one transition by a rule the law holds'
+        def definition = new PipelineDefinition('1', new AutonomyLimits(3), [
+            oneCheckStage('implement', AdvancementMode.AUTO)
+        ], null, [], [], [
+            LawReadings.LAW.findStage('review')
+        ], new TransitionLimits(4, 9))
+        def state = StatusTransitionsFixture.revising(StatusTransitionsFixture.revised(1))
+
+        when:
+        loop.run(definition, CONTEXT, state, new FakeWorkspace(), ports(new ScriptedExecutor([completed()]), [new Verdict.Pass(null, [])]), RETURN_PATH)
+
+        then:
+        def lines = io.printed.join('').readLines()
+        lines.contains('Transitions since the last human act:')
+        lines.contains('  task: 1 of 9')
+        !lines.any { it.startsWith('Law ') }
     }
 
     // Scenario: cli/manual-run / Persistence failure is Aborted

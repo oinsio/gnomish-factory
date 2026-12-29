@@ -128,8 +128,8 @@ final class ConsultRound implements DecisionRound {
                 RoleInputs.decision(
                         question,
                         // The console exit: the normalisation the mapping compares the choice in.
-                        request.options().stream()
-                                .map(UntrustedText::forConsole)
+                        request.options().all().stream()
+                                .map(option -> option.wording().forConsole())
                                 .toList()),
                 ExecutorContractJson.settingsTree(ExecutorSettings.ofCheckHalf(decisions.executor())),
                 Bounds.none(),

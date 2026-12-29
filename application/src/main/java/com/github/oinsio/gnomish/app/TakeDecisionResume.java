@@ -8,10 +8,8 @@ import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.RunChange;
-import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -48,8 +46,8 @@ import java.util.List;
  * add-serve-sandbox-lifecycle).
  *
  * <p>Implements FR12, FR13 of add-tracker-port; FR1 of add-serve-sandbox-lifecycle; FR7, FR8 of
- * make-checkpoint-gate-durable; FR9, FR14 of model-task-run-aggregate; FR7 of
- * add-signal-transitions.
+ * make-checkpoint-gate-durable; FR9, FR14 of model-task-run-aggregate; FR7, FR10
+ * of add-signal-transitions.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param mechanics supplies the branch-side returns and the resumed run; never null
@@ -84,13 +82,11 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
             return ackAndResume(order, branch, finalState, replies.getLast());
         }
         RunChange answer = mechanics.resumeFrom(order, branch);
-        return switch (answer) {
-            case RunChange.StillAsked(var asking) -> reparkRestatingQuestion(asking, order, branch, finalState);
-            case RunChange.Applied _, RunChange.Unchanged _, RunChange.Refused _ -> {
-                TaskRun run = AppliedRun.of(answer, returnOf(branch));
-                yield mechanics.resumeDecided(order, branch, run.context(), run.state());
-            }
-        };
+        if (answer instanceof RunChange.StillAsked(var asking)) {
+            return reparkRestatingQuestion(asking, order, branch, finalState);
+        }
+        TaskRun run = AppliedRun.of(answer, returnOf(branch));
+        return mechanics.resumeDecided(order, branch, run.context(), run.state());
     }
 
     /**
@@ -129,7 +125,11 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
             EscalationReport asking, TakeOrder order, B branch, TaskState finalState) {
         // No delivery fence precedes the re-park, so it carries no delivery note.
         String report = EscalationParkComment.compose(
-                asking, order.run().definition(), branch.context().decisions(), "");
+                asking,
+                finalState.position(),
+                order.run().definition(),
+                branch.context().decisions(),
+                "");
         order.tracker().park(order.ref(), ParkReason.ESCALATION, report);
         return new TakeResult.AwaitingHuman(finalState, ParkReason.ESCALATION, report);
     }
@@ -138,21 +138,20 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         // FR12 of harden-task-branch-contract: the decision is durable on the branch BEFORE its
         // acknowledge posts. Acknowledging first would, on a kill between the two, consume the reply
         // — the next collection starts after the ack — while the branch still carries no answer.
-        // The intent hands the acknowledge the context of the applied run; its state is kept here.
-        List<TaskRun> landed = new ArrayList<>(1);
-        TaskContext decided = DecisionAck.appendThenAcknowledge(order.tracker(), order.ref(), latest.body(), () -> {
-            TaskRun run = AppliedRun.of(
-                    mechanics.appendDecision(
-                            order.run().cloneDir(),
-                            branch,
-                            finalState,
-                            latest.body(),
-                            order.run().definition()),
-                    returnOf(branch));
-            landed.add(run);
-            return run.context();
+        RunChange answer = DecisionAck.appendThenAcknowledge(order.tracker(), order.ref(), latest.body(), () -> {
+            RunChange change = mechanics.appendDecision(
+                    order.run().cloneDir(),
+                    branch,
+                    finalState,
+                    latest.body(),
+                    order.run().definition());
+            if (change instanceof RunChange.Applied(var landed)) {
+                HumanTransition.announce(finalState, landed);
+            }
+            return change;
         });
-        return mechanics.resumeDecided(order, branch, decided, landed.getFirst().state());
+        TaskRun run = AppliedRun.of(answer, returnOf(branch));
+        return mechanics.resumeDecided(order, branch, run.context(), run.state());
     }
 
     /** The subject a broken return is named by: an applied run is the only answer a return may have. */

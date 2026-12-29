@@ -4,13 +4,12 @@ import com.github.oinsio.gnomish.app.console.DialogConsole;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.domain.engine.Engine;
 import com.github.oinsio.gnomish.domain.engine.EnginePorts;
-import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.status.ReportPlane;
+import com.github.oinsio.gnomish.status.StatusLawReading;
 import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.status.StatusTextRenderer;
 import java.util.List;
@@ -26,12 +25,14 @@ import org.jspecify.annotations.Nullable;
  * return-path line — is printed through {@link TerminalOutcomeRender}, and the outcome is returned to the terminal
  * boundary, which records the park and exits 10 or 11 through {@link RunParkedException}. {@code
  * Completed} prints a final status summary, which lists the task's decisions too, and is returned
- * (D17 of add-decision-arbiter: every end of a run names the decisions it made). {@code PipelineMismatch}
- * ("unreachable in-process") becomes {@link InternalErrorException}. {@code Aborted} is terminal:
- * {@link #handleAborted} prints to the error console then throws {@link AbortedException}, exit 12.
+ * (D17 of add-decision-arbiter: every end of a run names the decisions it made). No kind of
+ * escalation is treated apart: a {@code PipelineMismatch}, which a resume meets when the law changed
+ * under a recorded task, is a stop like any other (D25 of add-signal-transitions). {@code Aborted} is
+ * terminal: {@link #handleAborted} prints to the error console then throws {@link AbortedException}, exit 12.
  *
  * <p>Implements FR9, D8, D10 of add-manual-run; FR1, FR2, FR6, FR7, FR8 of make-run-headless; FR8, FR9
- * of add-decision-arbiter (the console reads the outcome's final context, D15; D17).
+ * of add-decision-arbiter (the console reads the outcome's final context, D15; D17); FR7, FR15 of
+ * add-signal-transitions.
  */
 public final class RunnerOutcomeLoop {
 
@@ -76,7 +77,7 @@ public final class RunnerOutcomeLoop {
             Workspace workspace,
             EnginePorts ports,
             TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
-        return dispatch(engine.run(definition, context, initialState, workspace, ports), returnPath);
+        return dispatch(definition, engine.run(definition, context, initialState, workspace, ports), returnPath);
     }
 
     /**
@@ -86,20 +87,22 @@ public final class RunnerOutcomeLoop {
      *
      * <p>Implements FR9, D8 of add-manual-run; FR1, FR2 of make-run-headless.
      *
+     * @param definition the pipeline the run advanced through; never null
      * @param outcome the terminal outcome to dispatch, carrying the context the run ended with (D15 of
      *     add-decision-arbiter); never null
      * @param returnPath where a stopped task resumes from; {@code null} in in-place mode
      * @return {@code outcome}, once rendered
      */
-    TaskOutcome dispatch(TaskOutcome outcome, TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
+    TaskOutcome dispatch(
+            PipelineDefinition definition, TaskOutcome outcome, TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
         switch (outcome) {
-            case TaskOutcome.Completed completed -> handleCompleted(completed);
+            case TaskOutcome.Completed completed -> handleCompleted(definition, completed);
             case TaskOutcome.Paused paused ->
                 console.print(TerminalOutcomeRender.withDecisions(
                                 paused.finalContext().decisions(),
-                                TerminalOutcomeRender.paused(paused.passedStage(), returnPath))
+                                TerminalOutcomeRender.paused(paused.passedStage(), definition, returnPath))
                         + ConsoleIO.LINE_END);
-            case TaskOutcome.Escalated escalated -> handleEscalated(escalated, returnPath);
+            case TaskOutcome.Escalated escalated -> handleEscalated(definition, escalated, returnPath);
             case TaskOutcome.Aborted aborted -> handleAborted(aborted);
         }
         return outcome;
@@ -108,31 +111,37 @@ public final class RunnerOutcomeLoop {
     /**
      * Renders a final status summary for a {@code Completed} run and prints it (FR9).
      * {@code currentStage} is {@code null} (pipeline finished); the report is built from the
-     * final state alone, with no recorded escalation or outcome.
+     * final state and the definition the engine ran with, with no recorded escalation or outcome.
      *
-     * <p>Implements FR9, D10 of add-manual-run.
+     * <p>Implements FR9, D10 of add-manual-run; FR16 of add-signal-transitions.
      */
-    private void handleCompleted(TaskOutcome.Completed completed) {
-        var report = StatusReport.build(completed.finalContext(), completed.finalState(), null, null, List.of());
+    private void handleCompleted(PipelineDefinition definition, TaskOutcome.Completed completed) {
+        var report = StatusReport.build(
+                completed.finalContext(),
+                completed.finalState(),
+                new StatusLawReading.OfRun(definition),
+                null,
+                null,
+                List.of());
         console.print(statusRenderer.renderFull(report));
     }
 
     /**
      * Prints an {@code Escalated} stop: the report and the return-path line (FR1 of
-     * make-run-headless). A {@code PipelineMismatch} cannot arise in-process and is an internal
-     * error instead, carrying the report as its message.
+     * make-run-headless), a stopped transition's with the {@code Signal:} lines of the law the run
+     * used (D11 of add-signal-transitions).
      *
-     * <p>Implements FR9, D8 of add-manual-run; FR1 of make-run-headless.
+     * <p>Implements FR9, D8 of add-manual-run; FR1 of make-run-headless; FR7, FR15 of
+     * add-signal-transitions.
      */
     private void handleEscalated(
-            TaskOutcome.Escalated escalated, TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
-        if (escalated.report() instanceof EscalationReport.PipelineMismatch) {
-            throw new InternalErrorException(
-                    TerminalOutcomeRender.renderEscalation(escalated.report(), ReportPlane.CONSOLE));
-        }
+            PipelineDefinition definition,
+            TaskOutcome.Escalated escalated,
+            TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
         console.print(TerminalOutcomeRender.withDecisions(
                         escalated.finalContext().decisions(),
-                        TerminalOutcomeRender.escalated(escalated.report(), returnPath))
+                        TerminalOutcomeRender.escalated(
+                                escalated.report(), escalated.finalState().position(), definition, returnPath))
                 + ConsoleIO.LINE_END);
     }
 

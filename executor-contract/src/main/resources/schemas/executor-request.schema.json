@@ -17,14 +17,15 @@
     },
     "policy": { "$ref": "#/$defs/policy" },
     "roleInputs": {
-      "description": "The inputs that differ by role: instructions for transform, criteria for verdict, a question and options for decision. Effect is reserved and takes none in this version. A verdict request may carry protectedChanges, the protected paths the attempt changed; absent reads as an empty list (FR4 of harden-verification-integrity).",
+      "description": "The inputs that differ by role: instructions for transform, criteria for verdict, a question and options for decision. Effect is reserved and takes none in this version. A verdict request may carry protectedChanges, the protected paths the attempt changed; absent reads as an empty list (FR4 of harden-verification-integrity). A transform request may carry signals, the names the law lets the stage give as a signal answer; absent reads as an empty list, which means the stage may give none. The list is a hint: the engine judges a signal answer against the law, never against this field (FR5 of add-signal-transitions).",
       "type": "object",
       "properties": {
         "instructions": { "type": "string", "minLength": 1 },
         "criteria": { "type": "string", "minLength": 1 },
         "question": { "type": "string", "minLength": 1 },
         "options": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 } },
-        "protectedChanges": { "type": "array", "items": { "$ref": "#/$defs/protectedChange" } }
+        "protectedChanges": { "type": "array", "items": { "$ref": "#/$defs/protectedChange" } },
+        "signals": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     },
     "settings": {
@@ -112,6 +113,18 @@
       "settings": { "model": "example-model" },
       "bounds": { "turns": 40, "moneyUsd": 2.5, "startupReadMillis": 30000, "silenceMillis": 600000, "overallMillis": 3600000 },
       "feedback": [ { "message": "test FooSpec failed", "location": "src/test/FooSpec.groovy:12" } ]
+    },
+    {
+      "role": "transform",
+      "workspace": { "path": "/workspace" },
+      "policy": { "kind": "workspaceWrite" },
+      "roleInputs": {
+        "instructions": "Review the implementation and write the report.",
+        "signals": ["needs-revision", "approved"]
+      },
+      "settings": {},
+      "bounds": {},
+      "feedback": []
     },
     {
       "role": "verdict",

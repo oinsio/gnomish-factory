@@ -101,11 +101,11 @@ class AgentRoundDecisionEligibilitySpec extends Specification {
         ]
         def stop = state.attempts()[0].stop() as Stop.DecisionNeeded
         stop.question().raw() == 'Which database?'
-        stop.options()*.raw() == ['postgres', 'sqlite']
+        stop.options().gnome()*.raw() == ['postgres', 'sqlite']
 
         and: 'with no arbiter wired, the request is the escalation a human answers'
         outcome instanceof TaskOutcome.Escalated
-        (outcome.report() as EscalationReport.DecisionNeeded).options()*.raw() == ['postgres', 'sqlite']
+        (outcome.report() as EscalationReport.DecisionNeeded).options().gnome()*.raw() == ['postgres', 'sqlite']
         builtinRunner.calls.isEmpty()
     }
 

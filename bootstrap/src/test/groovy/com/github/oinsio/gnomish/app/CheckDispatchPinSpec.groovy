@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.check.PinCheck
 import com.github.oinsio.gnomish.adapter.scm.actions.GithubActionsExecutor
 import com.github.oinsio.gnomish.app.workspace.fake.AttemptCommitWorkspaces
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ResultLevel
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -85,6 +86,6 @@ class CheckDispatchPinSpec extends Specification implements GitObjectsFixture {
     private static StageExecutor.Request request(def workspace) {
         new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         new StageDefinition('build', 'p', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
-        'i.md', [], new AutonomyLimits(3), AdvancementMode.AUTO), workspace, 0, [], actions(), CheckRef.of(0, actions()))
+        'i.md', [], new AutonomyLimits(3), AdvancementMode.AUTO), workspace, 0, [], new EntryExplanation.NoReason(), actions(), CheckRef.of(0, actions()))
     }
 }

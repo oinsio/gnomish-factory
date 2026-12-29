@@ -13,19 +13,20 @@ import java.util.Optional;
  * Implements {@code Tracker.collectDecisions} and {@code
  * Tracker.acknowledgeDecision} for the GitHub adapter (design D9, D13;
  * tracker-port spec "Decision collection anchored to the last ack"):
- * {@code collectDecisions} finds the latest {@code ack}-kind structural
- * marker and returns every comment after it, in posting order, that is NOT
- * itself a recognizable {@code gnomish} structural marker (a plain operator
- * reply); {@code acknowledgeDecision} posts an {@code ack}-kind structural
- * comment naming the decision text, which becomes the new anchor.
+ * {@code collectDecisions} returns the plain comments posted after the first {@code park} marker that
+ * follows the latest {@code ack} marker, or after the thread's first {@code park} marker when it holds no
+ * ack, in posting order; {@code acknowledgeDecision} posts an {@code ack} marker naming the decision
+ * text, which closes that stretch of the thread.
  *
- * <p>No ack anywhere on the thread anchors at the start — every non-marker
- * comment counts, matching {@code fetchTask}'s "boundary marker, whichever
- * is newest" idea (design D13) applied to the {@code ack} kind specifically,
- * since {@link GithubCommentBoundary} only recognizes {@code claim}/{@code
- * abort} as boundaries pre-4.14.
+ * <p>A comment before that park answers no question, since the factory had asked none (design D26 of
+ * add-signal-transitions). The first park is the anchor and not the last one, because a reply the factory
+ * did not acknowledge is followed by a second park and must still be collected. What counts is a
+ * comment's place in the thread, never its time: a re-driven park or ack updates its own comment in place
+ * and so keeps the place of the first write ({@link GithubMarkerWriter}).
  *
- * <p>Implements FR12 of add-tracker-port.
+ * <p>A marker is whatever {@link GithubMarker#parse} reads as one, for a park as for an ack.
+ *
+ * <p>Implements FR12 of add-tracker-port; FR10, FR11 of add-signal-transitions.
  */
 public final class GithubDecisions {
 
@@ -43,14 +44,19 @@ public final class GithubDecisions {
     /** Implements {@code Tracker.collectDecisions} for GitHub (FR12). */
     public List<HumanReply> collectDecisions(TaskRef ref) {
         GithubTaskId id = GithubTaskId.parse(ref.id());
-        List<GithubCommentThread.RawComment> comments = commentThread.fetchAll(id.owner(), id.repo(), id.issueNumber());
-
-        int fromIndex = latestAckIndex(comments).map(i -> i + 1).orElse(0);
         List<HumanReply> replies = new ArrayList<>();
-        for (int i = fromIndex; i < comments.size(); i++) {
-            GithubCommentThread.RawComment comment = comments.get(i);
-            if (GithubMarker.parse(comment.body()).isEmpty()) {
-                replies.add(new HumanReply(comment.body(), comment.createdAt()));
+        boolean parkedSinceAck = false;
+        for (GithubCommentThread.RawComment comment : commentThread.fetchAll(id.owner(), id.repo(), id.issueNumber())) {
+            Optional<ParsedMarker> marker = GithubMarker.parse(comment.body());
+            if (marker.isEmpty()) {
+                if (parkedSinceAck) {
+                    replies.add(new HumanReply(comment.body(), comment.createdAt()));
+                }
+            } else if (marker.get().kind() == GithubMarkerKind.ACK) {
+                replies.clear();
+                parkedSinceAck = false;
+            } else if (marker.get().kind() == GithubMarkerKind.PARK) {
+                parkedSinceAck = true;
             }
         }
         return List.copyOf(replies);
@@ -61,7 +67,7 @@ public final class GithubDecisions {
      * marker writer (FR11).
      *
      * <p>The ack is scoped by the tenure <em>and</em> the decision it answers, not by the tenure
-     * alone: the ack is the boundary {@link #latestAckIndex} anchors decision collection on, and a
+     * alone: the ack is the boundary {@link #collectDecisions} starts from, and a
      * tenure can answer more than one decision. Re-driving the same ack after a crash updates its
      * own comment (UX3); acknowledging a second decision posts a new one, so the boundary lands
      * where that acknowledgment actually happened and no answered decision is collected twice.
@@ -82,19 +88,5 @@ public final class GithubDecisions {
                         markerWriter.instanceId(),
                         clock.instant(),
                         null));
-    }
-
-    /** Returns the index (in comment order) of the latest ACK-kind marker, or empty if none is present. */
-    private static Optional<Integer> latestAckIndex(List<GithubCommentThread.RawComment> comments) {
-        Integer index = null;
-        for (int i = 0; i < comments.size(); i++) {
-            boolean isAck = GithubMarker.parse(comments.get(i).body())
-                    .filter(marker -> marker.kind() == GithubMarkerKind.ACK)
-                    .isPresent();
-            if (isAck) {
-                index = i;
-            }
-        }
-        return Optional.ofNullable(index);
     }
 }

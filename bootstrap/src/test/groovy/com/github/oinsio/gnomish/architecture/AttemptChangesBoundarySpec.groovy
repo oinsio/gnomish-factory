@@ -42,6 +42,7 @@ class AttemptChangesBoundarySpec extends Specification {
         (APP + 'TakeContainerResumeRunner.java') : 'the law binding of a pinned base on a container resume',
         (APP + 'GitResumeContinuation.java') : 'the law binding of a manual resume',
         (APP + 'ContainerResumeOutcomes.java') : 'the law binding of a container manual resume',
+        (APP + 'StatusLawReader.java') : 'the law binding gnomish status reads the limits from, the one of a manual resume (D21 of add-signal-transitions)',
     ]
 
     private List<String> spelling(List<File> sources, def pattern) {

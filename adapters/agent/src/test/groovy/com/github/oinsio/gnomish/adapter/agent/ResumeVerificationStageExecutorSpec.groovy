@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.Finding
@@ -75,7 +76,7 @@ class ResumeVerificationStageExecutorSpec extends Specification {
                         'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO),
                 new FakeWorkspace(),
                 attempt,
-                [])
+                [], new EntryExplanation.NoReason())
     }
 
     private static ExecutionResult completed() {
@@ -215,6 +216,20 @@ class ResumeVerificationStageExecutorSpec extends Specification {
         result.usage() == new ExecutorUsage(Duration.ZERO, [], [:])
         result.trace() == new ToolTrace(new AttemptKey('T-1', 'work', 2), [])
         result.denials().isEmpty()
+    }
+
+    // FR5, NFR-R1 of add-signal-transitions: the snapshot's answer file keeps the signal over a kill
+    def "FR5: a pending verification carrying a signal resumes with the signal, no agent round"() {
+        given:
+        def delegate = Mock(StageExecutor)
+        def executor = new ResumeVerificationStageExecutor(delegate, pending('{"kind":"signal","name":"needs-revision"}'))
+
+        when:
+        def result = executor.execute(request('work', 2))
+
+        then:
+        0 * delegate.execute(_)
+        result.answer() == new ExecutionResult.SignalReply(UntrustedText.agent('needs-revision'), [])
     }
 
     // Scenario: executor/agent-executor / Recovery reads a snapshot's answer as the live round does

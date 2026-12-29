@@ -2,16 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/oinsio/gnomish-factory/schemas/executor-contract/1/executor-answer.schema.json",
   "title": "Executor answer",
-  "description": "The optional structured answer of a result, written to the factory-named GNOMISH_ANSWER_FILE or carried in the result's answer slot, and read through the one capped result reader. A malformed answer is never read as a pass. Unknown-token arm: an unknown kind is a malformed answer (failed/infrastructure for transform, cannot-verify for verdict). Readers ignore unknown properties. Implements FR3, NFR-S2 of define-executor-contract; FR5 of migrate-verify-to-executor-contract.",
+  "description": "The optional structured answer of a result, written to the factory-named GNOMISH_ANSWER_FILE or carried in the result's answer slot, and read through the one capped result reader. A malformed answer is never read as a pass. Unknown-token arm: an unknown kind is a malformed answer (failed/infrastructure for transform, cannot-verify for verdict). Readers ignore unknown properties. Implements FR3, NFR-S2 of define-executor-contract; FR5 of migrate-verify-to-executor-contract; FR5 of add-signal-transitions.",
   "type": "object",
   "required": ["kind"],
   "properties": {
-    "kind": { "enum": ["verdict", "select", "decision-request"] }
+    "kind": { "enum": ["verdict", "select", "decision-request", "signal"] }
   },
   "oneOf": [
     { "$ref": "#/$defs/verdict" },
     { "$ref": "#/$defs/select" },
-    { "$ref": "#/$defs/decisionRequest" }
+    { "$ref": "#/$defs/decisionRequest" },
+    { "$ref": "#/$defs/signal" }
   ],
   "$defs": {
     "verdict": {
@@ -24,7 +25,7 @@
       }
     },
     "sarifLog": {
-      "description": "The subset of SARIF 2.1.0 the engine reads: runs[].results[] with their level and message, and runs[].properties.runUrl. Every other SARIF property is allowed and ignored.",
+      "description": "The subset of SARIF 2.1.0 the engine reads: runs[].results[] with their level, message, rule and first location, and runs[].properties.runUrl. Every other SARIF property is allowed and ignored.",
       "type": "object",
       "required": ["version", "runs"],
       "properties": {
@@ -59,7 +60,16 @@
       "type": "object",
       "required": ["message"],
       "properties": {
-        "ruleId": { "type": "string" },
+        "ruleId": {
+          "description": "The rule the result breaks. A blank one reads as absent. A compound identifier such as CA5350/md5 is compared whole.",
+          "type": "string"
+        },
+        "rule": {
+          "description": "The engine reads one member, id: the rule when ruleId is absent or blank. An id that is blank or of another type is ignored, never malformed.",
+          "properties": {
+            "id": { "description": "The rule, read when ruleId is absent and this is a non-blank string." }
+          }
+        },
         "level": {
           "description": "SARIF's level; absent means warning, as SARIF 2.1.0 defines.",
           "enum": ["none", "note", "warning", "error"]
@@ -69,7 +79,36 @@
           "required": ["text"],
           "properties": { "text": { "type": "string" } }
         },
-        "locations": { "type": "array" },
+        "locations": {
+          "description": "The engine reads the first location only.",
+          "type": "array",
+          "items": {
+            "properties": {
+              "physicalLocation": {
+                "properties": {
+                  "artifactLocation": {
+                    "properties": {
+                      "uri": {
+                        "description": "The file. The path from the repository root with forward slashes keeps it the same in every round.",
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "region": { "properties": { "startLine": { "type": "integer", "minimum": 1 } } }
+                }
+              },
+              "logicalLocations": {
+                "description": "The engine reads the first one only: the symbol the result is about, such as a method.",
+                "items": {
+                  "properties": {
+                    "fullyQualifiedName": { "description": "The symbol, read when a non-blank string." },
+                    "name": { "description": "The symbol when fullyQualifiedName is absent, read when a non-blank string. It is the last part of a name only, so two symbols of one file may share it." }
+                  }
+                }
+              }
+            }
+          }
+        },
         "properties": {
           "description": "SARIF's property bag. The engine reads one member, details: the result's details apart from its message, when a string; a details of another type is a third-party tool's own and is ignored, never malformed (design D19 of migrate-verify-to-executor-contract).",
           "type": "object",
@@ -100,6 +139,19 @@
         "options": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 } },
         "continuationKey": { "type": "string", "minLength": 1 }
       }
+    },
+    "signal": {
+      "description": "How a stage ended, said by a name the law declares for that stage. Only a transform request takes it; for a verdict or a decision request it is no result. The name asks for a transition rule of the law and carries neither the rule nor its target. A blank name is malformed. An added answer kind: no protocolVersion change (design D5 of add-signal-transitions).",
+      "type": "object",
+      "required": ["kind", "name"],
+      "properties": {
+        "kind": { "const": "signal" },
+        "name": { "type": "string", "minLength": 1 },
+        "findings": {
+          "description": "The findings behind the signal, as a SARIF 2.1.0 log. Optional. The factory recognises a finding that comes back by its rule, its file and its symbol, compared as written, except that `.` segments of the path are dropped, so an executor gives one kind of defect one rule in every round. A finding with no rule cannot be recognised. Known limits: uriBaseId, an artifact named by index only, the tool's name and all locations after the first are not read. partialFingerprints is not read either, since a tool may put a hash of the source text there, and any edit of the line would then look like a new finding. A result with no level reads as warning, whatever level the tool's configuration gives the rule, so an executor whose finding is an error writes the level itself.",
+          "$ref": "#/$defs/sarifLog"
+        }
+      }
     }
   },
   "examples": [
@@ -129,6 +181,31 @@
       "question": "Should the public API keep the deprecated overload?",
       "options": ["keep it", "remove it"],
       "continuationKey": "k-7f3a"
+    },
+    {
+      "kind": "signal",
+      "name": "needs-revision",
+      "findings": {
+        "version": "2.1.0",
+        "runs": [
+          {
+            "tool": { "driver": { "name": "example-review" } },
+            "results": [
+              {
+                "ruleId": "missing-test",
+                "level": "error",
+                "message": { "text": "Foo.bar has no test" },
+                "locations": [
+                  {
+                    "physicalLocation": { "artifactLocation": { "uri": "src/Foo.java" } },
+                    "logicalLocations": [{ "fullyQualifiedName": "Foo.bar" }]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

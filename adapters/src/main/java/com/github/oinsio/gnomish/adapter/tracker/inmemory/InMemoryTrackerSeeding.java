@@ -24,7 +24,8 @@ final class InMemoryTrackerSeeding {
     /**
      * Loads one fixture task directly into {@code state} with {@code abortFacts}, bypassing every
      * transition rule (the {@code TrackerFetchContract#seedTask} hook delegates here). Replacing an
-     * already-seeded ref overwrites it, including any previously seeded replies.
+     * already-seeded ref overwrites it, including any previously seeded replies. A task seeded as
+     * awaiting a human was parked, so a reply seeded after it counts as one.
      */
     static void seed(
             InMemoryTracker adapter,
@@ -35,6 +36,9 @@ final class InMemoryTrackerSeeding {
         adapter.lock.lock();
         try {
             TrackedTask task = new TrackedTask(snapshot, state);
+            if (state instanceof TrackerTaskState.AwaitingHuman(var reason)) {
+                task.parked(reason);
+            }
             // recordAbort increments by exactly one per call (production semantics), so an arbitrary
             // seeded count is replayed that many times; every call after the first reuses the same
             // timestamp, leaving lastAbortAt equal to abortFacts.lastAbortAt(). The seeded recovery
@@ -72,7 +76,7 @@ final class InMemoryTrackerSeeding {
         }
     }
 
-    /** Injects a pending human reply directly, as if a human had just replied in the tracker (FR12). */
+    /** Posts a human's comment directly, as if just written in the tracker; a reply only after a park (FR12). */
     static void seedReply(InMemoryTracker adapter, TaskRef ref, HumanReply reply) {
         adapter.lock.lock();
         try {

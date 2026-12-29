@@ -46,17 +46,17 @@ class StopSpec extends Specification {
     // FR5: a DecisionNeeded stop carries the question and options verbatim
     def "DecisionNeeded carries the question and its options"() {
         when:
-        def stop = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [UntrustedText.agent('pg')])
+        def stop = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), ConsultOptions.ofGnome([UntrustedText.agent('pg')]))
 
         then:
         stop.question() == UntrustedText.agent('which db?')
-        stop.options() == [UntrustedText.agent('pg')]
+        stop.options().gnome() == [UntrustedText.agent('pg')]
     }
 
     // FR5: a DecisionNeeded stop that asks nothing is refused
     def "DecisionNeeded refuses a blank question"() {
         when:
-        new Stop.DecisionNeeded(UntrustedText.agent('  '), [])
+        new Stop.DecisionNeeded(UntrustedText.agent('  '), ConsultOptions.ofGnome([]))
 
         then:
         def failure = thrown(IllegalArgumentException)
@@ -69,14 +69,14 @@ class StopSpec extends Specification {
         def source = [UntrustedText.agent('pg')]
 
         when:
-        def stop = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), source)
+        def stop = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), ConsultOptions.ofGnome(source))
         source.add(UntrustedText.agent('mysql'))
 
         then:
-        stop.options().size() == 1
+        stop.options().gnome().size() == 1
 
         when:
-        stop.options().add(UntrustedText.agent('sqlite'))
+        stop.options().gnome().add(UntrustedText.agent('sqlite'))
 
         then:
         thrown(UnsupportedOperationException)

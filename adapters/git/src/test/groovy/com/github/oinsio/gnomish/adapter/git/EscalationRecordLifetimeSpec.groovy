@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
@@ -19,6 +20,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
@@ -114,15 +116,15 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
     // Scenario: git/git-task-persistence / The last escalation outlives the visit and drives no recovery
     def "FR8: the decision commit resets the outcome and keeps lastEscalation with the question beside the answer"() {
         given:
-        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
-        ])
+        ]))
         park(question)
         def answer = new Decision('postgres', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.apply(TASK, new RunCommand.ReturnWithReply(answer, RuleFreeLaw.DEFINITION))
+        repository.apply(TASK, Replies.returned(answer, RuleFreeLaw.DEFINITION))
 
         then: 'the visit is open again: no outcome at the tip'
         def record = recordAt('HEAD')

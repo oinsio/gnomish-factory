@@ -117,38 +117,40 @@ never uses it, and the change that renames the last holder deletes the part.
 - **Escalation** — handing a task to a human via tracker status, with the
   findings history attached; in `run`, via exit code 10 and the report on
   stdout, answered by `--resume --decision`.
-- **Decision** — a reply, a human's or the **arbiter**'s, recorded for a task on its task branch:
-  a free-text body, carried verbatim and never parsed for directives, with
-  the stage it pertains to, its author and its time. A decision that answers
-  a `decision-request` answer also records the question it answers and that
+- **Decision** — a reply, a human's or the **arbiter**'s, recorded for a task
+  on its task branch: a free-text body, carried verbatim, with the stage it
+  pertains to, its author and its time. A decision that answers a
+  `decision-request` answer also records the question it answers and that
   question's options, in the decision commit that carries the reply, so every
   later round's briefing renders the question, the options and the reply
   through the one briefing renderer, from the branch record alone, on any
-  instance. A decision that answers no request (a reply to another
-  escalation, or one recorded before decisions kept their question) renders
-  as author and body. Type: `Decision` (its question: `answers`). The
-  question introduced by `extract-agent-round-runner` (design D4 as amended
-  2026-11-21). The **arbiter** tier authors decisions too, built by the same
-  one builder (`DecisionBuilder`) and appended through the same port: the
-  author value of such a decision is the registry name of the executor the
-  consult ran on (`claude@built-in`), never the word "arbiter" — a report
-  that prints "arbiter" derives it from the participant's role `decision`.
-  Every decision carries a **decision scope** and may name the earlier
-  decision it supersedes by its *number*: its position in the task's
-  append-only decision list, counted from one, which the text of `gnomish
-  status` prints at the head of each decision's line. A human's reply whose
-  first non-blank line, the whitespace around it dropped, is `Supersedes:
-  #<n>` is recorded superseding record `n` (the body stays the whole reply,
-  the line included); any other such line beginning with `supersedes`, letter case ignored — a
-  number naming no earlier record, `#0`, `Supersedes:#3`, text after the
-  number — is recorded superseding nothing, with one `[GF202]` warning naming
-  the task and the line. An arbiter's decision supersedes nothing. A
-  superseded decision stays on the record, is no longer rendered into
-  briefings, and is marked `superseded by #<m>` in the status text, `m` the
-  earliest record that names it.
-  Arbiter authorship, scope and supersede introduced by
-  `add-decision-arbiter` (design D7, D8; FR9). *Not:* an **approval**, which
-  consumes a gate; nor a command to the gnome — decisions are context.
+  instance. A decision that answers no request (a reply to another escalation,
+  or one recorded before decisions kept their question) renders as author and
+  body. Type: `Decision` (its question: `answers`). The question introduced by
+  `extract-agent-round-runner` (design D4 as amended 2026-11-21). The
+  **arbiter** tier authors decisions too, built by the same one builder
+  (`DecisionBuilder`) and appended through the same port: the author value of
+  such a decision is the registry name of the executor the consult ran on
+  (`claude@built-in`), never the word "arbiter" — a report that prints
+  "arbiter" derives it from the participant's role `decision`. Every decision
+  carries a **decision scope** and may name the earlier decision it supersedes
+  by its *number*: its position in the task's append-only decision list,
+  counted from one, which the text of `gnomish status` prints at the head of
+  each decision's line. A human's reply whose first non-blank line, the
+  whitespace around it dropped, is `Supersedes: #<n>` is recorded superseding
+  record `n` (the body stays the whole reply, the line included); any other
+  such line beginning with `supersedes`, letter case ignored — a number naming
+  no earlier record, `#0`, `Supersedes:#3`, text after the number — is recorded
+  superseding nothing, with one `[GF202]` warning naming the task and the line.
+  An arbiter's decision supersedes nothing. A decision may also give a
+  **signal**: a human's by the first line of the reply, an arbiter's by its
+  choice of a law's **consult option**. No other text of a body is read as a
+  directive. A superseded decision stays on the record, is no longer rendered
+  into briefings, and is marked `superseded by #<m>` in the status text, `m`
+  the earliest record that names it. Arbiter authorship, scope and supersede
+  introduced by `add-decision-arbiter` (design D7, D8; FR9). *Not:* an
+  **approval**, which consumes a gate; nor a command to the gnome — decisions
+  are context.
 - **Decision scope** — how far a **decision** reaches into later rounds'
   briefings: `stage` (only the rounds, checks and consults of the stage it
   was made in) or `task` (every later round of the task). An **arbiter**
@@ -162,34 +164,67 @@ never uses it, and the change that renames the last holder deletes the part.
   FR9). *Not:* a permission scope or a tool policy — it bounds where a
   decision is shown, never what an executor may do.
 - **Advisory decision** — a **decision** the **arbiter** authored: work
-  continues on it at once, without a park or a tracker status change, and
-  one attributed tracker note, the **advisory note**, announces it (the
-  decision, its number, its author, its stage and scope, its rationale, the
-  decision commit that recorded it, and the `Supersedes: #<n>` line that
-  overrules it); a pickup that finds the note lost to a kill posts it again
-  before the next round. The
-  human's veto is the existing escalation flow: park the task and reply with
-  a first non-blank line `Supersedes: #<n>`, where `n` is the advisory decision's
-  number (its position in the task's decision list, counted from one); the
-  reply is recorded as a decision that supersedes it. Every arbiter decision is
-  advisory; a human's decision never is. Introduced by `add-decision-arbiter`
-  (design D9; FR8). *Not:* a pending state — nothing waits for the human's
-  acknowledgement, and no tracker status names it.
+  continues on it at once, without a park or a tracker status change, unless
+  the decision gives a **signal** whose transition is refused (see **refused
+  transition**), and one attributed tracker note, the **advisory note**,
+  announces it (the decision, its number, its author, its stage and scope, its
+  rationale, the decision commit that recorded it, and the `Supersedes: #<n>`
+  line that overrules it); a pickup that finds the note lost to a kill posts it
+  again before the next round. The human's veto is the existing escalation
+  flow: park the task and reply with a first non-blank line `Supersedes: #<n>`,
+  where `n` is the advisory decision's number (its position in the task's
+  decision list, counted from one); the reply is recorded as a decision that
+  supersedes it. Every arbiter decision is advisory; a human's decision never
+  is. Introduced by `add-decision-arbiter` (design D9; FR8). *Not:* a pending
+  state — nothing waits for the human's acknowledgement, and no tracker status
+  names it.
 - **Recorded consult** — the outcome of one **arbiter** consult as the asking
-  round's record carries it, on the round's decision-request stop: who
-  answered (the registry name of the consult executor), when, and the
-  outcome's kind with its texts — decided (the chosen option and the
-  rationale), could not decide (the reason) or could not be consulted (the
-  reason). It lands in the asking round's commit together with the round's
-  `decision` participant entry and the stage's consult count, so the verdict
-  is durable with the budget it spent. Recovery reads it — a pickup that finds
-  a decided one records that **decision** without consulting again — and so
-  does the escalation report, which lists it as the request's consult
-  history. Absent when no consult was issued (no arbiter, or the cap was
-  reached). Type: `RecordedConsult`. Introduced by `add-decision-arbiter`
-  (design D12 as amended 2026-12-07; FR5, FR6, NFR-R1). *Not:* the consult's
-  usage — the `decision` participant entry is its one carrier; nor a
-  **decision**, which only a decided consult produces.
+  round's record carries it, on the round's decision-request stop: who answered
+  (the registry name of the consult executor), when, and the outcome's kind
+  with its texts — decided (the chosen option, the **signal** it gives when it
+  is a rule's, and the rationale), could not decide (the reason) or could not
+  be consulted (the reason). A choice outside the offered options is recorded
+  as could not be consulted when the answer's schema refuses it, and as could
+  not decide when it reaches the factory's own reading. A consult that could
+  not be consulted leaves the stage's consult count unchanged. The outcome lands in the
+  asking round's commit together with the round's `decision` participant entry
+  and the stage's consult count, so the verdict is durable with the budget it
+  spent. Recovery reads it — a pickup that finds a decided one records that
+  **decision** without consulting again — and so does the escalation report,
+  which lists it as the request's consult history. Absent when no consult was
+  issued (no arbiter, or the cap was reached). Type: `RecordedConsult`.
+  Introduced by `add-decision-arbiter` (design D12 as amended 2026-12-07; FR5,
+  FR6, NFR-R1). *Not:* the consult's usage — the `decision` participant entry
+  is its one carrier; nor a **decision**, which only a decided consult
+  produces.
+- **Consult option** — one answer the **arbiter** may choose, with its origin.
+  The gnome's options are the texts of its `decision-request` answer. The law's
+  options are added by the stage's transition rules that list `arbiter` as a
+  source: the rule's option text, and the signal that choosing it gives. A
+  gnome's option that reads like a rule's is the rule's, and the list keeps it
+  once. When every option of the gnome repeats one rule's, the repeats stay,
+  because a request holds at least two options, and choosing that text still
+  gives the rule's signal. The list is made once, when the round's request is routed at a stage with
+  an arbiter, and the consult, the round's record, the decision and the park
+  report all carry that one list. Types: `ConsultOption` (`Gnome`, `Law`) and
+  `ConsultOptions`; on the branch and in the status document the law's options
+  are the array `lawOptions` beside `options`. Introduced by
+  `add-signal-transitions` (design D8, D16; FR9, UX3). *Not:* a signal a human
+  may give, which the park report prints as a `Signal:` line.
+- **Refused transition** — a **signal** whose **signal transition** was not
+  taken, because it would exceed the **rule limit** or the **task limit**, or
+  because the **no-progress exit** stopped it. The record holds the rule, the
+  **signal source** and the findings the signal carried. A **decision**'s
+  signal carries no findings, so only a limit can refuse it. The commit that
+  records the signal, the round's or the decision's, records the refusal with
+  the position unchanged, and it stands until the task's next round or its next
+  stage visit. The task then parks with the escalation `TransitionStopped`,
+  which names the reason. A pickup before the park asks the law again from this
+  record, so under an unchanged law it raises the same stop with no second
+  round and no second consult. Type: `RefusedSignal`. Field:
+  `refusedTransition` of `state.json`. Introduced by `add-signal-transitions`
+  (design D11; FR7, FR9, NFR-R2). *Not:* the **pending signal** of a gate,
+  which waits for an approval.
 - **Abort fuse** — the bound on infrastructure aborts a task may accumulate
   before it is quarantined: the abort protocol (the handler that releases or
   parks an aborted task) together with its threshold *K*, carried as one
@@ -689,11 +724,14 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   run state by `model-task-run-aggregate`, design D19). *Not:* the `Paused` task outcome, which is
   the run's report that it stopped at the gate.
 - **Approval** — the pivot write that opens a gate: one commit that moves the
-  position from **awaiting approval** to the position following the gate stage
-  in the pinned pipeline definition and clears the recorded outcome together,
-  leaving the attempt history untouched. It is the only writer past a gate and
-  refuses, writing nothing, when the tip is not at the gate it names. Method:
-  `TaskRepository.approveCheckpoint`; refusal:
+  position from **awaiting approval** to the target of the **pending signal**'s
+  rule, or to the **exit** of the gate's stage when no signal is pending, and
+  clears the recorded outcome together, leaving the attempt history untouched.
+  A human's reply at the gate is optional and is recorded as a **decision** by
+  the same commit; when its first line gives a **signal**, the task follows
+  that signal's rule in place of the pending one. It is the only writer past a
+  gate and refuses, writing nothing, when the tip is not at the gate it names.
+  Method: `TaskRepository.approveCheckpoint`; refusal:
   `CheckpointApprovalRefusedException` (introduced by
   `make-checkpoint-gate-durable`). *Not:* the human's answer to a decision
   request, which is recorded by `appendDecision`.
@@ -764,8 +802,11 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 
 ## Pipeline execution
 
-- **Pipeline** — the ordered stages a task passes through, defined
-  declaratively in the target repo under `.gnomish/`.
+- **Pipeline** — the stages a task may pass through, defined declaratively in
+  the target repo under `.gnomish/`. The ordered list `stages` of
+  `pipeline.yaml` is the *main line*, and a task starts at its first stage. A
+  **side stage** stands apart from it. A task leaves a stage by the stage's
+  **exit** or by a **transition rule**.
 - **Stage** — one pipeline step, described as IDEF0/ICOM + Quality Control
   (see `.claude/rules/stage-description.md`).
 - **Checkpoint** — a **stage** with `manual` **advancement**. When it passes,
@@ -783,29 +824,166 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   visit. It is identified by its visit number, which counts from one for the
   task and grows by one at each opening, so no later visit repeats it. Each
   **round** record names the visit it ran in. The **visit opening** says which
-  event began it. Recorded in `state.json` as `visit` (`number`, `openedBy`);
-  a `state.json` without it is refused as unreadable (format version 2). Introduced
-  by `model-task-run-aggregate` (design D1, D2, D3, D10). *Not:* a
-  **pickup**, since one pickup may visit several stages and one visit may span
-  two pickups. *Not:* a **round**, since one visit holds every round its
-  stage ran until the next opening.
-- **Visit opening** — which of five events began a **stage visit**:
-  `started` (the task started), `advanced` (the previous stage passed),
-  `approved` (an **approval** opened a gate), `decided` (a **decision** was
-  recorded, by a human or by the **arbiter**) or `resumed` (a **resumed
-  write** returned the task with no reply). Recorded in `state.json` as
-  `visit.openedBy`. Introduced by `model-task-run-aggregate` (design D1, D3,
-  D10).
+  event began it. Recorded in `state.json` as `visit` (`number`, `openedBy`); a
+  `state.json` without `visit` is refused as unreadable (format version 2). At
+  a stage a **signal** sent the task to, the visit also records the **entry
+  reason** (`reason`), the number of the **decision** that gave the signal when
+  the arbiter or a human gave it (`decision`, counted from one as `Supersedes:
+  #<n>` counts), and the findings the round gave with the signal (`findings`).
+  Introduced by `model-task-run-aggregate` (design D1, D2, D3, D10); the
+  reason, the decision and the findings by `add-signal-transitions` (design D7,
+  D13). Type: `StageVisit`. *Not:* a **pickup**, since one pickup may visit
+  several stages and one visit may span two pickups. *Not:* a **round**, since
+  one visit holds every round its stage ran until the next opening.
+- **Visit opening** — which of six events began a **stage visit**: `started`
+  (the task started), `advanced` (the previous stage passed and the task took
+  its **exit**), `approved` (an **approval** opened a gate that held no
+  **pending signal**), `decided` (a **decision** was recorded, by a human or by
+  the **arbiter**, and no signal of it moved the task), `resumed` (a **resumed
+  write** returned the task with no reply) or `signalled` (a **signal
+  transition** reached the stage). Recorded in `state.json` as
+  `visit.openedBy`. A `signalled` visit also records the rule followed and the
+  **signal source**, and a `resumed` or `decided` visit at the same stage keeps
+  them. They stand in `state.json` in `visit.reason`, and in the status
+  document as `visit.rule` and `visit.source` of `currentStage`. So their
+  presence does not say that a signal opened this visit; the opening does.
+  Type: `VisitOpening`. Introduced by `model-task-run-aggregate` (design D1,
+  D3, D10); `signalled` by `add-signal-transitions` (design D7, D13).
+- **Signal** — a name from a closed set the law declares, by which a stage, the
+  **arbiter** or a human says how a stage ended. The stage's **transition
+  rule** for the signal says where the task goes; the signal itself names no
+  stage. A name consists of lowercase letters, digits and hyphens, begins with
+  a letter or a digit and is at most 64 characters long. A stage gives a signal
+  as the `signal` answer of a round, and it counts only when the round passes
+  verification. The arbiter gives one by choosing a **consult option** of the
+  law. A human gives one by a reply whose first non-blank line, the whitespace
+  around it dropped, is `Signal: <name>`, when a rule of the task's stage
+  allows a human to give it. Any other such line that begins with `signal`,
+  letter case ignored, gives no signal and is reported with one warning. At a
+  park of a stage the reply is then an ordinary **decision** (`[GF227]`), and
+  at a **gate** nothing is written (`[GF228]`). Types: `Signal`; the grammar of
+  a name is `SignalGrammar`, and the human's line is `SignalLine`. Introduced
+  by `add-signal-transitions` (design D1, D5, D8, D9); ADR 0024. *Not:* a stage
+  name; *not:* an engine event; *not:* a signal the operating system sends to a
+  process.
+- **Signal source** — who gave a **signal**: `stage`, `arbiter` or `human`. A
+  **transition rule** lists the sources allowed to give its signal. The signal
+  of the last two is given by a **decision**. Type: `SignalSource`. Introduced
+  by `add-signal-transitions` (design D1).
+- **Transition rule** — one line of the law: a stage, a **signal**, the
+  **signal sources** allowed to give it, the target stage, and a limit. It is
+  an entry of the map `on:` in the stage's manifest, with the keys `goto`,
+  `by`, `limit` (see **rule limit**) and `option`, the text offered to the
+  **arbiter**. The target may be any declared stage, the rule's own included. A
+  rule is named by its stage and its signal, printed `<stage>/<signal>`. When
+  the next step of a task rests on a recorded signal whose rule the law no
+  longer holds, or no longer allows for that source, the task parks as a
+  pipeline mismatch. Types: `TransitionRule`; its name is `RuleRef`. Introduced
+  by `add-signal-transitions` (design D1, D2, D25). *Never:* route, edge.
+- **Signal transition** — a change of **position** by a **transition rule**.
+  One commit records it whole: the position at the rule's target, a **stage
+  visit** opened `signalled`, and the raised counts. It is the commit that
+  records the cause, which is the **round commit** for a stage's signal, the
+  decision's commit for an arbiter's or a human's, and the **approval** at a
+  gate. `Advancement` alone chooses the target. Introduced by
+  `add-signal-transitions` (design D6, D7, D16). *Not:* an **advancement**,
+  which takes the stage's **exit**; *not:* a **refused transition**, which
+  leaves the position unchanged.
+- **Side stage** — a stage off the main line of the **pipeline**, listed under
+  `side` in `pipeline.yaml`. No main-line stage's **exit** leads to it. A task
+  enters it by a **transition rule**, or by the exit of another side stage. It
+  declares its own exit. Field: `PipelineDefinition.sideStages`. Introduced by
+  `add-signal-transitions` (design D2).
+- **Exit** — where a pass with no **signal** leads. For a main-line stage it is
+  the next stage of the main line, or the pipeline end after the last one. For
+  a **side stage** it is the stage its manifest declares as `exit:`, or the end
+  (`exit: end`). `Advancement` reads it; the declared one has the type
+  `StageExit`. Introduced by `add-signal-transitions` (design D2). *Not:* the
+  **no-progress exit**, nor the exit code of a process.
+- **Human act** — an act by which a human moves a task on: a reply that is
+  recorded as a **decision**, a **return** of an escalation with no reply, or
+  an **approval**. It sets the counts of the **rule limit** and of the **task
+  limit** to zero. An **arbiter**'s decision is none, and neither is the return
+  of a task whose recorded outcome is an abort, which the factory may make
+  itself. Introduced by `add-signal-transitions` (design D6; FR8).
+- **Rule limit** — how many **signal transitions** one **transition rule** may
+  take between two **human acts**. It is the rule's own `limit`, else
+  `autonomy.transitionRuleLimit` of `config.yaml`, else 5. One more transition
+  is refused, and the task parks (see **refused transition**). Types:
+  `TransitionLimits`; the counts are `TransitionCounts`. Introduced by
+  `add-signal-transitions` (design D6; FR7). *Not:* the stage attempt limit,
+  which counts quality failures.
+- **Task limit** — how many **signal transitions** a task may take over all its
+  rules between two **human acts**. It is `autonomy.transitionTaskLimit` of
+  `config.yaml`, else 15. It stops several loops that take turns, which no
+  **rule limit** sees. Type: `TransitionLimits`. Introduced by
+  `add-signal-transitions` (design D6; FR7).
+- **Lifetime count** — how many **signal transitions** a task has taken in its
+  whole life. No act resets it, and no limit is judged by it. Field:
+  `transitions.lifetime` of `state.json`. Introduced by
+  `add-signal-transitions` (design D6; FR8).
+- **No-progress exit** — the stop of a **transition rule** that keeps reporting
+  one defect. When the rule's last three firings since the last **human act**,
+  the one in hand included, each carry one **finding fingerprint** at level
+  `error`, the transition is refused and the task parks with those findings.
+  Firings of other rules in between do not break the series. A firing without
+  the fingerprint does, and so does a firing that a **decision** gave, because
+  it carries no findings. When a limit is spent at the same firing, no progress
+  is the reason named. The number three is a constant of `Advancement` and no
+  setting of the law. Type: `PositionChoice.Limit.NO_PROGRESS`. Introduced by
+  `add-signal-transitions` (design D10; FR14). *Not:* the **exit** of a stage.
+- **Finding fingerprint** — the factory's stable name for a finding across
+  firings of a **transition rule**. It is computed from the rule identifier the
+  finding names, the file and the symbol. The message and the line take no
+  part, because a model words one defect differently in every round and an edit
+  moves its line. A finding that names no rule has no fingerprint and takes no
+  part in the **no-progress exit**. A path is compared as it is written, except
+  that its `.` segments are dropped. Type: `FindingFingerprint`. Introduced by
+  `add-signal-transitions` (design D10; FR13). *Not:* the `partialFingerprints`
+  of SARIF, which the factory does not read.
+- **Pending signal** — the **signal** of a round that passed at a
+  **checkpoint**, recorded with the findings given with it and applied by the
+  **approval**. Its source is always `stage`, since a decision's signal is
+  followed in the commit that records the decision. A human's reply at the gate
+  that gives another signal replaces it, and its findings are then dropped.
+  When the law no longer holds its rule, the approval writes nothing and the
+  task parks as a pipeline mismatch. Type: `PendingSignal`. Field:
+  `pendingSignal` of `state.json`. Introduced by `add-signal-transitions`
+  (design D12, D25; FR11, FR15). *Not:* a **refused transition**, which waits
+  for nothing.
+- **Entry reason** — why the task stands at a stage a **signal** sent it to:
+  the **transition rule** followed, which names the stage the task came from
+  and the signal, and the **signal source**. The visit the signal opened
+  records it, and the later visits at that stage keep it until the task leaves
+  the stage. Type: `EntryReason`. Field: `visit.reason` of `state.json`.
+  Introduced by `add-signal-transitions` (design D7, D13; FR12). *Not:* the
+  **visit opening**, which says what began this visit.
+- **Entry explanation** — what a round is told in its briefing about why the
+  task stands at its stage: the **entry reason**, the findings given with the
+  signal, and the *entry decision*. The entry decision is the **decision** that
+  gave the signal, whatever its **decision scope**. When a later decision
+  superseded it, the briefing names the later one by its number and leaves the
+  text out. Types: `EntryExplanation` and `EntryDecision`, built by
+  `EntryReading`. Introduced by `add-signal-transitions` (design D13; FR12).
+  *Not:* a record: it is read from the visit and the decisions each time.
+- **Transition standing** — a task's transition counts read against the limits
+  of a law, and at a **gate** that holds a **pending signal** the stage an
+  approval leads to. A rule the law no longer holds is shown as gone. It is a
+  reading for a report. Type: `TransitionStanding`. Introduced by
+  `add-signal-transitions` (design D16, D21; FR16). *Not:* a record: nothing of
+  it is written to the task branch.
 - **Task run** — everything a task's branch records about its progress: the
   task context with its **decisions**, the **position**, the current **stage
-  visit**, the counters, the **rounds**, the recorded outcome, the last
-  escalation and the mark that a tracker write is owed. They change together,
-  one commit per transition. A lifecycle event (a **return**, an arbiter's
-  decision, an approval, an outcome) is handed to the run, and the run answers
-  what the event changes; the writer lands that answer and holds no rule of
-  its own. Type: `TaskRun`, with `TaskState` for the progress part. Introduced
-  by `model-task-run-aggregate` (design D6, D10, D17). *Not:* the `run`
-  command, nor a **pickup**, which is one handling of the task by one process.
+  visit**, the counters, the counts of **signal transitions**, the **pending
+  signal**, the **refused transition**, the **rounds**, the recorded outcome,
+  the last escalation and the mark that a tracker write is owed. They change
+  together, one commit per transition. A lifecycle event (a **return**, an
+  arbiter's decision, an approval, an outcome) is handed to the run, and the
+  run answers what the event changes; the writer lands that answer and holds no
+  rule of its own. Type: `TaskRun`, with `TaskState` for the progress part.
+  Introduced by `model-task-run-aggregate` (design D6, D10, D17). *Not:* the
+  `run` command, nor a **pickup**, which is one handling of the task by one
+  process.
 - **Run state** — where a readable **task run** stands, answered by the run
   itself: `Created`, `InProgress`, `Answered`, `AwaitingApproval`, `Parked`,
   `Aborted` or `CompletedUncleaned`. The first three are a run at a stage,
@@ -816,14 +994,16 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   says whether a branch can be read as a run at all.
 - **Park reason** — why the tracker shows a task as awaiting a human:
   `ESCALATION` (the task itself stopped: a spent attempt limit, a question, a
-  spent budget), `CHECKPOINT` (a gate), `INFRA` (the environment or the
-  pipeline needs a fix). It decides whether `take` reads a reply. Type:
-  `ParkReason`. *Not:* whether a reply is required; only a question requires
-  one.
+  spent budget, a **refused transition**), `CHECKPOINT` (a gate), `INFRA` (the
+  environment or the pipeline needs a fix). `take` reads a reply to an
+  `ESCALATION` park, and to any park of a gate, which is a `CHECKPOINT` or an
+  `INFRA` park for a pipeline mismatch. Type: `ParkReason`. *Not:* whether a
+  reply is required; only a question and a refused transition require one.
 - **Return** (of a parked task) — a human moving the task back to ready, or
   `run --resume`, with a reply or with none. The **task run** answers what a
   return does: a decision is recorded, the task resumes, the state is kept, or
-  the question is still open. *Not:* an approval, which opens a gate.
+  the question is still open. At a **gate** the return asks for the
+  **approval**, and the reply is read with it.
 - **Round** — one execution of a stage's executor and its verification,
   inside one **stage visit**, identified by its **round token**. Round
   boundaries are where claim-loss and staleness decisions take effect. A round
@@ -959,17 +1139,19 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   declared by its own block, never inherited from the stage.
 - **Arbiter** — the tier that decides a fork before work continues: when a
   round stops on a valid `decision-request` answer and the stage declares a
-  `decisions` section, the engine sends one `decision` request (the
-  request's question and its option texts, read-only policy) to the executor
-  that section's executor block names, and a `select` answer whose `chosen`
-  is one of the options becomes an **advisory decision** the stage continues
-  on; any other result parks the task for a human as before. The arbiter
-  selects among the gnome's options and never writes one of its own. In
-  container mode it reads a box created for the request at the round's
-  snapshot commit, never the gnome's live working copy. "Arbiter" is the
-  render label of the `decision` **executor role**, never itself a record
-  value: a decision's author is the executor's registry name. Introduced by
-  `add-decision-arbiter` (design D1–D4, D7). *Not:* the **judge**, which
+  `decisions` section, the engine sends one `decision` request (the request's
+  question and the list of **consult options**, read-only policy) to the
+  executor that section's executor block names, and a `select` answer whose
+  `chosen` is one of the options becomes an **advisory decision**. The stage
+  continues on it, or, when the option is a transition rule's, the task goes to
+  that rule's target. Any other result parks the task for a human as before.
+  The arbiter selects among the options of the gnome and of the law and never
+  writes one of its own. In container mode it reads a box created for the
+  request at the round's snapshot commit, never the gnome's live working copy.
+  "Arbiter" is the render label of the `decision` **executor role**, never
+  itself a record value: a decision's author is the executor's registry name.
+  Introduced by `add-decision-arbiter` (design D1–D4, D7); the options of the
+  law by `add-signal-transitions` (design D8). *Not:* the **judge**, which
   grades a result after the work; the arbiter chooses a path before it.
   *Never:* "referee" or "resolver" for the arbiter or its consult (unrelated
   resolvers, such as the base ref resolver, keep their names).
@@ -1036,7 +1218,9 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   tracker: message, optional location, optional details. Most come from a
   failed or noteworthy check and are fed back to the gnome on retry; a
   **denial** is a finding no check produced, so it is reported but never fed
-  back.
+  back. A round may also give findings with a **signal**. They are handed to
+  the stage the signal sends the task to, and the ones that name a rule get a
+  **finding fingerprint**. A signal that a **decision** gives carries none.
 - **Quality failure** — an explicit non-pass verdict (red tests, judge
   findings); burns an attempt. **Infrastructure failure** — a verdict could
   not be obtained (network, 5xx); never burns an attempt.
@@ -1049,8 +1233,10 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   Introduced by `define-executor-contract` (design D4, D17); ADR 0020,
   decision 4. *Not:* a quality failure — the work was not judged; nor an
   infrastructure failure — a verdict was not sought.
-- **Advancement** — what happens after a stage verifies: `auto` (proceed) or
-  `manual` (park at a **checkpoint** until a human returns the task).
+- **Advancement** — what happens after a stage verifies: `auto` (the task takes
+  the stage's **exit**) or `manual` (park at a **checkpoint** until a human
+  returns the task). *Not:* a **signal transition**, which a passing round with
+  a **signal** takes in place of the exit.
 - **Reference pipeline** — a public repository whose `.gnomish/` tree is a
   working pipeline for one technology stack, listed in
   `docs/reference-pipelines.md` with a maturity level (`sketch`, `runs`,
@@ -1158,7 +1344,7 @@ external; the decisions are ADR 0020.
 - **Describe** — an executor's self-description, the handshake answered before
   first use: an integer protocol version (bumped only on a breaking change), its
   executor roles, its capabilities (`poll`, `cancel`, `streams_progress`,
-  `resumable`), a JSON Schema for its settings, its credential variable names,
+  `resumable`, `signals`), a JSON Schema for its settings, its credential variable names,
   egress hosts, config-directory variable, the flags that disable repo-local
   policy sources, and its **policy enforcement level**. Unknown fields are
   ignored on both sides. Type: `Describe`. Introduced by
@@ -1207,11 +1393,17 @@ external; the decisions are ADR 0020.
   beside its **status**: `verdict` (SARIF 2.1.0 findings; pass or fail is
   derived by the engine from the result levels against the check's threshold,
   never declared), `select` (the chosen option, an optional ranking, a
-  rationale) or `decision-request` (a question, at least two options, an
-  optional **continuation key**). A malformed answer is never read as a pass.
-  Type: `Answer`. Introduced by `define-executor-contract` (design D4); ADR
-  0020, decision 4. *Not:* a status — a decision request is `completed` with a
-  `decision-request` answer, never a status of its own.
+  rationale), `decision-request` (a question, at least two options, an optional
+  **continuation key**) or `signal` (the name of a **signal** the law lets the
+  stage give, with optional SARIF 2.1.0 findings). The findings of a `signal`
+  answer judge nothing: whether the round passed is for its verify checks to
+  say. They are handed to the stage the signal leads to, and a finding at level
+  `error` that repeats may stop the transition (**no-progress exit**). A
+  malformed answer is never read as a pass. Type: `Answer`. Introduced by
+  `define-executor-contract` (design D4); the kind `signal` by
+  `add-signal-transitions` (design D5); ADR 0020, decision 4. *Not:* a status —
+  a decision request is `completed` with a `decision-request` answer, never a
+  status of its own.
 - **Pending key** — the opaque key an executor returns with status `pending`,
   for a run it has not finished; the factory hands it back to `poll` and never
   interprets it. A `program` executor is polled the way it is started: the
@@ -1368,28 +1560,28 @@ external; the decisions are ADR 0020.
   validates the answer against the contract; the factory adds no repair round
   of its own. The Claude dialect declares schema-enforced for `transform`,
   `verdict` and `decision`. The form also decides the round prompt's
-  instruction for asking a decision and whether the agent gets a write
-  allowance on the answer path. Type: `AnswerForm` (`SchemaEnforced`,
-  `AgentFile`). Introduced by `extract-agent-round-runner` (design D15).
+  instruction for asking a decision or giving a signal, and whether the agent
+  gets a write allowance on the answer path. Type: `AnswerForm`
+  (`SchemaEnforced`, `AgentFile`). Introduced by `extract-agent-round-runner` (design D15).
   *Not:* the **answer slot**, which is what the answer is, not how it arrives.
 - **Answer file** — the one file a round's structured answer (a verdict, a
-  selection or a `decision-request`) lands in, at the path
+  selection, a `decision-request` or a `signal`) lands in, at the path
   `GNOMISH_ANSWER_FILE` names. In a branch mode an agent round's answer file
   lives under the task's envelope, named by the round's stage, attempt and
   **round token** (`EnvelopePaths.answerFile`,
   `.gnomish-task/decisions/<stage>-a<attempt>-<token>.json`), so the branch
   keeps it and a stale file of another round is never read; in the git-less
   in-place mode it is a per-round file outside the workspace, removed with the
-  round. Who writes it follows the **answer form**:
-  under schema-enforced the **agent round runner** writes the validated answer
-  there before the round closes, and the agent is granted no write under the
-  envelope; under agent file the agent writes it, through a `writeExactly`
-  allowance on that one path; a `program` executor writes its own. It has one
-  read, `AnswerFileRead`, for the live round, a `program` and the recovery of
-  a snapshot alike: absent, a contract answer, or refused with its cause —
-  never turned into a question. Introduced by `define-executor-contract`; the
-  agent's file and its one read by `extract-agent-round-runner` (design D3,
-  D15). It replaced the agent's former decision file.
+  round. Who writes it follows the **answer form**: under schema-enforced the
+  **agent round runner** writes the validated answer there before the round
+  closes, and the agent is granted no write under the envelope; under agent
+  file the agent writes it, through a `writeExactly` allowance on that one
+  path; a `program` executor writes its own. It has one read, `AnswerFileRead`,
+  for the live round, a `program` and the recovery of a snapshot alike: absent,
+  a contract answer, or refused with its cause — never turned into a question.
+  Introduced by `define-executor-contract`; the agent's file and its one read
+  by `extract-agent-round-runner` (design D3, D15). It replaced the agent's
+  former decision file.
 - **Abstract policy** — what a request allows the executor to change, stated
   without any vendor's vocabulary: `readOnly`, `writeExactly(path)` or
   `workspaceWrite`. The executor compiles it into its own mechanism; after a
@@ -1419,8 +1611,8 @@ external; the decisions are ADR 0020.
   `decision` (each declared role; an undeclared one is not applicable),
   `unknown-role`, `oversized-output`, `stderr-noise`, `non-json-stdout`,
   `pending-poll`, `pending-repoll`, `quota-hold`, `unknown-request-fields`,
-  `malformed-answer` — fourteen cases, one line per case. The `pending-poll`
-  and `pending-repoll` cases run only against a candidate whose describe
+  `malformed-answer`, `signal` — fifteen cases, one line per case. The
+  `pending-poll` and `pending-repoll` cases run only against a candidate whose describe
   declares `poll`, under the settings the command's `--pending-settings` option
   carries (a JSON object; the reference executor's is `{"defer":true}`), and are
   not applicable otherwise; `pending-repoll` polls the key that ended the run
@@ -1431,23 +1623,28 @@ external; the decisions are ADR 0020.
   a start under them passes only when it answers a provider hold the factory
   reads whole — `failed/infrastructure` with the reason `quota`, a `resumeAt`
   and a non-empty `modelScope`, the result schema accepting the document.
+  The `signal` case runs only against a candidate whose describe declares
+  `signals`: its `transform` request offers one name in `roleInputs.signals`, and
+  it passes only when the candidate completes with a `signal` answer of that name.
   There is no `cancel` case: `cancel` is a declared capability without an
   operation (ADR 0020, decision 5). Its core drives the
   **mirror interface**, so a built-in executor runs the same cases in process.
   Type of the case list: `KitCase`. Introduced by `define-executor-contract`
   (design D2, D18, D19); the re-poll case by `migrate-verify-to-executor-contract`
   (design D11); the quota-hold case by `add-subscription-limit-gate` (design
-  D2); ADR 0020, decisions 2 and 5.
+  D2); the signal case by `add-signal-transitions` (design D23,
+  D24); ADR 0020, decisions 2 and 5.
 - **Reference executor / misbehaving fake** — the two executors the factory's
   own specs run, both committed **stand-in** presets of the `executor` table
   (`StandIn.executor('reference')`, `StandIn.executor('break-<case>')`) with no
   factory dependency. The reference executor passes every case of the
   **conformance kit** and is the executor of the end-to-end suite: it answers
   `describe`, `start` for the three live roles, `pending` then `poll` under
-  the settings `{"defer":true}`, and a quota hold under the settings
-  `{"hold":true}`; it answers no `cancel` and declares no
+  the settings `{"defer":true}`, a quota hold under the settings
+  `{"hold":true}`, and the first signal a `transform` request offers;
+  it answers no `cancel` and declares no
   `cancel` capability, and refuses a role it does not list. Each preset of the
-  misbehaving fake breaks exactly one of the kit's fourteen named cases; there is
+  misbehaving fake breaks exactly one of the kit's fifteen named cases; there is
   no `break-cancel`. Introduced by `define-executor-contract` (design D18). *Not:* a shipped artefact — executor
   authors run the kit against their own program.
 - **Verdict executor** — an executor run in role `verdict` for a **verify

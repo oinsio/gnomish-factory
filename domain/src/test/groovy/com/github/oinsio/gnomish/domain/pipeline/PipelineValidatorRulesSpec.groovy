@@ -14,7 +14,7 @@ import spock.lang.Specification
  *
  * <p>The list, in the validator's order: SchemaVersionRule, TrackerConfigRule, StageOrderRule,
  * TransitionGraphRule, ArtifactGraphRule (the path walk of D4), StageSanityRule, ApiExecutorRule,
- * ExecutorReferenceRule, VerdictCheckRule.
+ * StageSignalExecutorRule, ArbiterOptionRule, ExecutorReferenceRule, VerdictCheckRule.
  *
  * <p>Implements D16 of add-signal-transitions; FR8 of load-pipeline-config.
  */
@@ -42,6 +42,12 @@ class PipelineValidatorRulesSpec extends Specification {
         }),
         Map.entry('ApiExecutor', { PipelineDefinition m ->
             ApiExecutorRule.validate(PipelineStages.all(m))
+        }),
+        Map.entry('StageSignalExecutor', { PipelineDefinition m ->
+            StageSignalExecutorRule.validate(PipelineStages.all(m))
+        }),
+        Map.entry('ArbiterOption', { PipelineDefinition m ->
+            ArbiterOptionRule.validate(PipelineStages.all(m))
         }),
         Map.entry('ExecutorReference', { PipelineDefinition m ->
             ExecutorReferenceRule.validate(m)
@@ -75,6 +81,16 @@ class PipelineValidatorRulesSpec extends Specification {
         ])
         'ApiExecutor' | pipeline([
             stage('plan', [], [], new StageDefinition.Executor(ExecutorType.API, 'm', [:]))
+        ])
+        'StageSignalExecutor' | pipeline([
+            stage('plan', [], [], command(), [], [
+                rule('again', 'plan')
+            ])
+        ])
+        'ArbiterOption' | pipeline([
+            stage('plan', [], [], executor(), [
+                VerifyChecks.command('./gradlew check')
+            ], [forArbiter('again', 'plan')])
         ])
         'ExecutorReference' | pipeline([
             stage('plan', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:]))
@@ -124,6 +140,10 @@ class PipelineValidatorRulesSpec extends Specification {
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, model, [:])
     }
 
+    private static StageDefinition.Executor command() {
+        new StageDefinition.Executor(ExecutorType.COMMAND, '', [:], Sandbox.none(), null, new CommandLine('make plan'))
+    }
+
     private static StageDefinition stage(
             String name,
             List<ArtifactInput> inputs,
@@ -158,6 +178,11 @@ class PipelineValidatorRulesSpec extends Specification {
         new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, null, null)
     }
 
+    /** A rule for an arbiter; no stage here declares one. */
+    private static TransitionRule forArbiter(String signal, String target) {
+        new TransitionRule(new Signal(signal), target, [SignalSource.ARBITER] as Set, null, 'again')
+    }
+
     /** FR3 of add-signal-transitions: a rule whose target is in neither list. */
     private static PipelineDefinition undeclaredTargetModel() {
         pipeline([
@@ -190,7 +215,7 @@ class PipelineValidatorRulesSpec extends Specification {
         ])
     }
 
-    /** One model that breaks all nine rules at once. */
+    /** One model that breaks every rule at once. */
     private static PipelineDefinition everyRuleBrokenModel() {
         pipeline([
             stage('plan', [
@@ -207,7 +232,12 @@ class PipelineValidatorRulesSpec extends Specification {
         ], '999', new TrackerConfig('github', 0), [
             stage('orphan', [], [], new StageDefinition.Executor(ExecutorType.API, 'm', [:]), [
                 VerifyChecks.command('./gradlew check')
-            ], [], new StageExit.End())
+            ], [
+                forArbiter('replan', 'orphan')
+            ], new StageExit.End()),
+            stage('gate', [], [], command(), [], [
+                rule('again', 'orphan')
+            ], new StageExit.End())
         ])
     }
 }

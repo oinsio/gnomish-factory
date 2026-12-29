@@ -40,14 +40,16 @@ import java.util.List;
  * another argument: this is a fresh run, not a resume, so none of them is resumable.
  *
  * <p>Task 4.5 (NFR-S2, workspace hygiene): pointing the workspace at the worktree here does not,
- * by itself, risk a host round's answer file or logs entering the round commit. Both are already
- * anchored outside any workspace root by construction, unchanged by this class: the host round's
- * answer file lives in its environment's scratch area under {@code java.io.tmpdir} (never under
- * the workspace it is handed), and
- * {@code logback-spring.xml} writes the instance's rolling log file under the factory home's {@code
+ * by itself, risk a host round's scratch files or logs entering the round commit. Both are already
+ * anchored outside any workspace root by construction, unchanged by this class: the scratch area of
+ * the round's environment lies under {@code java.io.tmpdir} (never under the workspace it is handed),
+ * and {@code logback-spring.xml} writes the instance's rolling log file under the factory home's {@code
  * projects/<name>/logs/} — both independent of {@code --dir}/worktree/workspace entirely. See {@code
  * GitModeWorkspaceHygieneSpec} for the regression proof: a real round's commit tree contains only
- * the gnome's own change and {@code .gnomish-task/}.
+ * the gnome's own change and {@code .gnomish-task/}. The round's answer file is the exception by
+ * design: it lies in the worktree under {@code .gnomish-task/decisions/} and rides the round's commits,
+ * so a resuming instance reads the round's answer from the branch (design D22 of
+ * add-signal-transitions).
  *
  * <p>Every terminal boundary is recorded through {@code GitTaskRepository} and cleaned up through
  * {@code TaskWorktreeCleanup}, via the shared {@link GitOutcomeRecorder} (task 4.7): {@code

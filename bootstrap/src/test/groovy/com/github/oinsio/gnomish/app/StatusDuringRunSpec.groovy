@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
@@ -91,7 +92,7 @@ class StatusDuringRunSpec extends Specification implements BareGitRepoFixture, A
     private String statusWhile(CompletableFuture<?> running, RegisteredClone clone, Path cloneDir) {
         runDoneAtLastStatus = running.isDone()
         def console = new ScriptedConsoleIO()
-        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(clone), console)
+        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(clone), console, TrackerValidatorStub.plainSource())
                 .run(new DefaultApplicationArguments('status', "--dir=${cloneDir}".toString(), TASK))
         lastReport = console.printed.join('\n')
     }

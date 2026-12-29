@@ -17,8 +17,8 @@ class EscalationReportConsultsSpec extends Specification {
     // FR6: a request no arbiter was asked about carries no consult, and equals the history-less form
     def "FR6: the two-part form carries an empty consult history"() {
         expect:
-        new EscalationReport.DecisionNeeded(QUESTION, []).consults().isEmpty()
-        new EscalationReport.DecisionNeeded(QUESTION, []) == new EscalationReport.DecisionNeeded(QUESTION, [], [])
+        new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome([])).consults().isEmpty()
+        new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome([])) == new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome([]), [])
     }
 
     // FR6: the history is carried as given, copied from the source, and cannot be modified
@@ -27,7 +27,7 @@ class EscalationReportConsultsSpec extends Specification {
         def source = [CANNOT]
 
         when:
-        def report = new EscalationReport.DecisionNeeded(QUESTION, [], source)
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome([]), source)
         source << CANNOT
 
         then:

@@ -27,8 +27,11 @@ import org.jspecify.annotations.Nullable;
  * (D11 as amended 2026-11-25), so only the terminal poll's verifiable result is snapshotted. A round
  * that ended {@code
  * failed}, or that asked a decision, keeps its record commit as its one commit: a resume would
- * otherwise re-verify a failed round, or verify a round whose question the host's per-round
- * decision file never put into the tree. It sits inside the resume re-verification decorator, so a
+ * otherwise re-verify a failed round, or verify a round that asked instead of finishing. A round that
+ * gave a signal is verified, so it is snapshotted as any verifiable round is: its answer file lies in
+ * the tree the snapshot commits ({@link MidRoundPushRounds} names it there), and a pickup reads the
+ * signal back from the snapshot (FR5, NFR-R1 of add-signal-transitions, design D16, D22). It sits
+ * inside the resume re-verification decorator, so a
  * resumed round is not snapshotted again, and outside the executor dispatch, so both arms of a host
  * run are covered. The in-place run has neither this decoration nor a snapshot.
  *
@@ -40,7 +43,7 @@ import org.jspecify.annotations.Nullable;
  * DirectoryWorkspace} by construction.
  *
  * <p>Implements FR19 of migrate-verify-to-executor-contract; FR10 of extract-agent-round-runner; FR8 of
- * add-subscription-limit-gate.
+ * add-subscription-limit-gate; FR5, NFR-R1 of add-signal-transitions.
  */
 final class SnapshottingStageExecutor implements StageExecutor {
 
@@ -65,7 +68,7 @@ final class SnapshottingStageExecutor implements StageExecutor {
     @Override
     public ExecutionResult execute(Request request) {
         ExecutionResult result = delegate.execute(request);
-        return snapshotted(request, result, closeOf(result));
+        return snapshotted(request, result, closeOf(request, result));
     }
 
     /**
@@ -75,8 +78,7 @@ final class SnapshottingStageExecutor implements StageExecutor {
     @Override
     public ExecutionResult poll(Request request, PendingTurn turn) {
         ExecutionResult result = delegate.poll(request, turn);
-        return snapshotted(
-                request, result, ExecutorOutcomeClassifier.verifiable(result) ? RoundClose.VERIFIABLE : null);
+        return snapshotted(request, result, verifiedClose(request, result));
     }
 
     /**
@@ -102,10 +104,14 @@ final class SnapshottingStageExecutor implements StageExecutor {
     }
 
     /** The snapshot's close for a {@code start}'s {@code result}, or {@code null} when it takes none. */
-    private static @Nullable RoundClose closeOf(ExecutionResult result) {
-        if (ExecutorOutcomeClassifier.verifiable(result)) {
-            return RoundClose.VERIFIABLE;
-        }
-        return ExecutorOutcomeClassifier.pending(result).isPresent() ? RoundClose.PENDING : null;
+    private static @Nullable RoundClose closeOf(Request request, ExecutionResult result) {
+        return ExecutorOutcomeClassifier.pending(result).isPresent()
+                ? RoundClose.PENDING
+                : verifiedClose(request, result);
+    }
+
+    /** The close of a round the engine goes on to verify, or {@code null} when it does not. */
+    private static @Nullable RoundClose verifiedClose(Request request, ExecutionResult result) {
+        return ExecutorOutcomeClassifier.verifiable(result, request.stage()) ? RoundClose.VERIFIABLE : null;
     }
 }

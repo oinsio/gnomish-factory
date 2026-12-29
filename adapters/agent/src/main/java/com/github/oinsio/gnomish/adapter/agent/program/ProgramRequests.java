@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
 import com.github.oinsio.gnomish.adapter.agent.ExecutorPromptBuilder;
+import com.github.oinsio.gnomish.adapter.agent.OfferedSignals;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
 import com.github.oinsio.gnomish.domain.engine.Verdict;
@@ -25,13 +26,13 @@ import java.util.List;
  * artifacts, prior feedback, decisions in scope, the stage's control file from the frozen law, never
  * from the working copy the round may edit, and the verify plan — without the agent dialect's answer
  * instruction, since a program asks through the contract's answer file (D8 of add-decision-arbiter,
- * as amended 2026-12-07); the settings
+ * as amended 2026-12-07); the signals the law lets the stage give ({@link OfferedSignals}); the settings
  * the one merge {@link ExecutorSettings} gives — the values the describe preflight judged; the
  * factory's bounds as hints; and every finding of the prior attempts' failed checks as feedback.
  * The request holds no credential value: those travel in the environment channel only.
  *
  * <p>Implements FR1, FR9, FR10, FR11, NFR-R2 of define-executor-contract; FR9, D8 of
- * add-decision-arbiter.
+ * add-decision-arbiter; FR5 of add-signal-transitions.
  */
 final class ProgramRequests {
 
@@ -62,7 +63,7 @@ final class ProgramRequests {
                 Role.TRANSFORM,
                 new Workspace(WORKSPACE),
                 new Policy.WorkspaceWrite(),
-                RoleInputs.transform(prompts.build(round)),
+                RoleInputs.transform(prompts.build(round), OfferedSignals.of(stage)),
                 ExecutorContractJson.settingsTree(
                         ExecutorSettings.of(declaration, stage.executor()).values()),
                 bounds.hints(),

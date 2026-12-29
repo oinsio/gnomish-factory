@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.status
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
@@ -13,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -23,6 +25,7 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -89,11 +92,11 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.at('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
         def decision = new Decision('patch in place', 'plan', 'operator', STARTED, DecisionScope.TASK)
         def ctx = context([decision])
-        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
+        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), ConsultOptions.ofGnome([
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
-        ])
-        def report = StatusReport.build(ctx, state, escalation, null, [])
+        ]))
+        def report = StatusReport.build(ctx, state, LawReadings.NOT_READ, escalation, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -118,7 +121,7 @@ class StatusTextRendererSpec extends Specification {
         } + [
             new Decision('Supersedes: #3', null, 'tracker', STARTED, null, DecisionScope.TASK, 3)
         ]
-        def report = StatusReport.build(context(decisions), StartStates.at('implement'), null, null, [])
+        def report = StatusReport.build(context(decisions), StartStates.at('implement'), LawReadings.NOT_READ, null, null, [])
 
         when:
         def text = new StatusTextRenderer().renderFull(report)
@@ -137,7 +140,7 @@ class StatusTextRendererSpec extends Specification {
         given:
         def renderer = new StatusTextRenderer()
         def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        def report = StatusReport.build(context(), state, null, null, [])
+        def report = StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -152,7 +155,7 @@ class StatusTextRendererSpec extends Specification {
         given:
         def renderer = new StatusTextRenderer()
         def state = StartStates.inFirstVisit(new Position.AwaitingApproval('release'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        def report = StatusReport.build(context(), state, null, null, [])
+        def report = StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -166,7 +169,7 @@ class StatusTextRendererSpec extends Specification {
         given:
         def renderer = new StatusTextRenderer()
         def state = StartStates.at('implement')
-        def report = StatusReport.build(context(), state, null, null, [])
+        def report = StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -184,7 +187,7 @@ class StatusTextRendererSpec extends Specification {
     def "FR13: a snapshot with no tokens renders its usage as unreported, in the summary line's word"() {
         given:
         def renderer = new StatusTextRenderer()
-        def report = StatusReport.build(context(), StartStates.at('implement'), null, null, [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), LawReadings.NOT_READ, null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -206,7 +209,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
-        def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = renderer.renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then:
         text.contains('Totals: rounds=2, tokens={a=2/4/6/8, z=1/2/3/4}; cost at least $0.0000; cost incomplete: usage not reported\n')
@@ -227,7 +230,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
-        def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = renderer.renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then:
         text.contains('Totals: rounds=3, tokens={j=1/2/3/4, m=1/2/3/4};'
@@ -244,7 +247,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
-        def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = renderer.renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then:
         text.contains('Totals: rounds=1, tokens={m=1/0/0/0}; cost $1.50\n')
@@ -266,7 +269,7 @@ class StatusTextRendererSpec extends Specification {
         AnchorLog.taskSummary(TaskSummary.of(TaskSummary.Outcome.DELIVERED, null, null, state,
                 PickupBaseline.noEngineRun(snapshot), Duration.ZERO))
         def summaryLine = capture.list[0].formattedMessage
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then:
         def task = summaryLine.substring(summaryLine.indexOf('; task: ') + '; task: '.length())
@@ -284,15 +287,15 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.at('implement')
 
         expect:
-        renderer.renderFull(StatusReport.build(context(), state, escalation, null, [])).contains(expectedFragment)
+        renderer.renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, escalation, null, [])).contains(expectedFragment)
 
         where:
         escalation | expectedFragment
         new EscalationReport.AttemptsExhausted(3) | 'attempts exhausted'
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor?'), ConsultOptions.ofGnome([
             UntrustedText.agent('a'),
             UntrustedText.agent('b')
-        ]) | 'decision needed'
+        ])) | 'decision needed'
         new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('command:x')), UntrustedText.subprocess('network error'), UntrustedText.subprocess('')) | 'cannot verify'
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale-stage'))) | 'pipeline mismatch'
         new EscalationReport.CannotExecute(UntrustedText.subprocess('agent crashed'), []) | 'cannot execute'
@@ -301,6 +304,8 @@ class StatusTextRendererSpec extends Specification {
         // FR13 of define-executor-contract: an executor version mismatch names the executor and both versions
         new EscalationReport.PipelineMismatch(new MismatchCause.ExecutorVersion(UntrustedText.manifest('acme'),
                 UntrustedText.branchDocument('1'), UntrustedText.subprocess('2'))) | 'pipeline mismatch: executor "acme" version 1 recorded, 2 described'
+        // FR15 of add-signal-transitions: a mismatch over a gone rule names the stage and the signal
+        new EscalationReport.PipelineMismatch(new MismatchCause.RuleGone(new RuleRef('review', new Signal('needs-revision')))) | 'pipeline mismatch: no rule for stage review, signal needs-revision'
     }
 
     // FR6 of make-run-headless: the report carries no attempt limit, so the stage line names the
@@ -310,7 +315,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.at('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then:
         text.contains('Stage: implement\n')
@@ -330,7 +335,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then: 'the denied destination and path are readable right under the round that caused them'
         text.contains('Round 0: passed')
@@ -356,7 +361,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then: 'no control character survives, and the denial occupies exactly one line'
         !text.contains(esc)
@@ -380,7 +385,7 @@ class StatusTextRendererSpec extends Specification {
 
         when:
         def text = new StatusTextRenderer().renderFull(
-                StatusReport.build(context(), state, escalation, null, []))
+                StatusReport.build(context(), state, LawReadings.NOT_READ, escalation, null, []))
 
         then: 'the reason and the denial read together, and no attempt was invented to hold it'
         text.contains('Last escalation: cannot execute: round timed out after 15m')
@@ -402,7 +407,7 @@ class StatusTextRendererSpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [Denial.unidentified(denial)])
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), StartStates.at('implement'), escalation, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), StartStates.at('implement'), LawReadings.NOT_READ, escalation, null, []))
 
         then: 'no control character survives and the denial stays one line'
         !text.contains(esc)
@@ -422,7 +427,7 @@ class StatusTextRendererSpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('adapter crashed'), [])
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), StartStates.at('implement'), escalation, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), StartStates.at('implement'), LawReadings.NOT_READ, escalation, null, []))
 
         then:
         text.contains('Last escalation: cannot execute: adapter crashed')
@@ -436,7 +441,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [passedRound(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then:
         text.contains('Round 0: passed')
@@ -462,7 +467,7 @@ class StatusTextRendererSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, LawReadings.NOT_READ, null, null, []))
 
         then: 'both lines are there, in read order, through the one funnel-fenced finding line'
         text.readLines().count { it.contains('egress denial:') } == 2

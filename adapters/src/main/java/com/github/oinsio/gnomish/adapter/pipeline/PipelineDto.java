@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  *   - plan
  *   - implement
  *   - review
- * side:              # optional: stages entered only by a transition rule
+ * side:              # optional: stages entered by a transition rule or by the exit of another
+ *                    # side stage, never by the pass of a main-line stage
  *   - revise-plan
  * }</pre>
  *

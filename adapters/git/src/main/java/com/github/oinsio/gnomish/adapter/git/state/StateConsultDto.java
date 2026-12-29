@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import java.util.List;
@@ -45,6 +46,9 @@ public sealed interface StateConsultDto {
      * @param scope the decision scope token, or null in a document written before the field existed
      * @param at the instant the outcome was taken, ISO-8601
      * @param chosen the request's option the consult chose
+     * @param signal the signal the chosen option gives, for an option the law added; omitted for the
+     *     gnome's own, and absent in a document written before the field existed (FR9 of
+     *     add-signal-transitions)
      * @param rationale the consult's reasoning, or null when it gave none
      * @param denials the egress denials of the consult's tries; empty when there were none or the
      *     document predates the field
@@ -55,6 +59,10 @@ public sealed interface StateConsultDto {
             @Nullable String scope,
             String at,
             String chosen,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            String signal,
+
             @Nullable String rationale,
             List<StateDenialDto> denials)
             implements StateConsultDto {

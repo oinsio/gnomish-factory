@@ -11,8 +11,11 @@ import com.github.oinsio.gnomish.app.TaskGitFixture
 import com.github.oinsio.gnomish.app.UsageCommand
 import com.github.oinsio.gnomish.app.killpoint.TrackerReportRecordIdentitySpec
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
+import com.github.oinsio.gnomish.app.port.git.UsageHistoryResult
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
+import com.github.oinsio.gnomish.domain.engine.ExecutorRole
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.status.UsageMarkdownCells
 import java.time.Duration
 import java.time.Instant
 import org.springframework.boot.DefaultApplicationArguments
@@ -91,6 +94,24 @@ trait FinishUsageWorld implements PickupUsageWorld {
         def dead = inMemory.listOpen().find { it.ref() == REF }.facts().claim()
         assert dead != null: 'a killed pickup leaves its claim'
         inMemory.removeStaleClaim(REF, dead)
+    }
+
+    /**
+     * The elapsed time a finish must state, from the rounds the task branch records and never from a
+     * report's text: the delivery stands {@link #DELIVERY_LATER} after the first round, and its last
+     * round then took the real time its fake agent and its checks were measured at, which a loaded
+     * machine can carry past a whole second.
+     */
+    String recordedElapsed() {
+        def history = TaskGitFixture.realClaimless().store().usageHistory(projectDir, REF.id()) as UsageHistoryResult.Found
+        def last = history.rows().last().attempt()
+        def agent = last.usage().findAll {
+            it.role() == ExecutorRole.TRANSFORM && it.wallTime() != null
+        }*.wallTime()
+        def measured = (agent + last.checkResults()*.duration()).inject(Duration.ZERO) { sum, one ->
+            sum.plus(one)
+        }
+        UsageMarkdownCells.duration(DELIVERY_LATER.plus(measured))
     }
 
     /** The usage section of a report: from its heading through its source line. */

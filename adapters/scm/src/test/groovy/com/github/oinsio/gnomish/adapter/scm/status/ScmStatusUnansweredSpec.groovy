@@ -54,7 +54,7 @@ class ScmStatusUnansweredSpec extends Specification {
 
         where:
         why | request || reason
-        'another role' | ScmStatusRig.request(Role.TRANSFORM, RoleInputs.transform('do it')) || 'answers verdict runs only, and was asked for a transform run'
+        'another role' | ScmStatusRig.request(Role.TRANSFORM, RoleInputs.transform('do it', [])) || 'answers verdict runs only, and was asked for a transform run'
         'settings' | ScmStatusRig.verdict([expected: ['build']]) || 'takes no settings, and was given 1'
     }
 

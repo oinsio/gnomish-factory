@@ -40,6 +40,7 @@ class CommandBuiltInConformanceSpec extends Specification {
     List<Duration> waits = []
 
     // Scenario: executor/command-executor / Built-in passes the conformance kit
+    // Scenario: executor/conformance-kit / An executor that declares no signals skips the signal case
     def "FR8: the command built-in passes every applicable case, the wire-only cases and the roles it does not take are not applicable"() {
         given:
         def launch = { ProcessBuilder builder, StdinSource stdin ->
@@ -96,6 +97,9 @@ class CommandBuiltInConformanceSpec extends Specification {
         (verdicts[KitCase.PENDING_POLL] as CaseVerdict.NotApplicable).reason().contains('poll')
         (verdicts[KitCase.PENDING_REPOLL] as CaseVerdict.NotApplicable).reason().contains('poll')
         waits == []
+
+        and: 'FR17 of add-signal-transitions: nor the signal case, whose capability it does not declare'
+        verdicts[KitCase.SIGNAL] == new CaseVerdict.NotApplicable('the describe declares no signals capability')
 
         and: 'the transform case ran the instructions once as sh -c; the unknown-role start ran nothing'
         launched == [

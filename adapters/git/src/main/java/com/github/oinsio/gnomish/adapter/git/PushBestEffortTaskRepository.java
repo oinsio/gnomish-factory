@@ -80,12 +80,12 @@ public final class PushBestEffortTaskRepository implements TaskRepository {
     /**
      * Pushes after an event that landed or that the run already records, as the outcome record
      * pushed after its no-op: the tip may hold a commit an earlier push missed. A {@code StillAsked}
-     * return asked nothing to land and pushes nothing; a refusal propagates and pushes nothing.
+     * return and a {@code Mismatched} act at a gate landed nothing and push nothing; a refusal propagates and pushes nothing.
      */
     @Override
     public RunChange apply(String taskId, RunCommand command) {
         RunChange change = delegate.apply(taskId, command);
-        if (!(change instanceof RunChange.StillAsked)) {
+        if (!(change instanceof RunChange.StillAsked) && !(change instanceof RunChange.Mismatched)) {
             pushFor(taskId, LifecycleWrite.eventOf(command));
         }
         return change;

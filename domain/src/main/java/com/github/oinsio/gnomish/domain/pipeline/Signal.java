@@ -6,10 +6,19 @@ package com.github.oinsio.gnomish.domain.pipeline;
  * the task goes on it is its {@link TransitionRule}'s target, never the signal's own content
  * (design D1 of add-signal-transitions).
  *
- * <p>Inert data: that a name is declared for a stage is judged at load and at the answer, not here.
+ * <p>Its name follows the one grammar of {@link SignalGrammar}; a signal under any other name does not
+ * exist. That a name is declared for a stage is judged at load and at the answer, not here.
  *
  * <p>Implements FR1 of add-signal-transitions.
  *
  * @param name the signal's name, as the manifest's {@code on:} key spells it
  */
-public record Signal(String name) {}
+public record Signal(String name) {
+
+    /**
+     * @throws IllegalArgumentException if {@link SignalGrammar#admits} does not admit {@code name}
+     */
+    public Signal {
+        name = SignalGrammar.requireAdmitted(name);
+    }
+}

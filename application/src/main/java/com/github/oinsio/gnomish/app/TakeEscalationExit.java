@@ -41,7 +41,8 @@ import org.slf4j.LoggerFactory;
  * finish} is closed by {@link TakeFinishReport} (task 5.11); {@code Paused} → {@code
  * park(CHECKPOINT)} is closed by {@link TakePauseExit}.
  *
- * <p>Implements FR13, D12, UX3 of add-tracker-port; FR12 of model-task-run-aggregate.
+ * <p>Implements FR13, D12, UX3 of add-tracker-port; FR12 of model-task-run-aggregate; FR7 of
+ * add-signal-transitions.
  */
 final class TakeEscalationExit {
 
@@ -115,10 +116,13 @@ final class TakeEscalationExit {
         // The delivery note is a part of the fit, known once the park's fence has run (D16 as amended
         // 2026-12-07 of add-decision-arbiter).
         var decisions = escalated.finalContext().decisions();
+        // The law the run used, whose rules name the signals a reply may give (D11 of add-signal-transitions).
+        var definition = order.run().definition();
         String report = GuardedPark.attempt(
                 order,
                 reason,
-                note -> EscalationParkComment.compose(escalation, decisions, note),
+                note -> EscalationParkComment.compose(
+                        escalation, escalated.finalState().position(), definition, decisions, note),
                 retry,
                 transition,
                 log,

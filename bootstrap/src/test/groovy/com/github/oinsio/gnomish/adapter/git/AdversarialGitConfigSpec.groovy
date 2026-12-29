@@ -52,8 +52,11 @@ class AdversarialGitConfigSpec extends Specification implements SeedTransferFixt
         and: 'every key it lists is one the fixture documents — none of an operator\'s own'
         global.keySet() == AdversarialGitConfig.KEYS
         !global.keySet().any {
-            it.startsWith('core.') || it.startsWith('includeif.')
+            (it.startsWith('core.') && it != 'core.excludesfile') || it.startsWith('includeif.')
         }
+
+        and: 'the ignore file is the sentinel, not the operator\'s own'
+        global['core.excludesfile'] == AdversarialGitConfig.OPERATOR_IGNORE_FILE
 
         and: 'the identity is the fixture\'s, not the developer\'s'
         global['user.name'] == AdversarialGitConfig.IDENTITY_NAME

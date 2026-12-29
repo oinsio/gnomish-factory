@@ -174,7 +174,7 @@ class DiffScopeExecutorSpec extends Specification {
         given:
         def source = Mock(AttemptChangesSource)
         def transform = new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.ReadOnly(),
-                RoleInputs.transform('x'), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
+                RoleInputs.transform('x', []), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
 
         when:
         def wrongRole = executor(source).start(transform)

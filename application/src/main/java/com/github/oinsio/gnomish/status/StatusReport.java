@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.StageVisit;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot;
@@ -15,31 +16,20 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A single report of a task's status, built by a pure function of {@code (TaskContext,
- * TaskState)} plus the outcome and last escalation recorded beside them — the one model every
- * render (text, JSON) and every consumer derives from (design D7 of add-manual-run). Every field
- * is read from persisted task state; none is live-only (design D4 of make-run-headless):
+ * TaskState)}, the outcome and last escalation recorded beside them, and a reading of the task's
+ * law the caller supplies — the one model every render (text, JSON) and every consumer derives from
+ * (design D7 of add-manual-run; D21 of add-signal-transitions). Every fact about the task is read
+ * from persisted task state; none is live-only (design D4 of make-run-headless). The law supplies
+ * only limits and the stage an approval leads to. Each component below says where it comes from:
  *
  * <ul>
- *   <li><b>State-derived (required, non-null)</b>: {@code taskId}, {@code title}, {@code body},
- *       {@code attemptsUsed}, {@code attempts}, {@code decisions}, {@code totals} — computable
- *       from {@code TaskContext} + {@code TaskState} alone.
- *   <li><b>State-derived (required, non-null)</b>: {@code position} — the task's recorded
- *       {@link Position}, passed through so every render names a gate as a gate (FR12 of
+ *   <li><b>State-derived</b>: computable from {@code TaskContext} and {@code TaskState} alone. The
+ *       {@code position} is passed through, so every render names a gate as a gate (FR12 of
  *       make-checkpoint-gate-durable).
- *   <li><b>State-derived, conditionally absent</b>: {@link #currentStage()} — derived from
- *       {@code position}: the stage name at {@link Position.AtStage}, the stage that passed at
- *       {@link Position.AwaitingApproval} (its passing round last in {@code attempts}), {@code
- *       null} at {@link Position.PipelineEnd} (every stage is done) — literally FR11's "{@code
- *       currentStage} null at {@code pipelineEnd}".
- *   <li><b>State-derived, nullable</b>: {@code lastDecision} — the last element of {@code
- *       context.decisions()}, or {@code null} when none were recorded.
- *   <li><b>Recorded, nullable</b>: {@code outcome}, {@code lastEscalation} — not on {@code
- *       TaskState}; read from the task's record ({@code task.json}) by {@code gnomish status},
- *       absent when nothing is recorded.
- *   <li><b>Recorded, possibly empty</b>: {@code interruptedRoundDenials} — the denials of rounds
- *       no record reports, read from the same {@code task.json} (FR19, UX6 of
- *       fix-egress-denial-channel; design D16); empty when the task holds none, or when the caller
- *       reports from state alone.
+ *   <li><b>State-derived beside the law</b>: {@code standing}, whose limits and approval's stage
+ *       come from the law reading (FR16 of add-signal-transitions).
+ *   <li><b>Recorded</b>: read from the task's record ({@code task.json}) by {@code gnomish status},
+ *       absent when nothing is recorded or when the caller reports from state alone.
  * </ul>
  *
  * <p>{@code attempts} passes {@link AttemptRecord} through unchanged rather than a
@@ -56,12 +46,15 @@ import org.jspecify.annotations.Nullable;
  * <p>Inert value data compared by content.
  *
  * <p>Implements FR10, FR11, D7 of add-manual-run; FR6 of make-run-headless; FR12 of
- * make-checkpoint-gate-durable; FR19, UX6 of fix-egress-denial-channel.
+ * make-checkpoint-gate-durable; FR19, UX6 of fix-egress-denial-channel; FR16, UX4 of
+ * add-signal-transitions.
  *
  * @param taskId the task's opaque identifier; never blank (state-derived)
  * @param title the task's human title; never null, may be empty (state-derived)
  * @param body the task's human description; never null, may be empty (state-derived)
  * @param position the task's recorded position; never null (state-derived)
+ * @param visit the task's current stage visit; never null (state-derived)
+ * @param standing the transition counts and the pending signal beside the law's limits; never null
  * @param attemptsUsed quality failures burned in the current stage; never negative
  *     (state-derived)
  * @param attempts every executed round of the current stage, in order; defensively
@@ -83,6 +76,8 @@ public record StatusReport(
         UntrustedText title,
         UntrustedText body,
         Position position,
+        StageVisit visit,
+        StatusStanding standing,
         int attemptsUsed,
         List<AttemptRecord> attempts,
         List<Decision> decisions,
@@ -99,14 +94,15 @@ public record StatusReport(
     }
 
     /**
-     * Builds a {@code StatusReport} from a task's identity, its engine state, and the outcome and
-     * last escalation and interrupted-round denials its record holds — a pure function with no side
+     * Builds a {@code StatusReport} from a task's identity, its engine state, a reading of its law,
+     * and the outcome, last escalation and interrupted-round denials its record holds — a pure function with no side
      * effects (design D7). {@code
      * lastDecision} resolves to the last element of {@code context.decisions()}, or {@code null}
      * when empty. Everything else, {@code state.position()} included, passes through unchanged.
      *
      * @param context the task's identity and human decisions; never null
      * @param state the task's engine state; never null
+     * @param law the reading of the task's law the limits are shown from; never null
      * @param lastEscalation the most recent escalation report the task's record holds, or {@code
      *     null} when none is recorded (or the caller reports from state alone)
      * @param outcome the terminal outcome the task's record holds, or {@code null} while the task
@@ -118,6 +114,7 @@ public record StatusReport(
     public static StatusReport build(
             TaskContext context,
             TaskState state,
+            StatusLawReading law,
             @Nullable EscalationReport lastEscalation,
             @Nullable Outcome outcome,
             List<Denial> interruptedRoundDenials) {
@@ -126,6 +123,8 @@ public record StatusReport(
                 context.title(),
                 context.body(),
                 state.position(),
+                state.visit(),
+                StandingAgainstLaw.of(state, law),
                 state.attemptsUsed(),
                 state.attempts(),
                 context.decisions(),
@@ -137,32 +136,34 @@ public record StatusReport(
     }
 
     /**
-     * The head of a tracker report ({@link TrackerReport}): the task's identity, position, decisions
-     * and totals, and no rounds — a tracker report lists the rounds its branch records apart from
+     * The head of a tracker report ({@link TrackerReport}): the task's identity, position, visit,
+     * transitions, decisions and totals, and no rounds — a tracker report lists the rounds its branch records apart from
      * this head, never the state's own round list (FR24, design D5 as amended 2026-12-05 of
      * harden-verification-integrity). No outcome or escalation either: the finish and checkpoint
      * reports never rendered one, and no interrupted-round denials (FR19 of
      * fix-egress-denial-channel names the status report only).
      *
      * @param context the task's identity and human decisions; never null
-     * @param position the task's position at the report; never null
-     * @param totals the usage snapshot of the whole task; never null
+     * @param state the task's state at the report, whose rounds are left out; never null
+     * @param law the reading of the task's law the limits are shown from; never null
      * @return the round-less report
      */
     // JVMTI redefinition limit (see the note below): PIT's null-return mutant of this factory crashes
     // its minion (RUN_ERROR) redefining the record; TrackerReportSpec covers it in full.
     @DoNotMutate
-    static StatusReport withoutRounds(TaskContext context, Position position, UsageSnapshot totals) {
+    static StatusReport withoutRounds(TaskContext context, TaskState state, StatusLawReading law) {
         return new StatusReport(
                 context.taskId(),
                 context.title(),
                 context.body(),
-                position,
+                state.position(),
+                state.visit(),
+                StandingAgainstLaw.of(state, law),
                 0,
                 List.of(),
                 context.decisions(),
                 lastDecisionOf(context.decisions()),
-                totals,
+                state.totals(),
                 null,
                 null,
                 List.of());

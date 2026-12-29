@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -137,7 +138,7 @@ abstract class AgentEntrySpecBase extends Specification {
             VerifyChecks.command('./gradlew test')
         ], new AutonomyLimits(3), AdvancementMode.AUTO)
         def context = new TaskContext('task-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker(''), [])
-        new StageExecutor.Request(context, stage, new DirectoryWorkspace(root), attempt, [])
+        new StageExecutor.Request(context, stage, new DirectoryWorkspace(root), attempt, [], new EntryExplanation.NoReason())
     }
 
     protected static PipelineLaw law() {

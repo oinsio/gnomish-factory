@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.RoundToken
@@ -117,7 +118,7 @@ class UnverifiedSnapshotResumeSpec extends Specification implements BareGitRepoF
 
     private StageExecutor.Request request() {
         new StageExecutor.Request(new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-        STAGE, new DirectoryWorkspace(tempDir), 0, [])
+        STAGE, new DirectoryWorkspace(tempDir), 0, [], new EntryExplanation.NoReason())
     }
 
     private String registered() {

@@ -27,6 +27,18 @@ class TransitionRuleSpec extends Specification {
         SignalSource.values()*.wire() == ['stage', 'arbiter', 'human']
     }
 
+    // FR12, D13: which sources speak through a decision the task records
+    def "a signal of #source is given by a decision: #given"() {
+        expect:
+        source.givenByDecision() == given
+
+        where:
+        source | given
+        SignalSource.STAGE | false
+        SignalSource.ARBITER | true
+        SignalSource.HUMAN | true
+    }
+
     // FR1: an unknown word, a constant's Java name and a differently cased word read as nothing
     def "FR1: the word '#token' names no signal source"() {
         expect:

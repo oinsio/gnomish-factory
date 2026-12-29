@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 /**
  * The box's {@link SnapshotMedium} (FR21 of add-sandbox-core, design D15; design D22 of
  * migrate-verify-to-executor-contract): a commit of the whole working tree executed <em>inside</em>
- * the environment — hooks disabled at argv level, as the in-box user, {@code --allow-empty} so a round
+ * the environment — staged by {@link RoundStaging}'s script, hooks disabled at argv level, as the in-box user, {@code --allow-empty} so a round
  * that changed nothing still yields a distinct attempt commit — then a harvest into the task's
  * quarantine and the admission of what landed ({@link HarvestAdmission}, design D18 of
  * tighten-spec-contract), under the subject the step chose.
@@ -42,10 +42,12 @@ final class InBoxSnapshot implements SnapshotMedium {
 
     private static final Logger log = LoggerFactory.getLogger(InBoxSnapshot.class);
 
-    // The commit message travels as a positional arg ($1), never string-interpolated into the
-    // script, so it cannot carry a shell metacharacter that alters the command — the same
+    // The state directory and the commit message travel as positional args ($1, $2), never
+    // string-interpolated into the script, so neither can carry a shell metacharacter that alters the command — the
+    // same
     // defense-in-depth pattern InBoxPendingCommit uses for factory-authored content.
-    private static final String SNAPSHOT_SCRIPT = "git add -A && git -c core.hooksPath= commit --allow-empty -m \"$1\"";
+    private static final String SNAPSHOT_SCRIPT =
+            RoundStaging.STAGE_SCRIPT + " && git -c core.hooksPath= commit --allow-empty -m \"$2\"";
 
     private final TaskExecutionEnvironment environment;
     private final HarvestAdmission admission;
@@ -85,7 +87,10 @@ final class InBoxSnapshot implements SnapshotMedium {
         // FR11 of bound-subprocess-commands) and an interrupted wait comes back named rather than as
         // an exception this site would have to classify itself.
         InBoxGitCommand.Outcome commit = new InBoxGitCommand(environment)
-                .run("in-box snapshot commit", SNAPSHOT_SCRIPT, List.of("gnomish", order.subject()));
+                .run(
+                        "in-box snapshot commit",
+                        SNAPSHOT_SCRIPT,
+                        List.of("gnomish", FactoryOwnedPaths.STATE_DIR, order.subject()));
         if (!commit.succeeded()) {
             throw new GitPersistFailedException(
                     key.taskId(), key.stage(), key.attempt(), "in-box snapshot commit", commit.output());

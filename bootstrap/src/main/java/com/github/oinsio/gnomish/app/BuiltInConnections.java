@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.egress.EgressRefusedException;
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import java.util.ArrayList;
@@ -65,7 +66,7 @@ final class BuiltInConnections {
         Map<String, AdmittedConnection> admitted = new LinkedHashMap<>();
         List<ConfigError> errors = new ArrayList<>();
         List<String> judged = new ArrayList<>();
-        for (StageDefinition stage : definition.stages()) {
+        for (StageDefinition stage : PipelineStages.all(definition)) {
             String manifest = "stages/%s/stage.yaml".formatted(stage.name());
             List<VerifyCheck> checks = stage.verify();
             for (int index = 0; index < checks.size(); index++) {

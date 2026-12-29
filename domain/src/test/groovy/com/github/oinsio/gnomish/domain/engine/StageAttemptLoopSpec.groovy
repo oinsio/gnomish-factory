@@ -240,10 +240,10 @@ class StageAttemptLoopSpec extends Specification {
 
         and: 'FR5 of make-checkpoint-gate-durable: the round carries the question and options as its stop'
         record.stop() == new Stop.DecisionNeeded(UntrustedText.agent('which db?'),
-                [
+                ConsultOptions.ofGnome([
                     UntrustedText.agent('pg'),
                     UntrustedText.agent('mysql')
-                ])
+                ]))
         def report = outcome.report() as EscalationReport.DecisionNeeded
         record.stop() == new Stop.DecisionNeeded(report.question(), report.options())
     }

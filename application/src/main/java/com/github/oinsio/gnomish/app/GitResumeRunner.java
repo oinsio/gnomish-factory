@@ -6,8 +6,8 @@ import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
-import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -44,14 +44,15 @@ import org.slf4j.MDC;
  * make-checkpoint-gate-durable): {@code null} salvages the interrupted round and
  * continues from the recorded position (honouring {@code --discard-work}), {@code escalated}
  * resolves the {@code --decision} through the same {@link EscalationResume}, {@code paused}
- * lands the approval commit and continues without a prompt, {@code completed} lands a cleanup still owed through
+ * lands the approval commit, with the {@code --decision} recorded when one was given, and continues, {@code completed} lands a cleanup still owed through
  * {@link DeliveredCleanup} and reports without another engine run, and {@code
  * aborted} refuses with a usage error naming the kept working copy; a {@code Delivered} tip —
  * named by {@link com.github.oinsio.gnomish.app.port.git.TaskBranchGit#classifyShape}, never by
  * a file probe — prints the {@link CompletedResume} report read from history and writes no
  * commit, and any other envelopeless tip stays an impossible state; both refuse a {@code
- * --decision} over a gate or a non-escalated outcome through {@link ResumeDecisionGuard} before any branch
- * write (FR9 of make-run-headless). Adding or re-meaning an arm on one side alone is the
+ * --decision} no escalation and no gate can take through {@link ResumeDecisionGuard} before any branch
+ * write (FR9 of make-run-headless), and both end a {@code --decision} whose signal line is mistyped at a
+ * gate as a usage error, with nothing written (FR10 of add-signal-transitions). Adding or re-meaning an arm on one side alone is the
  * divergence this pair guards against (UX2).
  *
  * <p>Implements FR5, FR8, FR9, FR10, NFR-R3, UX2 of add-git-workflow; FR9 of add-project-registry;
@@ -96,7 +97,8 @@ final class GitResumeRunner {
      * @param decision the operator's {@code --decision}, or {@code null} when none was given (design
      *     D2 of make-run-headless)
      * @throws UsageException if no branch for {@code taskId} is found, or a {@code decision} was
-     *     given over an outcome that is not escalated (FR9)
+     *     given that nothing recorded can take (FR9), or one whose signal line is mistyped was given
+     *     at a gate (FR10 of add-signal-transitions)
      */
     void run(RunOrder order, String taskId, @Nullable String decision) {
         Optional<ResumeBootstrap> loaded = bootstrap(order.cloneDir(), taskId);
@@ -123,7 +125,7 @@ final class GitResumeRunner {
                 CompletedResume.readDelivered(assembly, git.branches(), order.cloneDir(), taskId, decision);
         MDC.put(resumeBootstrap.taskIdMdcKey(), delivered.context().taskId());
         git.worktrees().environmentDisposal(clone).dispose(TaskIdSanitizer.sanitize(taskId));
-        CompletedResume.print(assembly, delivered.context(), delivered.finalState());
+        CompletedResume.print(assembly, order.definition(), delivered.context(), delivered.finalState());
     }
 
     /**
@@ -156,7 +158,7 @@ final class GitResumeRunner {
      * loop directly from the position the loaded {@code state.json} records; {@code escalated} resolves the
      * decision first; {@code paused} continues; {@code completed} cleans a delivered tip still
      * carrying its envelope, reports and returns without another engine run. A decision over any
-     * other outcome is refused here, before any arm writes.
+     * other outcome is refused here, before any arm writes, unless the task is at a gate.
      */
     private void continueFrom(RunOrder order, ResumeBootstrap bootstrap, @Nullable String decision) {
         Path cloneDir = order.cloneDir();
@@ -167,14 +169,18 @@ final class GitResumeRunner {
                 .orElseThrow(() -> AbsentEnvelope.state(bootstrap.taskId(), bootstrap.worktreePath()));
 
         RecordedOutcome outcome = bootstrap.outcome();
-        ResumeDecisionGuard.requireEscalatedFor(bootstrap.taskId(), outcome, finalState.position(), decision);
+        ResumeDecisionGuard.requireReplyAdmitted(bootstrap.taskId(), outcome, finalState.position(), decision);
         var continuation = new GitResumeContinuation(
                 assembly, git, taskRepository, cloneDir, bootstrap, DeliveredCleanup.host(git, clone));
-        if (finalState.position() instanceof Position.AwaitingApproval) {
+        if (bootstrap.run(finalState).runState() instanceof RunState.AwaitingApproval) {
             // FR11 of make-checkpoint-gate-durable: a gate is its own shape, whatever the outcome
             // says (a lost park, a landed park) — it takes the checkpoint continuation, never the
             // salvage-and-continue or decision arm.
-            continuation.resumePaused(order, finalState);
+            try {
+                continuation.resumePaused(order, finalState, decision);
+            } catch (GateReplyRefusedException refused) {
+                throw refused.asUsageError(bootstrap.taskId());
+            }
             return;
         }
         if (outcome == null) {
@@ -182,9 +188,9 @@ final class GitResumeRunner {
             return;
         }
         switch (outcome) {
-            case RecordedOutcome.Completed ignored -> continuation.reportCompleted(finalState);
+            case RecordedOutcome.Completed ignored -> continuation.reportCompleted(order, finalState);
             case RecordedOutcome.Escalated ignored -> continuation.resumeEscalated(order, finalState, decision);
-            case RecordedOutcome.Paused ignored -> continuation.resumePaused(order, finalState);
+            case RecordedOutcome.Paused ignored -> continuation.resumePaused(order, finalState, null);
             case RecordedOutcome.Aborted ignored ->
                 // An Aborted task.json means a prior visit's durability guarantee broke; nothing
                 // to resume automatically. A plain usage error keeps the operator from building

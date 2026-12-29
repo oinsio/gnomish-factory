@@ -161,9 +161,13 @@ public final class AnswerOutcome {
     /** {@code answer} as the result carries it, a decision request with no continuation key. */
     private static JsonNode keyless(Answer answer) {
         return ExecutorContractJson.answerTree(
-                answer instanceof Answer.DecisionRequest asked
-                        ? new Answer.DecisionRequest(asked.question(), asked.options(), null)
-                        : answer);
+                switch (answer) {
+                    case Answer.DecisionRequest asked ->
+                        new Answer.DecisionRequest(asked.question(), asked.options(), null);
+                    case Answer.Verdict verdict -> verdict;
+                    case Answer.Select select -> select;
+                    case Answer.Signal signal -> signal;
+                });
     }
 
     private static ExecutorResult completed(@Nullable JsonNode answer, Usage usage) {

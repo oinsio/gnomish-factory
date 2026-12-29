@@ -37,7 +37,7 @@ import org.jspecify.annotations.Nullable;
  * @param discardWork whether to reset to the last recorded round instead of salvaging an
  *     interrupted round's uncommitted work (FR10, design D10); git-only, mutually exclusive with
  *     {@code --mode=in-place}, meaningful only together with {@code --resume}
- * @param decision the operator's answer to a recorded escalation, or {@code null} to resume
+ * @param decision the operator's answer to a recorded escalation or reply at a checkpoint, or {@code null} to resume
  *     without one (FR3, design D2 of make-run-headless); the only source of an operator decision
  *     in {@code run} — git-only, accepted only together with {@code --resume}, never blank
  */

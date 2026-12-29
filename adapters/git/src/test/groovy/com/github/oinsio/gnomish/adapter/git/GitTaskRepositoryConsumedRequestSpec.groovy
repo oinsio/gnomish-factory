@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
+import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -12,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -97,7 +99,7 @@ class GitTaskRepositoryConsumedRequestSpec extends Specification implements Bare
         def decision = new Decision('proceed', 'implement', 'op', null, DecisionScope.TASK)
         switch (kind) {
             case 'decision':
-                repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision, RuleFreeLaw.DEFINITION))
+                repository.apply('PROJ-1', Replies.returned(decision, RuleFreeLaw.DEFINITION))
                 break
             case 'arbiter decision':
                 repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision, RuleFreeLaw.DEFINITION))
@@ -208,5 +210,65 @@ class GitTaskRepositoryConsumedRequestSpec extends Specification implements Bare
             'approval',
             'resumed write'
         ]
+    }
+
+    // FR5 of add-signal-transitions (design D22 as amended): what a forced staging adds, the removal drops
+    def "FR14: #kind leaves no request an ignore rule hides, on the tip or on disk"() {
+        given:
+        parked(kind)
+        requestOnTip()
+        def hidden = worktree().resolve(REQUEST).resolveSibling('stray.json')
+        Files.writeString(hidden, '{}')
+        Files.writeString(worktree().resolve('.gitignore'), '.gnomish-task/\n')
+
+        when:
+        write(kind)
+
+        then:
+        !tipCarriesDecisions()
+        !Files.exists(hidden)
+        runner.run(worktree(), 'status', '--porcelain', '--ignored').stdout().isBlank()
+
+        where:
+        kind << [
+            'decision',
+            'arbiter decision',
+            'approval',
+            'resumed write'
+        ]
+    }
+
+    def "FR5: a task whose project ignores the state directory starts with its envelope on the tip"() {
+        given:
+        new File(cloneDir.toFile(), '.gitignore').text = '.gnomish-task/\n'
+        runner.run(cloneDir, 'add', '.gitignore')
+        runner.run(cloneDir, 'commit', '-m', 'ignore')
+
+        when:
+        parked('arbiter decision')
+
+        then:
+        tipFiles().readLines().containsAll([
+            '.gnomish-task/state.json',
+            '.gnomish-task/task.json'
+        ])
+    }
+
+    def "FR5: a lifecycle write whose staging of the state directory git refuses fails naming the command, and lands nothing"() {
+        given:
+        parked('decision')
+        def before = commitCount()
+        repository = new GitTaskRepository(new OneStepAnswers(runner, { List a ->
+            a.take(2) == ['add', '-f']
+        }, GitCommandResult.of(1, '', 'fatal: refused\n')), registeredClone, ClaimEpochSource.NONE, new VirtualClock())
+
+        when:
+        write('decision')
+
+        then:
+        def failure = thrown(GitTaskRepositoryException)
+        failure.message.contains('git add -f -- .gnomish-task')
+        failure.message.contains('fatal: refused')
+        commitCount() == before
     }
 }

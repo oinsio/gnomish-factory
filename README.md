@@ -67,10 +67,10 @@ A task travels through a pipeline of stages. Stages are **declarative** and live
 
 ```
 .gnomish/
-  config.yaml          # schemaVersion + default autonomy limit (attempt limit) + tracker section (for take/serve) + executors section (named program executors)
-  pipeline.yaml        # stage order — an explicit list of stage names
+  config.yaml          # schemaVersion + default autonomy limits (attempts, transitions) + tracker section (for take/serve) + executors section (named program executors)
+  pipeline.yaml        # the main line (an explicit, ordered list of stage names) and the side stages
   stages/<name>/
-    stage.yaml         # manifest: purpose, inputs, outputs, executor (type + model + settings; a `program` stage names a declared executor), verify checks, advancement
+    stage.yaml         # manifest: purpose, inputs, outputs, executor (type + model + settings; a `program` stage names a declared executor), verify checks, transition rules, advancement
     instructions.md    # prompts, rules, best practices (referenced by the manifest)
     acceptance.md      # acceptance criteria for an LLM-judge check, referenced by path per check (when the stage uses them)
 ```
@@ -83,15 +83,17 @@ Every stage follows the IDEF0/ICOM model extended with a Quality Control loop (I
 
 Stage verification is an ordered list of checks in the manifest — engine built-ins (file/schema checks), `command` (any executable, exit-code contract), `external` (asynchronous third-party verification polled with a timeout: CI checks on the task branch, SonarQube quality gate), and `judge` (LLM-as-judge grading against acceptance criteria, returning a structured verdict). Cheap deterministic checks run first; any failure fails the stage. A **quality failure** (a non-pass verdict) feeds the check's findings back into a re-run of the stage — the gnome gets told what to fix — until the attempt limit is reached, at which point the task escalates with the findings history of all attempts. An **infrastructure failure** (the check itself cannot produce a verdict) burns no attempt: a check whose box the runtime could not create is issued again in a new box, at most twice ([ADR 0022](docs/adr/0022-infrastructure-reason-and-retry.md)); every other infrastructure failure escalates at once. Every attempt, including failed ones, is committed to the task branch, so any instance can resume mid-retry.
 
-Every stage also declares an **advancement mode**: `auto` (proceed to the next stage once verification passes) or `manual` — a debug checkpoint where the factory commits the stage artifacts, pauses the task via a tracker status, and resumes when a human returns the task to work (the same protocol as escalation, so any instance can pick it up).
+Every stage also declares an **advancement mode**: `auto` (go on once verification passes) or `manual` — a debug checkpoint where the factory commits the stage artifacts, pauses the task via a tracker status, and resumes when a human returns the task to work (the same protocol as escalation, so any instance can pick it up).
+
+A pass with no signal leads to the stage's **exit**, which on the main line is the next stage or the end of the pipeline. A stage may also declare **transition rules**: when it ends with a named **signal**, the task goes to the stage the rule names, for example from a review back to the implementation or to a **side stage** off the main line. Limits and a check for progress stop a loop and hand the task to a human ([operator guide](docs/guides/operator-guide-transitions.md)).
 
 Full artifacts (specs, code, test reports, state) stay in the git branch; the tracker receives short human-readable progress summaries with links.
 
 ## Escalation
 
-The factory never waits for a human in-band. When a stage exhausts its attempt limit or hits an undecidable choice, it escalates and moves on to other tasks.
+The factory never waits for a human in-band. When a stage exhausts its attempt limit, hits an undecidable choice or has a transition stopped as a loop, it escalates and moves on to other tasks.
 
-A stage that declares a `decisions:` section first puts the gnome's decision request to its **arbiter** — an executor that chooses one of the offered options under the project's frozen decision rules. A decided choice is recorded on the task branch, the stage continues with it, and the tracker gets an advisory note a human may overrule; an arbiter that cannot decide, cannot be consulted, or has spent the stage's `maxDecisions` leaves the request to a human as below ([operator guide](docs/guides/operator-guide-arbiter.md)):
+A stage that declares a `decisions:` section first puts the gnome's decision request to its **arbiter** — an executor that chooses one of the offered options under the project's frozen decision rules. A decided choice is recorded on the task branch, the stage continues with it (or, when the option belongs to a transition rule, the task goes to that rule's stage), and the tracker gets an advisory note a human may overrule; an arbiter that cannot decide, cannot be consulted, or has spent the stage's `maxDecisions` leaves the request to a human as below ([operator guide](docs/guides/operator-guide-arbiter.md)):
 
 ```mermaid
 sequenceDiagram
@@ -103,7 +105,7 @@ sequenceDiagram
     opt stage declares decisions:
         F->>A: decision request
         A-->>F: choice, or cannot decide
-        Note over F,A: a choice continues the stage<br/>(advisory note, no park)
+        Note over F,A: a choice continues the stage<br/>or takes a transition rule<br/>(advisory note, no park)
     end
     F->>T: status → Blocked + report:<br/>problem, options considered
     H->>T: decision as a comment
@@ -234,6 +236,8 @@ The full map of the project's documentation, by the question it answers:
 | [`docs/guides/operator-guide-observability.md`](docs/guides/operator-guide-observability.md)               | monitor an unattended daemon: snapshot, ledger, dead-man's-switch alerting                        |
 | [`docs/guides/operator-guide-sandbox.md`](docs/guides/operator-guide-sandbox.md)                           | configure where gnome processes execute: container box, egress allowlist, host mode               |
 | [`docs/guides/operator-guide-autonomy-gate.md`](docs/guides/operator-guide-autonomy-gate.md)               | understand who may mark a task ready — the security gate on autonomous execution                  |
+| [`docs/guides/operator-guide-transitions.md`](docs/guides/operator-guide-transitions.md)                   | send a task to another stage by a signal: transition rules, side stages, limits on loops          |
+| [`docs/guides/operator-guide-arbiter.md`](docs/guides/operator-guide-arbiter.md)                           | let an arbiter answer a gnome's question: its rules, overruling its decisions, its cost           |
 | [`docs/guides/operator-guide-github-actions-check.md`](docs/guides/operator-guide-github-actions-check.md) | wire a stage's `external` check to GitHub Actions                                                 |
 | [`docs/guides/developer-guide.md`](docs/guides/developer-guide.md)                                         | work on the factory itself: module map, build gates, dependency verification, OSV                 |
 | [`docs/guides/adapter-author-guide.md`](docs/guides/adapter-author-guide.md)                               | implement a new tracker adapter against the plugin contract                                       |

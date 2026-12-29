@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.status
 
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationKind
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
@@ -133,7 +134,7 @@ class TaskSummarySpec extends Specification {
         where:
         report | expected
         new EscalationReport.AttemptsExhausted(3) | 'attemptsExhausted'
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), []) | 'decisionNeeded'
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([])) | 'decisionNeeded'
     }
 
     // FR4, FR5; FR16, D14 of fix-untruthful-operator-reports: a result with no state claims the

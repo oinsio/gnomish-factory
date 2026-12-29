@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.pipeline;
 
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.MechanismFieldErrors;
+import com.github.oinsio.gnomish.domain.pipeline.SignalGrammar;
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -182,7 +183,7 @@ public final class StructuralValidation {
 
     /**
      * The shape of each {@code on:} rule, in declaration order (FR1 of add-signal-transitions): a
-     * rule is declared, names its {@code goto}, lists at least one known source under {@code by},
+     * rule stands under a name the signal grammar admits ({@link SignalGrammar}), is declared, names its {@code goto}, lists at least one known source under {@code by},
      * and declares a non-blank {@code option} exactly when {@code by} lists {@code arbiter}. That
      * the target is a declared stage is the graph rule's concern; a limit's range is the mapper's.
      */
@@ -194,6 +195,10 @@ public final class StructuralValidation {
         for (Map.Entry<String, @Nullable TransitionRuleDto> entry : on.entrySet()) {
             String signal = entry.getKey();
             String where = "on." + signal;
+            if (!SignalGrammar.admits(signal)) {
+                errors.add(new ConfigError(
+                        file, where, "'%s' is not a signal name; %s".formatted(signal, SignalGrammar.STATEMENT)));
+            }
             TransitionRuleDto rule = entry.getValue();
             if (rule == null) {
                 errors.add(new ConfigError(

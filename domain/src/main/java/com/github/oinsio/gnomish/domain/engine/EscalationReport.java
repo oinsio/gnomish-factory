@@ -66,11 +66,11 @@ public sealed interface EscalationReport
     }
 
     /**
-     * The gnome asked a human (FR6, design D6): a {@code question} and free-text
-     * {@code options}, mirroring the executor's {@link ExecutionResult.DecisionRequest}
-     * data (minus usage and trace). {@code question} is required non-blank — a
+     * The gnome asked a human (FR6, design D6): a {@code question} and its
+     * {@code options}, the executor's {@link ExecutionResult.DecisionRequest} data (minus usage and
+     * trace) with the options the stage's law offers its arbiter beside them. {@code question} is required non-blank — a
      * decision that asks nothing cannot be answered. {@code options} are carried
-     * verbatim, defensively copied and unmodifiable, and may be empty (an open-ended
+     * verbatim and may be empty (an open-ended
      * question offers no fixed choices). {@code consults} and {@code capReached} are the
      * escalation's, never the request's (FR6, NFR-C1 of add-decision-arbiter; D12): a
      * decision that answers the request records the question and options only.
@@ -78,8 +78,8 @@ public sealed interface EscalationReport
      * <p>Implements FR10 of add-stage-engine; FR6, NFR-C1, NFR-R1 of add-decision-arbiter.
      *
      * @param question what the human must decide; never blank
-     * @param options the candidate answers, free text; defensively copied,
-     *     unmodifiable, possibly empty
+     * @param options the candidate answers with their origin: the gnome's own and those the
+     *     stage's law added for its arbiter (FR9, UX3 of add-signal-transitions); possibly empty
      * @param consults the arbiter consults that preceded the escalation, each as the asking
      *     round recorded it, oldest first; empty when no arbiter was asked (the convenience
      *     constructors); defensively copied, unmodifiable
@@ -88,23 +88,24 @@ public sealed interface EscalationReport
      */
     record DecisionNeeded(
             UntrustedText question,
-            List<UntrustedText> options,
+            ConsultOptions options,
             List<RecordedConsult> consults,
             @Nullable DecisionCapReached capReached)
             implements EscalationReport {
 
         public DecisionNeeded {
             question = requireNonBlank(question, "EscalationReport.DecisionNeeded.question");
-            options = List.copyOf(options);
             consults = List.copyOf(consults);
         }
 
-        public DecisionNeeded(UntrustedText question, List<UntrustedText> options, List<RecordedConsult> consults) {
-            this(question, options, consults, null);
+        /** A request no arbiter was asked about, as a decision that answers it records it. */
+        public DecisionNeeded(UntrustedText question, ConsultOptions options) {
+            this(question, options, List.of(), null);
         }
 
-        public DecisionNeeded(UntrustedText question, List<UntrustedText> options) {
-            this(question, options, List.of());
+        /** A request no decision cap was spent for, with the consults that preceded it. */
+        public DecisionNeeded(UntrustedText question, ConsultOptions options, List<RecordedConsult> consults) {
+            this(question, options, consults, null);
         }
     }
 
@@ -199,11 +200,15 @@ public sealed interface EscalationReport
      *
      * @param rule the rule whose transition was not taken; never null
      * @param reason why it was not taken; never null
-     * @param limit the resolved value of the limit that stopped it; never negative
+     * @param limit the resolved value of the limit that stopped it, for no progress the number of
+     *     firings in a row; never negative
      * @param transitions the visits the transitions since the last human act opened, each {@link
      *     VisitOpening#SIGNALLED}, oldest first; defensively copied, unmodifiable, possibly empty
+     * @param findings the findings of the refused firing that repeat (FR14): present exactly when the
+     *     reason is {@link Reason#NO_PROGRESS}; defensively copied, unmodifiable
      */
-    record TransitionStopped(RuleRef rule, Reason reason, int limit, List<StageVisit> transitions)
+    record TransitionStopped(
+            RuleRef rule, Reason reason, int limit, List<StageVisit> transitions, List<VerdictAnswer.Result> findings)
             implements EscalationReport {
 
         /**
@@ -216,7 +221,7 @@ public sealed interface EscalationReport
             RULE_LIMIT("ruleLimit"),
             /** One more would exceed the task's limit, over every rule (glossary "Task limit"). */
             TASK_LIMIT("taskLimit"),
-            /** The rule's blocking findings were the same in its recent firings (design D10). */
+            /** One blocking finding was in each of the rule's last three firings (design D10). */
             NO_PROGRESS("noProgress");
 
             private final String wire;
@@ -249,7 +254,28 @@ public sealed interface EscalationReport
         public TransitionStopped {
             limit = requireNonNegative(limit, "EscalationReport.TransitionStopped.limit");
             transitions = List.copyOf(transitions);
+            findings = requireOfNoProgress(findings, reason);
         }
+
+        /** The stop on a spent rule or task limit, which names no finding. */
+        public TransitionStopped(RuleRef rule, Reason reason, int limit, List<StageVisit> transitions) {
+            this(rule, reason, limit, transitions, List.of());
+        }
+    }
+
+    /**
+     * The findings copied, refused unless they stand beside the reason that names them: a stop for no
+     * progress names at least one, a spent limit none. An explicit static method for the reason {@link
+     * #requireNonBlank} is one.
+     */
+    private static List<VerdictAnswer.Result> requireOfNoProgress(
+            List<VerdictAnswer.Result> findings, TransitionStopped.Reason reason) {
+        boolean named = reason == TransitionStopped.Reason.NO_PROGRESS;
+        if (findings.isEmpty() == named) {
+            throw new IllegalArgumentException("EscalationReport.TransitionStopped.findings must be "
+                    + (named ? "present" : "empty") + ", got the reason " + reason.wire());
+        }
+        return List.copyOf(findings);
     }
 
     /**

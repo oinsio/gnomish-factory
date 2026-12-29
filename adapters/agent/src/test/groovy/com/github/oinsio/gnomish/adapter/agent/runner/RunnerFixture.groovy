@@ -125,7 +125,7 @@ final class RunnerFixture {
     }
 
     static ExecutorRequest request(Role role, Policy policy = role == Role.TRANSFORM ? new Policy.WorkspaceWrite() : new Policy.ReadOnly()) {
-        def inputs = [(Role.TRANSFORM): RoleInputs.transform('build it'),
+        def inputs = [(Role.TRANSFORM): RoleInputs.transform('build it', []),
             (Role.VERDICT): RoleInputs.verdict('is it built?'),
             (Role.DECISION): RoleInputs.decision('which one?', ['a', 'b'])][role]
         new ExecutorRequest(role, new Workspace('.'), policy, inputs, JsonNodeFactory.instance.objectNode(),

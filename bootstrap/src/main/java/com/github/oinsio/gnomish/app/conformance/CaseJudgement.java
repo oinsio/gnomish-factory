@@ -1,19 +1,12 @@
 package com.github.oinsio.gnomish.app.conformance;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.github.oinsio.gnomish.app.describe.ProgramBounds;
 import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.AnswerReading;
-import com.github.oinsio.gnomish.executorcontract.ChangeKind;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
-import com.github.oinsio.gnomish.executorcontract.Policy;
-import com.github.oinsio.gnomish.executorcontract.ProtectedChange;
 import com.github.oinsio.gnomish.executorcontract.Role;
-import com.github.oinsio.gnomish.executorcontract.RoleInputs;
 import com.github.oinsio.gnomish.executorcontract.Status;
-import com.github.oinsio.gnomish.executorcontract.Workspace;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
 import java.util.Objects;
@@ -21,56 +14,23 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the conformance kit asks of a candidate in one role, and how it judges the answer (FR12,
- * FR24 of define-executor-contract): the request the kit sends, and the verdict on the result —
- * a breach of a schema file first, whatever the factory's lenient reader made of the document, then
- * the status, then what the role requires of a {@code completed} answer: nothing for {@code
- * transform}, a verdict for {@code verdict}, for {@code decision} either one of the offered options
- * or a question offering two or more. Each answer is read through the contract's own typed reading
- * ({@link Answer#read}).
+ * How the conformance kit judges the answer to a {@link CaseRequest} (FR12, FR24 of
+ * define-executor-contract): a breach of a schema file first, whatever the factory's lenient reader
+ * made of the document, then the status, then what the role requires of a {@code completed} answer:
+ * for {@code transform} no answer, a question or a signal, a verdict for {@code verdict}, for {@code
+ * decision} either one of the offered options or a question offering two or more. A request that
+ * offers signals asks for one of them, and {@link SignalCase} says which answer it takes. Each answer
+ * is read through the contract's own typed reading ({@link Answer#read}).
  *
- * <p>The {@code verdict} request carries one protected change (design D3 of
- * harden-verification-integrity), as every factory {@code verdict} request may, so the kit's wire
- * check judges that field against the request schema and a candidate is seen to read a request that
- * carries it.
- *
- * <p>Implements FR3, FR12, FR24 of define-executor-contract; FR4 of harden-verification-integrity.
+ * <p>Implements FR3, FR12, FR24 of define-executor-contract; FR5, FR17 of add-signal-transitions.
  */
 @NullMarked
 final class CaseJudgement {
 
-    /** The options a {@code decision} request offers. */
-    static final List<String> OPTIONS = List.of("first option", "second option");
-
-    /** The protected change a {@code verdict} request carries. */
-    static final ProtectedChange PROTECTED_CHANGE =
-            new ProtectedChange("config/thresholds.yaml", "config/**", ChangeKind.MODIFIED);
-
-    private static final int REASON_CAP_CHARS = 300;
+    /** The most characters of a candidate's own text a detail quotes. */
+    static final int REASON_CAP_CHARS = 300;
 
     private CaseJudgement() {}
-
-    /**
-     * The request the kit sends in {@code role}.
-     *
-     * @param role the role asked; never null
-     * @param workspace the case's working copy; never null
-     * @param settings the settings the request carries; never null
-     * @return the request; never null
-     */
-    static ExecutorRequest request(Role role, Workspace workspace, ObjectNode settings) {
-        RoleInputs inputs =
-                switch (role) {
-                    case TRANSFORM -> RoleInputs.transform("Make the change the conformance case asks for.");
-                    case VERDICT ->
-                        RoleInputs.verdict("The working copy is left as the case found it.", List.of(PROTECTED_CHANGE));
-                    case DECISION -> RoleInputs.decision("Which option does the conformance case choose?", OPTIONS);
-                    case EFFECT -> RoleInputs.none();
-                };
-        Policy policy = role == Role.TRANSFORM ? new Policy.WorkspaceWrite() : new Policy.ReadOnly();
-        return new ExecutorRequest(
-                role, workspace, policy, inputs, settings, ProgramBounds.DEFAULTS.hints(), List.of(), null);
-    }
 
     /**
      * The verdict on {@code result}, the answer to {@code request}.
@@ -121,44 +81,72 @@ final class CaseJudgement {
 
     private static CaseVerdict completed(ExecutorRequest request, @Nullable JsonNode written) {
         Role role = request.role();
-        if (role == Role.TRANSFORM) {
-            return new CaseVerdict.Passed();
-        }
+        boolean signalAsked = !request.roleInputs().signals().isEmpty();
         if (written == null) {
-            return new CaseVerdict.Failed("completed with no answer, although role " + role.wire() + " needs one");
+            if (signalAsked) {
+                return SignalCase.unanswered();
+            }
+            return role == Role.TRANSFORM
+                    ? new CaseVerdict.Passed()
+                    : new CaseVerdict.Failed("completed with no answer, although role " + role.wire() + " needs one");
         }
         return switch (Answer.read(written, UntrustedText::subprocess)) {
             case AnswerReading.Malformed malformed ->
                 new CaseVerdict.Failed(
                         "answered a malformed answer: " + malformed.reason().excerpt(REASON_CAP_CHARS));
-            case AnswerReading.Parsed parsed -> answered(request, parsed.answer());
+            case AnswerReading.Parsed parsed ->
+                signalAsked ? SignalCase.answered(parsed.answer()) : answered(request, parsed.answer());
         };
     }
 
     private static CaseVerdict answered(ExecutorRequest request, Answer answer) {
+        Role role = request.role();
         return switch (answer) {
-            case Answer.Verdict ignored ->
-                request.role() == Role.VERDICT
-                        ? new CaseVerdict.Passed()
-                        : new CaseVerdict.Failed("answered a verdict where a decision was asked");
-            case Answer.Select select -> {
-                if (request.role() != Role.DECISION) {
-                    yield new CaseVerdict.Failed("answered a choice where a verdict was asked");
-                }
-                yield offered(select.chosen(), request.roleInputs().options())
-                        ? new CaseVerdict.Passed()
-                        : new CaseVerdict.Failed("chose '" + select.chosen().excerpt(REASON_CAP_CHARS)
-                                + "', which is none of the options the request offered");
-            }
-            case Answer.DecisionRequest ignored ->
-                request.role() == Role.DECISION
-                        ? new CaseVerdict.Passed()
-                        : new CaseVerdict.Failed("asked a question where a verdict was asked");
+            case Answer.Verdict ignored -> taken(role == Role.VERDICT, answer, role);
+            case Answer.Select select ->
+                role == Role.DECISION
+                        ? chosen(select.chosen(), request.roleInputs().options())
+                        : taken(false, answer, role);
+            case Answer.DecisionRequest ignored -> taken(role == Role.TRANSFORM || role == Role.DECISION, answer, role);
+            case Answer.Signal ignored -> taken(role == Role.TRANSFORM, answer, role);
         };
     }
 
+    /** Passes an answer of a kind {@code role} takes; fails any other, naming what was done and what was asked. */
+    private static CaseVerdict taken(boolean takes, Answer answer, Role role) {
+        return takes
+                ? new CaseVerdict.Passed()
+                : new CaseVerdict.Failed(done(answer) + " where " + asked(role) + " was asked");
+    }
+
+    /** What a candidate that gave {@code answer} did, as a report line names it. */
+    static String done(Answer answer) {
+        return switch (answer) {
+            case Answer.Verdict ignored -> "answered a verdict";
+            case Answer.Select ignored -> "answered a choice";
+            case Answer.DecisionRequest ignored -> "asked a question";
+            case Answer.Signal ignored -> "gave a signal";
+        };
+    }
+
+    private static String asked(Role role) {
+        return switch (role) {
+            case TRANSFORM -> "a change";
+            case VERDICT -> "a verdict";
+            case DECISION -> "a decision";
+            case EFFECT -> "an effect";
+        };
+    }
+
+    private static CaseVerdict chosen(UntrustedText chosen, List<String> options) {
+        return offered(chosen, options)
+                ? new CaseVerdict.Passed()
+                : new CaseVerdict.Failed("chose '" + chosen.excerpt(REASON_CAP_CHARS)
+                        + "', which is none of the options the request offered");
+    }
+
     /** Whether {@code chosen} is exactly one of {@code options}, compared without the text leaving its carrier. */
-    private static boolean offered(UntrustedText chosen, List<String> options) {
+    static boolean offered(UntrustedText chosen, List<String> options) {
         return options.stream().anyMatch(option -> option.length() == chosen.length() && chosen.contains(option));
     }
 

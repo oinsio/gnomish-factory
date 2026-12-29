@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Stage order is declared, not derived
-`pipeline.yaml` SHALL be the source of truth for stage order: `stages`, an explicit, non-empty sequence of unique stage names that is the main line, and optionally `side`, a list of unique stage names entered only by a transition rule. A name SHALL appear in one of the two lists and not in both. The artifact dependency graph SHALL be validated against the declared order and rules and SHALL NOT be used to derive them.
+`pipeline.yaml` SHALL be the source of truth for stage order: `stages`, an explicit, non-empty sequence of unique stage names that is the main line, and optionally `side`, a list of unique stage names entered by a transition rule or by the exit of another side stage. A name SHALL appear in one of the two lists and not in both. The artifact dependency graph SHALL be validated against the declared order and rules and SHALL NOT be used to derive them.
 **Implements**: FR3 of load-pipeline-config; FR2 of add-signal-transitions
 
 #### Scenario: Order comes from pipeline.yaml
@@ -58,6 +58,23 @@ Each stage output SHALL declare a stable `id`, unique across the whole pipeline.
 - **WHEN** two paths reach a stage and both pass a producer of its required input
 - **THEN** validation accepts the reference
 
+### Requirement: Semantic validation
+The loader SHALL enforce cross-file rules: unique stage names; every `pipeline.yaml` stage has a matching `stages/<name>/stage.yaml`; every stage directory is referenced by `pipeline.yaml` (no dangling definitions); every required internal input has a producer on every path that reaches its stage; and every referenced file (`instructions.md`, `judge` acceptance-criteria files) exists.
+**Implements**: FR6 of load-pipeline-config; FR4 of add-signal-transitions
+**Notes**: "Artifact references by identifier" owns the rule for inputs and its scenarios; this text only stops naming the earlier-stage order that rule replaced.
+
+#### Scenario: Pipeline stage without a manifest is rejected
+- **WHEN** `pipeline.yaml` names a stage that has no `stages/<name>/stage.yaml`
+- **THEN** validation reports a located error
+
+#### Scenario: Dangling stage directory is rejected
+- **WHEN** a `stages/<name>/` directory exists but `pipeline.yaml` does not reference it
+- **THEN** validation reports a located error naming the unreferenced stage
+
+#### Scenario: Missing referenced file is rejected
+- **WHEN** a stage's `instructions.md` or a `judge` check's acceptance-criteria file does not exist
+- **THEN** validation reports a located error naming the missing file
+
 ## ADDED Requirements
 
 ### Requirement: Stage manifests declare transition rules
@@ -86,6 +103,63 @@ stage SHALL declare `exit:`, a declared stage or `end`; a main-line stage SHALL 
 #### Scenario: A pipeline with no rule loads as before
 - **WHEN** no stage declares `on:` and `pipeline.yaml` has no `side`
 - **THEN** the definition equals the one loaded before this capability existed
+
+### Requirement: A signal name has one grammar
+A signal name SHALL consist of lowercase letters, digits and hyphens, SHALL begin with a letter or
+a digit, and SHALL be at most 64 characters long. A rule declared under any other name SHALL be a
+load error that names the manifest file and the field `on.<name>`. The error SHALL state the
+grammar.
+**Implements**: FR1, UX1 of add-signal-transitions
+**Notes**: every source the law allows must be able to give every declared name. A human gives it
+as one word of a reply line, and an executor gives it as one value of a closed enumeration.
+
+#### Scenario: A rule with an empty signal name is rejected
+- **WHEN** `review` declares `on: {"": {goto: implement, by: [stage]}}`
+- **THEN** loading fails with an error that names the manifest of `review`, the field `on.` and the grammar of a signal name
+
+#### Scenario: A signal name no human could type is rejected
+- **WHEN** `review` declares a rule under the name `needs revision `, with an inner space and a space at the end
+- **THEN** loading fails with an error that names the manifest of `review` and the field of that rule
+
+#### Scenario: A signal name with an uppercase letter is rejected
+- **WHEN** `review` declares `on: {Needs-Revision: {goto: implement, by: [human]}}`
+- **THEN** loading fails, and no rule of that stage is loaded
+
+### Requirement: A stage rule needs an executor that can give a signal
+A rule whose `by` lists `stage` SHALL be a load error on a stage whose executor type is `command`,
+because the `command` built-in gives no signal. The error SHALL name the manifest file, the field
+`on.<signal>.by` and the built-in.
+**Implements**: FR1, FR5, UX1 of add-signal-transitions
+**Notes**: a program is judged by its describe in the describe preflight (`executor/wire-contract`,
+"Describe handshake"). An `agent-cli` stage resolves to `claude`, which gives signals.
+
+#### Scenario: A stage rule on a command stage is rejected
+- **WHEN** a law that declares no executor holds a `command` stage with `on: {failed: {goto: fix, by: [stage]}}`
+- **THEN** loading fails with an error that names the manifest of that stage, the field `on.failed.by` and the built-in `command`
+
+#### Scenario: A rule for a human on a command stage loads
+- **WHEN** a `command` stage declares a rule whose `by` lists only `human`
+- **THEN** the law loads
+
+### Requirement: An arbiter rule needs an arbiter and an option text of its own
+A rule whose `by` lists `arbiter` SHALL be a load error on a stage that declares no `decisions:`
+section, because no arbiter is consulted there. Two rules of one stage with the same `option`
+text SHALL be a load error at the second rule. Each error SHALL name the manifest file and the
+field, `on.<signal>.by` or `on.<signal>.option`.
+**Implements**: FR1, FR9, UX1 of add-signal-transitions
+**Notes**: two option texts are the same when their console forms are equal.
+
+#### Scenario: An arbiter rule on a stage with no arbiter is rejected
+- **WHEN** a stage with no `decisions:` section declares `on: {plan-invalid: {goto: plan, by: [arbiter], option: "The plan is wrong"}}`
+- **THEN** loading fails with an error that names the manifest of that stage and the field `on.plan-invalid.by`, and says to declare `decisions:` or to remove `arbiter` from `by`
+
+#### Scenario: A rule for a human on a stage with no arbiter loads
+- **WHEN** a stage with no `decisions:` section declares a rule whose `by` lists only `human`
+- **THEN** the law loads
+
+#### Scenario: Two rules with one option text are rejected
+- **WHEN** a stage declares two rules for the arbiter whose `option` texts are equal
+- **THEN** loading fails with an error that names the manifest of that stage and the field `on.<signal>.option` of the second rule
 
 ### Requirement: The transition graph is refused when it is provably broken
 The loader SHALL refuse a pipeline in which a stage is reached by no path from the start, a stage

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
@@ -50,10 +51,10 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         given:
         def repo = repository()
         repo.createTask(context('PROJ-2'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         repo.apply('PROJ-2', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         when:
@@ -66,10 +67,10 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         // type-untrusted-text), and the carrier's equality includes provenance.
         bundle.lastEscalation() == new EscalationReport.DecisionNeeded(
                 UntrustedText.branchDocument('continue?'),
-                [
+                ConsultOptions.ofGnome([
                     UntrustedText.branchDocument('yes'),
                     UntrustedText.branchDocument('no')
-                ])
+                ]))
     }
 
     // FR8: resuming on a machine/clone without a local worktree still succeeds, materializing one

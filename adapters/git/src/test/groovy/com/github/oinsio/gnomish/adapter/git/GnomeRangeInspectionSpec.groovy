@@ -208,7 +208,7 @@ class GnomeRangeInspectionSpec extends Specification implements BareGitRepoFixtu
         def git = new GitProcessRunner(gitFailingOn(tempDir, subcommand).toString())
 
         when:
-        def verdict = new GnomeRangeInspection(git, repo).inspect(base, top, AdmissionRule.hostRound())
+        def verdict = new GnomeRangeInspection(git, repo).inspect(base, top, AdmissionRule.hostRound(new AttemptKey('PROJ-1', 'implement', 0), RoundToken.of('a' * 40)))
 
         then: 'never clean, and the tamper is not attributed to the gnome on a read that did not answer'
         verdict instanceof RangeVerdict.CannotVerify
@@ -235,7 +235,7 @@ class GnomeRangeInspectionSpec extends Specification implements BareGitRepoFixtu
                 ], 128, '', 'fatal: bad object\n')
 
         when:
-        def verdict = new GnomeRangeInspection(git, repo).inspect('a' * 40, 'b' * 40, AdmissionRule.hostRound())
+        def verdict = new GnomeRangeInspection(git, repo).inspect('a' * 40, 'b' * 40, AdmissionRule.hostRound(new AttemptKey('PROJ-1', 'implement', 0), RoundToken.of('a' * 40)))
 
         then:
         verdict instanceof RangeVerdict.CannotVerify

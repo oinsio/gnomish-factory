@@ -63,7 +63,8 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
     // Scenario: git/git-task-persistence / Decision commit precedes materialization
     def "FR3: approveCheckpoint writes the approval once and touches no kept box"() {
         when:
-        def approved = mechanics().approveCheckpoint(order(), branch())
+        def answer = mechanics().approveCheckpoint(order(), branch(), Optional.empty())
+        TaskRun approved = (answer as RunChange.Applied).run()
 
         then: 'the gate is the loaded one: nothing is read again (the repository accessor alone writes nothing)'
         1 * support.taskRepository() >> repository
@@ -80,8 +81,29 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         0 * support.disposeExistingEnvironment()
 
         and: 'the continuation runs from the next stage, attempt history untouched'
-        approved.position() == new Position.AtStage('test')
-        approved.attempts() == recorded.attempts()
+        approved.state().position() == new Position.AtStage('test')
+        approved.state().attempts() == recorded.attempts()
+    }
+
+    // FR10, FR11 of add-signal-transitions: the tracker's reply reaches the one approval as a decision of its human
+    def "FR10: approveCheckpoint with a reply records the reply in the write that opens the gate"() {
+        when:
+        def answer = mechanics().approveCheckpoint(order(), branch(), Optional.of('Looks good.'))
+        TaskRun approved = (answer as RunChange.Applied).run()
+
+        then:
+        1 * support.taskRepository() >> repository
+        1 * repository.apply('PROJ-1', _ as RunCommand.ReturnWithReply) >> { String id, RunCommand command ->
+            RunRepositoryDouble.answer(gatedRun(), id, command)
+        }
+        0 * repository._
+        0 * support._
+        approved.state().position() == new Position.AtStage('test')
+        with(approved.context().decisions().last()) {
+            body() == 'Looks good.'
+            author() == 'tracker'
+            stage() == 'build'
+        }
     }
 
     /** The run the tip records at the gate: its park recorded, as a returned checkpoint has it. */
@@ -98,7 +120,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         repository.apply(*_) >> { throw refusal }
 
         when:
-        mechanics().approveCheckpoint(order(), branch())
+        mechanics().approveCheckpoint(order(), branch(), Optional.empty())
 
         then:
         def thrown = thrown(CheckpointApprovalRefusedException)
@@ -111,7 +133,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         recorded = StartStates.at('test')
 
         when:
-        mechanics().approveCheckpoint(order(), branch())
+        mechanics().approveCheckpoint(order(), branch(), Optional.empty())
 
         then:
         thrown(IllegalStateException)

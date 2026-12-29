@@ -23,8 +23,9 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
  * alone (task 8.2a of define-executor-contract; design D2, D18, D19), the in-process twin of the
  * stand-in reference executor and its misbehaving fake.
  *
- * <p>Well behaved, it describes protocol 1, the three live roles and {@code poll}; answers {@code
- * transform} completed, {@code verdict} an empty SARIF log, {@code decision} a choice of the first
+ * <p>Well behaved, it describes protocol 1, the three live roles, {@code poll} and {@code signals}; answers
+ * {@code transform} completed, with a signal of the first offered name when the request offers any
+ * (FR17 of add-signal-transitions; broken for {@code signal}, with a blank name), {@code verdict} an empty SARIF log, {@code decision} a choice of the first
  * offered option; refuses a role it does not list ({@code failed}/infrastructure); and goes pending
  * by construction — a start in a working copy named {@code pending-poll} or {@code pending-repoll}
  * answers {@code pending} with the key {@link #PENDING_KEY}, whatever the settings, and every poll of
@@ -58,7 +59,8 @@ class InProcessExecutorDouble implements Executor {
         'pending-poll',
         'pending-repoll',
         'quota-hold',
-        'malformed-answer'
+        'malformed-answer',
+        'signal'
     ]
 
     static final String VERDICT = '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"in-process"}},"results":[]}]}}'
@@ -101,7 +103,10 @@ class InProcessExecutorDouble implements Executor {
             roles = roles + [Role.TRANSFORM]
         }
         ObjectNode schema = tree(broken == 'settings-schema' ? REMOTE_SCHEMA : '{"type":"object"}') as ObjectNode
-        new Describe(1, UntrustedText.subprocess('1'), roles, [Capability.POLL], schema, [], [], null, [],
+        new Describe(1, UntrustedText.subprocess('1'), roles, [
+            Capability.POLL,
+            Capability.SIGNALS
+        ], schema, [], [], null, [],
         EnforcementLevel.PROMPT_ONLY, false, false)
     }
 
@@ -137,7 +142,11 @@ class InProcessExecutorDouble implements Executor {
         boolean breaks = kase != null && kase == broken
         switch (request.role()) {
             case Role.TRANSFORM:
-                return breaks && kase == 'transform' ? failed('the change was not made') : completed(null)
+                if (breaks && kase == 'transform') {
+                    return failed('the change was not made')
+                }
+                List<String> signals = request.roleInputs().signals()
+                return completed(signals.empty ? null : named('signal', 'name', breaks && kase == 'signal' ? ' ' : signals.first()))
             case Role.VERDICT:
                 return completed(breaks && kase == 'verdict' ? null : VERDICT)
             case Role.DECISION:
@@ -145,9 +154,7 @@ class InProcessExecutorDouble implements Executor {
                     return completed(ONE_OPTION)
                 }
                 String chosen = breaks && kase == 'decision' ? 'not-an-option' : request.roleInputs().options().first()
-                ObjectNode select = tree('{"kind":"select"}') as ObjectNode
-                select.put('chosen', chosen)
-                return completed(select)
+                return completed(named('select', 'chosen', chosen))
             default:
                 return breaks && kase == 'unknown-role' ? completed(null) : failed('the request names no role this executor answers')
         }
@@ -163,6 +170,14 @@ class InProcessExecutorDouble implements Executor {
     private static String caseOf(ExecutorRequest request) {
         String path = request.workspace().path()
         path.substring(path.lastIndexOf('/') + 1)
+    }
+
+    /** An answer of {@code kind} whose one field {@code field} holds {@code text}. */
+    private static ObjectNode named(String kind, String field, String text) {
+        ObjectNode answer = tree('{}') as ObjectNode
+        answer.put('kind', kind)
+        answer.put(field, text)
+        answer
     }
 
     private static ExecutorResult completed(Object answer) {

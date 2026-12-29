@@ -70,8 +70,8 @@ final class GitFlagsValidator {
         }
         requireGitOnlyAbsentWithInPlace(mode == RunArguments.Mode.IN_PLACE, "--decision");
         if (resume == null) {
-            throw new UsageException("--decision requires --resume=<task>: it answers the recorded escalation of a"
-                    + " resumed task, not a fresh run");
+            throw new UsageException("--decision requires --resume=<task>: it answers the recorded escalation or"
+                    + " checkpoint of a resumed task, not a fresh run");
         }
         return decision;
     }

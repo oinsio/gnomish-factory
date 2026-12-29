@@ -4,9 +4,11 @@ import com.github.oinsio.gnomish.adapter.briefing.BriefingSections
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -63,7 +65,7 @@ class BriefingRenderIdentitySpec extends Specification {
     def "FR4: the executor prompt and a direct render of #name over the same data agree"() {
         given:
         def first = FakeAgentSupport.requestFor(workspaceDir)
-        def request = new StageExecutor.Request(CONTEXT, first.stage(), first.workspace(), 1, FEEDBACK)
+        def request = new StageExecutor.Request(CONTEXT, first.stage(), first.workspace(), 1, FEEDBACK, new EntryExplanation.NoReason())
 
         expect:
         new ExecutorPromptBuilder(LAW).build(request, ClaudeStages.answerInstruction()).contains(section(render))
@@ -120,15 +122,15 @@ class BriefingRenderIdentitySpec extends Specification {
             case 'round':
                 def first = FakeAgentSupport.requestFor(workspaceDir)
                 return new ExecutorPromptBuilder(SCOPED_LAW).build(
-                        new StageExecutor.Request(SCOPED, first.stage(), first.workspace(), 0, []), ClaudeStages.answerInstruction())
+                        new StageExecutor.Request(SCOPED, first.stage(), first.workspace(), 0, [], new EntryExplanation.NoReason()), ClaudeStages.answerInstruction())
             case 'judge':
                 return new JudgePromptBuilder(SCOPED_LAW).verdictInput('criteria.md', SCOPED, 'build', new ProtectedChanges([]))
             default:
                 return new DecisionPromptBuilder(SCOPED_LAW).decisionInput(ARBITER, SCOPED, 'build',
-                new Stop.DecisionNeeded(UntrustedText.agent('Which?'), [
+                new Stop.DecisionNeeded(UntrustedText.agent('Which?'), ConsultOptions.ofGnome([
                     UntrustedText.agent('a'),
                     UntrustedText.agent('b')
-                ]))
+                ])))
         }
     }
 

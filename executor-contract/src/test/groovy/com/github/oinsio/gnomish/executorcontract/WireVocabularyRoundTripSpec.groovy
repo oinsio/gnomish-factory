@@ -141,6 +141,24 @@ class WireVocabularyRoundTripSpec extends Specification {
         ]
     }
 
+    // Scenario: executor/wire-contract / Every answer kind word survives the wire
+    def "FR5 of add-signal-transitions: an answer of the kind #kind is written under its word and reads back as its own kind"() {
+        given:
+        def samples = WireSamples.answers().findAll {
+            WireJson.valueToTree(it).path('kind').asText() == kind.wire()
+        }
+
+        expect:
+        !samples.isEmpty()
+        samples.every {
+            WireJson.answer(WireJson.valueToTree(it)) == new AnswerReading.Parsed(it)
+        }
+        samples*.getClass().unique().size() == 1
+
+        where:
+        kind << (AnswerKind.values() as List)
+    }
+
     def "FR11: the policy kind #kind.simpleName writes its type name and reads back as itself"() {
         given:
         def policy = kind == Policy.WriteExactly ? new Policy.WriteExactly('out.md') : kind.getConstructor().newInstance()

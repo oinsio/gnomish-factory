@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunCommand
@@ -82,7 +83,7 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
     }
 
     private static EscalationReport question() {
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [])
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), ConsultOptions.ofGnome([]))
     }
 
     private static RecordedOutcome escalated(EscalationReport report) {

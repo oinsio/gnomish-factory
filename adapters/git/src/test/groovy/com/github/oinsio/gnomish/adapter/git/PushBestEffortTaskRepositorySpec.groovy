@@ -2,10 +2,12 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.port.TaskRepository
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
@@ -15,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
@@ -82,7 +85,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
 
         where:
         event | command
-        'decision' | new RunCommand.ReturnWithReply(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), RuleFreeLaw.DEFINITION)
+        'decision' | Replies.returned(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), RuleFreeLaw.DEFINITION)
         'arbiter decision' | new RunCommand.ArbiterDecided(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), RuleFreeLaw.DEFINITION)
         'approval' | new RunCommand.Approve(new Position.AwaitingApproval('work'), PassPipelines.gated('work'))
         'resumed write' | new RunCommand.ReturnWithoutReply()
@@ -98,10 +101,10 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
 
         when:
         repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('work'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')
-                ]))), TrackerWrite.OWED))
+                ])))), TrackerWrite.OWED))
         def tipAtReturn = remoteTip()
 
         then:
@@ -138,25 +141,31 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         'unchanged' | new RunChange.Unchanged(RUN)
     }
 
-    // FR14 of model-task-run-aggregate (design D17): a bare return of a question landed nothing.
-    def "a still-asked return pushes nothing"() {
+    // FR14 of model-task-run-aggregate (design D17): a bare return of a question landed nothing, and so
+    //     did a human's act at a gate the law cannot open (design D25 of add-signal-transitions).
+    def "an act answered #answer.class.simpleName pushes nothing"() {
         given:
         commitOnTaskBranch('pre-existing')
         def delegate = Mock(TaskRepository)
         def repository = decorated(delegate)
-        def asked = new RunChange.StillAsked(QUESTION)
 
         when:
-        def answer = repository.apply(TASK_ID, new RunCommand.ReturnWithoutReply())
+        def returned = repository.apply(TASK_ID, new RunCommand.ReturnWithoutReply())
 
         then:
-        1 * delegate.apply(TASK_ID, _) >> asked
-        answer.is(asked)
+        1 * delegate.apply(TASK_ID, _) >> answer
+        returned.is(answer)
         remoteTip() == Optional.empty()
+
+        where:
+        answer << [
+            new RunChange.StillAsked(QUESTION),
+            new RunChange.Mismatched(new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('implement'))))
+        ]
     }
 
     static final EscalationReport.DecisionNeeded QUESTION = new EscalationReport.DecisionNeeded(
-    UntrustedText.agent('continue?'), [UntrustedText.agent('yes')])
+    UntrustedText.agent('continue?'), ConsultOptions.ofGnome([UntrustedText.agent('yes')]))
 
     static final TaskRun RUN = new TaskRun(new TaskContext('T-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
     StartStates.at('work'), new RecordedOutcome.Completed(), null, true)

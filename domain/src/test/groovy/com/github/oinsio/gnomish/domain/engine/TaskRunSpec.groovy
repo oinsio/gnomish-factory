@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -68,7 +69,7 @@ class TaskRunSpec extends Specification {
         def parked = run(atBuild(), new RecordedOutcome.Escalated(QUESTION))
 
         when:
-        def change = parked.handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
+        def change = parked.handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
 
         then:
         change == new RunChange.Applied(new TaskRun(CONTEXT.withDecision(REPLY), atBuild().decided(), null, EARLIER, false))
@@ -103,7 +104,7 @@ class TaskRunSpec extends Specification {
         def parked = run(atBuild(), new RecordedOutcome.Escalated(report))
 
         expect:
-        parked.handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) ==
+        parked.handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION)) ==
                 new RunChange.Applied(new TaskRun(CONTEXT.withDecision(REPLY), atBuild().decided(), null, EARLIER, false))
 
         where:
@@ -133,7 +134,7 @@ class TaskRunSpec extends Specification {
     // Scenario: pipeline/stage-engine / A reply on an outcome that is no escalation is refused
     def "a reply on an aborted run is refused: the outcome is no escalation"() {
         expect:
-        run(atBuild(), ABORTED).handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) ==
+        run(atBuild(), ABORTED).handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION)) ==
                 new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION)
     }
 
@@ -152,7 +153,7 @@ class TaskRunSpec extends Specification {
     // Scenario: pipeline/stage-engine / A reply on an outcome that is no escalation is refused
     def "a reply on a pause recorded past its stage is refused: the outcome is no escalation"() {
         expect:
-        run(atBuild(), new RecordedOutcome.Paused('plan')).handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) ==
+        run(atBuild(), new RecordedOutcome.Paused('plan')).handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION)) ==
                 new RunChange.Refused(RunRefusal.NOT_AN_ESCALATION)
     }
 
@@ -167,7 +168,7 @@ class TaskRunSpec extends Specification {
     // Scenario: pipeline/stage-engine / A reply on an outcome that is no escalation is refused
     def "a reply on #what is refused with #refusal"() {
         expect:
-        run(state, outcome).handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)) == new RunChange.Refused(refusal)
+        run(state, outcome).handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION)) == new RunChange.Refused(refusal)
 
         where:
         what | state | outcome || refusal
@@ -194,7 +195,7 @@ class TaskRunSpec extends Specification {
         def parked = run(atBuild(), new RecordedOutcome.Escalated(EscalationKindSpec.SAMPLES[kind]))
 
         when:
-        def withReply = parked.handle(new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION))
+        def withReply = parked.handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
         def withoutReply = parked.handle(new RunCommand.ReturnWithoutReply())
 
         then: 'a reply is applied for every kind; a bare return is still asked exactly where a reply is required'
@@ -349,12 +350,12 @@ class TaskRunSpec extends Specification {
         refusal | state | outcome | command
         RunRefusal.NO_OUTCOME | atBuild() | null | new RunCommand.ReturnWithoutReply()
         RunRefusal.NOT_AT_GATE | atBuild() | new RecordedOutcome.Paused('build') | new RunCommand.Approve(new Position.AwaitingApproval('build'), GATED)
-        RunRefusal.NOT_AN_ESCALATION | at(new Position.PipelineEnd()) | new RecordedOutcome.Completed() | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)
+        RunRefusal.NOT_AN_ESCALATION | at(new Position.PipelineEnd()) | new RecordedOutcome.Completed() | Replies.returned(REPLY, RuleFreeLaw.DEFINITION)
         RunRefusal.OUTCOME_RECORDED | atBuild() | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ArbiterDecided(REPLY, RuleFreeLaw.DEFINITION)
-        RunRefusal.REPLY_AT_GATE | atGate() | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ReturnWithReply(REPLY, RuleFreeLaw.DEFINITION)
+        RunRefusal.REPLY_AT_GATE | atGate() | new RecordedOutcome.Escalated(QUESTION) | Replies.returned(REPLY, new UnhonouredLine.OfSignal('signal: go'), GATED)
     }
 
-    def "the refusals are exactly the four of design D17 and the reply at a gate"() {
+    def "the refusals are exactly the four of design D17 and the mistyped signal at a gate"() {
         expect:
         RunRefusal.values().toList() == [
             RunRefusal.NO_OUTCOME,

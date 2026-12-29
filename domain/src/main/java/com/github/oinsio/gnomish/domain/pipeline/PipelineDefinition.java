@@ -46,8 +46,8 @@ import org.jspecify.annotations.Nullable;
  *     the factory's one glob grammar ({@link ProtectedGlob#parse}, design D8), so the model cannot
  *     hold a glob the grammar refused; the law-tree refusal is judged at load, not here
  * @param sideStages the stages of {@code pipeline.yaml}'s {@code side:} list, in declaration order,
- *     entered only by a transition rule and never by a pass of the stage before them; empty when
- *     the law declares none (FR2 of add-signal-transitions); that no name stands in both lists is
+ *     entered by a transition rule or by the exit of another side stage, never by the pass of a
+ *     main-line stage; empty when the law declares none (FR2 of add-signal-transitions); that no name stands in both lists is
  *     judged at load, not here
  * @param transitionLimits the rule and task limits of {@code config.yaml}'s {@code autonomy}
  *     block, each defaulted when absent (FR7 of add-signal-transitions); a rule's own limit is

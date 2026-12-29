@@ -95,7 +95,8 @@ class BranchHistory implements BareGitRepoFixture {
     /**
      * The position that follows {@code stage} in {@code definition}, spelled here from the pipeline's
      * stage order and nothing else: the repositories no longer check the approved position, so the
-     * identity spec does, independently of the production owner ({@code Advancement.afterGate}).
+     * identity spec does, independently of the production owner ({@code Advancement.afterApproval}). It
+     * answers for an approval that follows no pending signal; {@link GateSignals} answers for one that does.
      */
     static Position following(PipelineDefinition definition, String stage) {
         def names = definition.stages()*.name()

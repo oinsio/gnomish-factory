@@ -26,8 +26,10 @@ import spock.lang.TempDir
  * agent — a manual pass, a spent attempt limit, a gnome that asks — and each continuation is the
  * real {@code run --resume} arm that production dispatches the park to. A request is planted on
  * every parked tip first ({@link BranchHistory#STALE_REQUEST}), so the removal is observed on every
- * row rather than only where the medium happens to carry one; on the container medium the asking
- * round's own request, under its token, is on the tip as well.
+ * row rather than only where the park happens to carry one; after an asking round the round's own
+ * request, under its token, is on the tip as well, on both media (design D22 of
+ * add-signal-transitions). The continued drive asks again on the same medium, so its round is not
+ * refused for the request of the round before it.
  *
  * <p>The expected state is spelled here from the parked state alone: the approval moves the
  * position past the gate and resets nothing; the resumed and the decided writes keep the position,
@@ -63,7 +65,7 @@ class ConsumedOutcomeIdentitySpec extends Specification implements BareGitRepoFi
 
         expect: 'the park recorded an outcome, the tip carries a request, and the state is not yet the continuation\'s'
         history.outcome(park) != null
-        !history.requests(park).isEmpty()
+        history.requests(park).size() == (scenario == 'decision-needed' ? 2 : 1)
         parked != expected
 
         when: 'the operator resumes the task'

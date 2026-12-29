@@ -21,13 +21,22 @@ class ProjectIdentityDerivationGateSpec extends Specification {
     /** The single site allowed to turn a URL into an identity. */
     private static final String DERIVATION_SITE = 'ProjectIdentity.java'
 
+    /**
+     * The files that digest something other than a project's URL, each with what it digests. The list is
+     * exact, so a new digest fails the gate until its subject is stated here.
+     */
+    private static final Map<String, String> OTHER_DIGESTS = [
+        'FindingFingerprint.java':
+        'the rule, the artifact and the symbol of a finding (design D10 of add-signal-transitions)',
+    ]
+
     /** The single lexical normalizer. */
     private static final String NORMALIZER = 'OriginUrlNormalizer.java'
 
     /** Digesting anything at all: the construct that would fork a second identity derivation. */
     private static final Pattern DIGEST = Pattern.compile('MessageDigest|Hashing\\.|\\.hashCode\\(\\)\\s*\\+')
 
-    // M3: exactly one production file computes a digest, and it is ProjectIdentity.
+    // M3: ProjectIdentity is the one file that digests a URL; every other digest is named with its subject.
     def "exactly one production source derives an identity by digest"() {
         given:
         def sources = RepoSourceTree.productionSources()
@@ -40,7 +49,7 @@ class ProjectIdentityDerivationGateSpec extends Specification {
             DIGEST.matcher(RepoSourceTree.code(it)).find()
         }.collect {
             it.name
-        } == [DERIVATION_SITE]
+        }.toSorted() == ([DERIVATION_SITE] + OTHER_DIGESTS.keySet()).toSorted()
     }
 
     // M3: exactly one normalizer exists, and only the derivation site calls it — a second caller

@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  * An optional behaviour an executor declares in its describe, beyond {@code start}. Unknown-token
  * arm: an unknown capability is ignored.
  *
- * <p>Implements FR4 of define-executor-contract.
+ * <p>Implements FR4 of define-executor-contract; FR5, FR17 of add-signal-transitions.
  */
 public enum Capability implements WireToken {
     /** The executor answers {@code poll} for a pending key. */
@@ -19,7 +19,9 @@ public enum Capability implements WireToken {
     /** The executor writes progress lines while it runs, so the silence bound applies. */
     STREAMS_PROGRESS("streams_progress"),
     /** The executor can resume an interrupted run. */
-    RESUMABLE("resumable");
+    RESUMABLE("resumable"),
+    /** The executor can answer a {@code transform} request with a {@code signal} answer. */
+    SIGNALS("signals");
 
     private final String wire;
 

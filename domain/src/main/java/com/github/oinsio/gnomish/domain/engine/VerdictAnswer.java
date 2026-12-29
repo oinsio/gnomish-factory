@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -75,10 +76,16 @@ public sealed interface VerdictAnswer {
     record InfrastructureFailure(UntrustedText reason, UntrustedText details) implements VerdictAnswer {}
 
     /**
-     * One SARIF result: its level and the finding it states.
+     * One SARIF result: its level, the finding it states, and what recognises the same defect when a
+     * later answer reports it again. A result of a verdict and of a stage's signal are read alike. The
+     * canonical constructor is the only one, so every producer states whether there is a fingerprint.
+     *
+     * <p>Implements FR13 of add-signal-transitions (the fingerprint).
      *
      * @param level the result's level; never null
      * @param finding the result as a finding — message, location, details; never null
+     * @param fingerprint the fingerprint, as {@link FindingFingerprint#of} answered it; empty when the
+     *     result names no rule, and such a result is never recognised in a later answer
      */
-    record Result(ResultLevel level, Finding finding) {}
+    record Result(ResultLevel level, Finding finding, Optional<FindingFingerprint> fingerprint) {}
 }

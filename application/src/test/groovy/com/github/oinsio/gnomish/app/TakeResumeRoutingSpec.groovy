@@ -28,6 +28,7 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
@@ -314,6 +315,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def result = resume(resumeChain(executor), false, heldByUs(), gatedPipeline())
 
         then:
+        1 * tracker.collectDecisions(REF) >> []
         1 * lifecycleStore.apply('PROJ-1', {
             it instanceof RunCommand.Approve && it.gate() == new Position.AwaitingApproval('build')
         }) >> { String id, RunCommand command ->
@@ -389,10 +391,10 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     def "re-parks a DecisionNeeded escalation that has no reply yet, restating the question"() {
         given:
         def executor = new ScriptedExecutor([completedRound()])
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
-        ])
+        ]))
         store.readRecordedTask(_, _) >> {
             tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
         }
@@ -523,10 +525,10 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     // Scenario: tracker/tracker-take / Reply consumed on resume
     def "acknowledges the latest reply, appends it as a decision, and resumes"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
-        ])
+        ]))
         store.readRecordedTask(_, _) >> {
             tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
         }
@@ -542,8 +544,8 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         ]
         1 * tracker.acknowledgeDecision(REF, inert('use postgres'))
         1 * lifecycleStore.apply('PROJ-1', {
-            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'use postgres' &&
-            it.decision().author() == 'tracker'
+            it instanceof RunCommand.ReturnWithReply && it.answer().decision().body() == 'use postgres' &&
+            it.answer().decision().author() == 'tracker'
         }) >> { String id, RunCommand command -> written(id, command) }
 
         and:
@@ -664,9 +666,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     // the decision carries no stage rather than a fabricated one.
     def "stamps an appended decision with the parked stage, or with none at the pipeline end"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres')
-        ])
+        ]))
         store.readRecordedTask(_, _) >> {
             tip(recordWith(new RecordedOutcome.Escalated(report), report, false))
         }
@@ -681,7 +683,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
             new HumanReply('use postgres', NOW)
         ]
         1 * lifecycleStore.apply('PROJ-1', {
-            it instanceof RunCommand.ReturnWithReply && it.decision().stage() == expectedStage
+            it instanceof RunCommand.ReturnWithReply && it.answer().decision().stage() == expectedStage
         }) >> { String id, RunCommand command -> written(id, command) }
 
         where:

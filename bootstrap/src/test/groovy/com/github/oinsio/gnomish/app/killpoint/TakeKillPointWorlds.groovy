@@ -94,6 +94,10 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
         seedClaim(world)
         world.routes = new KillPointTakeRoutes().host(registered, git, world.tracker, definition, agent)
         world.secondRoutes = new KillPointTakeRoutes().host(registered, world.secondGit, world.tracker, definition, agent)
+        world.secondUnderLaw = { PipelineDefinition law ->
+            world.definition = law
+            world.secondRoutes = new KillPointTakeRoutes().host(registered, world.secondGit, world.tracker, law, agent)
+        }
         world.secondOnAnotherClone = { Path elsewhere ->
             Path other = seedClone(Files.createDirectories(elsewhere), clone.resolveSibling('origin.git').toString(), elsewhere.resolve('my-project'))
             def otherRegistered = RegisteredCloneFixture.registered(elsewhere.resolve('home'), other)
@@ -136,6 +140,10 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
         seedClaim(world)
         world.routes = new KillPointTakeRoutes().container(registered, git, world.tracker, definition, docker)
         world.secondRoutes = new KillPointTakeRoutes().container(registered, world.secondGit, world.tracker, definition, docker)
+        world.secondUnderLaw = { PipelineDefinition law ->
+            world.definition = law
+            world.secondRoutes = new KillPointTakeRoutes().container(registered, world.secondGit, world.tracker, law, docker)
+        }
         createTask(world)
     }
 

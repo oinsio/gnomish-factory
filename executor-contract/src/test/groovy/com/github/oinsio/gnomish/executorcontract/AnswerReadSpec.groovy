@@ -9,7 +9,8 @@ import spock.lang.Specification
  * FR3, NFR-S2 of define-executor-contract: an answer document reads as its typed kind, and every
  * malformed one — a decision request with one option, a verdict that is not SARIF 2.1.0, a field
  * of the wrong type, an unknown kind — reads as {@code Malformed} with a reason naming what is wrong,
- * never as an answer and never as a pass.
+ * never as an answer and never as a pass. FR5 of add-signal-transitions: the same holds for a signal,
+ * whose name must not be blank and whose findings are a SARIF log when written.
  */
 class AnswerReadSpec extends Specification {
 
@@ -19,6 +20,10 @@ class AnswerReadSpec extends Specification {
 
     private static String verdict(String result, String version = '"2.1.0"') {
         """{"kind":"verdict","sarif":{"version":${version},"runs":[{"tool":{"driver":{"name":"j"}},"results":[${result}]}]}}"""
+    }
+
+    private static String signal(String result) {
+        """{"kind":"signal","name":"needs-revision","findings":{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"j"}},"results":[${result}]}]}}"""
     }
 
     def "FR3: #json reads as #expected"() {
@@ -33,26 +38,34 @@ class AnswerReadSpec extends Specification {
         '{"kind":"decision-request","question":"q?","options":["a","b"],"future":1}' || new Answer.DecisionRequest(t('q?'), [t('a'), t('b')], null)
         verdict('{"message":{"text":"m"}}') || new Answer.Verdict([
             new SarifRun(t('j'), [
-                new SarifResult(null, SarifLevel.WARNING, t('m'), null, null)
+                new SarifResult(null, SarifLevel.WARNING, t('m'), null, null, null, null)
             ], null)
         ])
         verdict('''{"ruleId":"r","level":"error","message":{"text":"m"},"locations":[{"physicalLocation":
             {"artifactLocation":{"uri":"src/Foo.java"},"region":{"startLine":12}}}],"fingerprints":{}}''') || new Answer.Verdict([
                     new SarifRun(t('j'), [
-                        new SarifResult(t('r'), SarifLevel.ERROR, t('m'), t('src/Foo.java'), 12)
+                        new SarifResult(t('r'), SarifLevel.ERROR, t('m'), t('src/Foo.java'), 12, null, null)
                     ], null)
                 ])
         verdict('{"level":"note","message":{"text":"m"},"locations":[{"physicalLocation":{"region":{"startLine":3}}}]}') || new Answer.Verdict([
             new SarifRun(t('j'), [
-                new SarifResult(null, SarifLevel.NOTE, t('m'), null, 3)
+                new SarifResult(null, SarifLevel.NOTE, t('m'), null, 3, null, null)
             ], null)
         ])
         verdict('{"message":{"text":"m"},"locations":[{"physicalLocation":{"region":{"startLine":1}}}]}') || new Answer.Verdict([
             new SarifRun(t('j'), [
-                new SarifResult(null, SarifLevel.WARNING, t('m'), null, 1)
+                new SarifResult(null, SarifLevel.WARNING, t('m'), null, 1, null, null)
             ], null)
         ])
         '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[]}}' || new Answer.Verdict([])
+        '{"kind":"signal","name":"needs-revision"}' || new Answer.Signal(t('needs-revision'), [])
+        '{"kind":"signal","name":"needs-revision","findings":null}' || new Answer.Signal(t('needs-revision'), [])
+        '{"kind":"signal","name":"needs-revision","target":"deliver"}' || new Answer.Signal(t('needs-revision'), [])
+        signal('{"ruleId":"r","level":"error","message":{"text":"m"}}') || new Answer.Signal(t('needs-revision'), [
+            new SarifRun(t('j'), [
+                new SarifResult(t('r'), SarifLevel.ERROR, t('m'), null, null, null, null)
+            ], null)
+        ])
     }
 
     def "FR3: every sample answer writes a document that reads back as the same answer"() {
@@ -93,6 +106,13 @@ class AnswerReadSpec extends Specification {
         '{"kind":"verdict","sarif":{"version":"2.1.0"}}' || 'the SARIF log has no array runs'
         '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[{"results":[]}]}}' || "a SARIF run's tool.driver has no string name"
         '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"j"}}}]}}' || 'a SARIF run has no array results'
+        '{"kind":"signal"}' || 'the signal answer has no string name'
+        '{"kind":"signal","name":7}' || 'the signal answer has no string name'
+        '{"kind":"signal","name":" "}' || 'signal.name must not be blank'
+        '{"kind":"signal","name":"n","findings":"two defects"}' || "the signal answer's findings are not a SARIF log"
+        '{"kind":"signal","name":"n","findings":[]}' || "the signal answer's findings are not a SARIF log"
+        '{"kind":"signal","name":"n","findings":{"version":"2.0.0","runs":[]}}' || "the SARIF log is version '2.0.0'; only 2.1.0 is read"
+        signal('{"level":"fatal","message":{"text":"m"}}') || "unknown SARIF level 'fatal'"
         verdict('{"level":"error"}') || "a SARIF result's message has no string text"
         verdict('{"level":"fatal","message":{"text":"m"}}') || "unknown SARIF level 'fatal'"
         verdict('{"level":3,"message":{"text":"m"}}') || 'a SARIF result has no string level'
@@ -118,7 +138,7 @@ class AnswerReadSpec extends Specification {
     def "FR3: the cap counts the results of every run together"() {
         given:
         def run = new SarifRun(t('j'), (1..600).collect {
-            new SarifResult(null, SarifLevel.NOTE, t('m'), null, null)
+            new SarifResult(null, SarifLevel.NOTE, t('m'), null, null, null, null)
         }, null)
 
         when:
@@ -127,6 +147,21 @@ class AnswerReadSpec extends Specification {
         then:
         def refused = thrown(IllegalArgumentException)
         refused.message == 'the verdict carries 1200 SARIF results; at most 1000 are read'
+    }
+
+    def "FR5: the findings of a signal are held to the verdict's cap: #count of them give the refusal '#refusal'"() {
+        given:
+        def reading = read(signal((1..count).collect {
+            '{"message":{"text":"m"}}'
+        }.join(',')))
+
+        expect:
+        refusal == (reading instanceof AnswerReading.Malformed ? reading.reason().raw() : null)
+
+        where:
+        count || refusal
+        Answer.Verdict.MAX_RESULTS || null
+        Answer.Verdict.MAX_RESULTS + 1 || 'the signal carries 1001 SARIF results; at most 1000 are read'
     }
 
     def "FR3: Jackson reads an answer through the same reading, and refuses a malformed one by name"() {

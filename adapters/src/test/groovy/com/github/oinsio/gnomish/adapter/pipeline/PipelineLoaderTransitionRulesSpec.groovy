@@ -31,6 +31,10 @@ class PipelineLoaderTransitionRulesSpec extends Specification implements Invalid
         root
     }
 
+    /** The section a stage with a rule for its arbiter declares; its rules file is in every tree. */
+    private static final String DECISIONS =
+    'decisions:\n  executor:\n    type: agent-cli\n    model: arbiter-model\n  rulesFile: decision-rules.md\n'
+
     /** A two-stage tree, implement then review, with {@code reviewRules} appended to review's manifest. */
     private void writeTree(String reviewRules, String config = 'schemaVersion: "1"\nautonomy:\n  attemptLimit: 2\n') {
         write('config.yaml', config)
@@ -39,6 +43,7 @@ class PipelineLoaderTransitionRulesSpec extends Specification implements Invalid
         write('stages/implement/instructions.md', 'implement it\n')
         write('stages/review/stage.yaml', manifest('review', reviewRules))
         write('stages/review/instructions.md', 'review it\n')
+        write('decision-rules.md', 'Prefer the smaller change.\n')
     }
 
     private static String manifest(String name, String extra) {
@@ -89,7 +94,7 @@ on:
     // FR1: every field of a rule maps, and the rules keep the manifest's declaration order
     def "FR1: a rule's limit, option and several sources load, rules in declaration order"() {
         given:
-        writeTree('''\
+        writeTree(DECISIONS + '''\
 on:
   plan-invalid:
     goto: implement
@@ -115,7 +120,7 @@ on:
     // Scenario: pipeline/pipeline-config / An arbiter rule without an option text is rejected
     def "FR1: a rule listing arbiter with #declared is a located error naming the stage, the signal and option"() {
         given:
-        writeTree("""\
+        writeTree(DECISIONS + """\
 on:
   needs-revision:
     goto: implement
@@ -197,6 +202,91 @@ on:
             "stages/review/stage.yaml: on.needs-revision: signal 'needs-revision' declares no rule; " +
             "declare 'goto' and 'by'"
         ]
+    }
+
+    private static final String GRAMMAR = 'a signal name consists of lowercase letters, digits and hyphens, ' +
+    'begins with a letter or a digit and is at most 64 characters long'
+
+    // Scenario: pipeline/pipeline-config / A rule with an empty signal name is rejected
+    def "FR1, UX1: a rule under an empty name is a located error at on. stating the grammar"() {
+        given:
+        writeTree('on: {"": {goto: implement, by: [stage]}}\n')
+
+        expect:
+        rendered() == [
+            "stages/review/stage.yaml: on.: '' is not a signal name; ${GRAMMAR}" as String
+        ]
+    }
+
+    // Scenario: pipeline/pipeline-config / A signal name no human could type is rejected
+    def "FR1, UX1: a rule under a name with an inner space and a space at the end is a located error"() {
+        given:
+        writeTree('on:\n  "needs revision ":\n    goto: implement\n    by: [stage]\n')
+
+        expect:
+        rendered() == [
+            "stages/review/stage.yaml: on.needs revision : 'needs revision ' is not a signal name; ${GRAMMAR}" as String
+        ]
+    }
+
+    // Scenario: pipeline/pipeline-config / A signal name with an uppercase letter is rejected
+    def "FR1: a name with an uppercase letter fails the load, and the well-named rule beside it does not load either"() {
+        given:
+        writeTree('on:\n  Needs-Revision: {goto: implement, by: [human]}\n  replan: {goto: implement, by: [human]}\n')
+
+        when:
+        def outcome = PipelineLoader.load(root, [:], TrackerValidatorStub.acceptingGithubActions())
+
+        then: 'the outcome carries errors and no definition, so no rule of the stage exists'
+        outcome instanceof LoadOutcome.Invalid
+        rendered() == [
+            "stages/review/stage.yaml: on.Needs-Revision: 'Needs-Revision' is not a signal name; ${GRAMMAR}" as String
+        ]
+    }
+
+    // FR1, UX1: one pass names every fault, a misnamed rule's other fields and later rules included
+    def "FR1: every misnamed rule is reported in one load, with the other faults of the rules"() {
+        given:
+        writeTree('''\
+on:
+  Replan: {goto: implement, by: [gnome], limit: 0}
+  "@team":
+  again: {by: [stage]}
+''')
+
+        expect:
+        rendered() == [
+            "stages/review/stage.yaml: on.Replan: 'Replan' is not a signal name; ${GRAMMAR}",
+            "stages/review/stage.yaml: on.Replan.by[0]: rule 'Replan' lists unknown source 'gnome'; allowed sources are " +
+            'stage, arbiter, human',
+            "stages/review/stage.yaml: on.@team: '@team' is not a signal name; ${GRAMMAR}",
+            "stages/review/stage.yaml: on.@team: signal '@team' declares no rule; declare 'goto' and 'by'",
+            "stages/review/stage.yaml: on.again.goto: missing required field 'goto'",
+            'stages/review/stage.yaml: on.Replan.limit: non-positive transition rule limit 0; the resolved limit must be at least 1'
+        ]*.toString()
+    }
+
+    // FR1, UX1: the rule under a wrong name is not in the model, so the graph the model would have
+    //     without it is not judged: `rework` is reached by that rule, and calling it unreachable would mislead
+    def "FR1: a misnamed rule of a #line stage yields its own error and none about the stage it leads to"() {
+        given:
+        writeTree('on:\n  replan: {goto: rework, by: [stage]}\n')
+        write('pipeline.yaml', 'stages:\n  - implement\n  - review\nside:\n  - rework\n  - polish\n')
+        ['rework', 'polish'].each {
+            write("stages/${it}/instructions.md", "${it}\n")
+            write("stages/${it}/stage.yaml", manifest(it, 'exit: end\n'))
+        }
+        write("stages/${stage}/stage.yaml", manifest(stage, rules))
+
+        expect:
+        rendered() == [
+            "stages/${stage}/stage.yaml: on.Polish: 'Polish' is not a signal name; ${GRAMMAR}" as String
+        ]
+
+        where:
+        line | stage | rules
+        'main-line' | 'review' | 'on:\n  replan: {goto: rework, by: [stage]}\n  Polish: {goto: polish, by: [stage]}\n'
+        'side' | 'rework' | 'exit: end\non:\n  Polish: {goto: polish, by: [stage]}\n'
     }
 
     // FR2: a main-line stage's exit is the next stage of the list, so it declares none

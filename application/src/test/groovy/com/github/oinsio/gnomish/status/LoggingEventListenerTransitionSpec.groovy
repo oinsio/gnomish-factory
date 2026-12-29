@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.EntryReason
 import com.github.oinsio.gnomish.domain.engine.PositionChoice
 import com.github.oinsio.gnomish.domain.engine.RuleRef
+import com.github.oinsio.gnomish.domain.engine.fake.SignalFindings
 import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -64,10 +65,21 @@ class LoggingEventListenerTransitionSpec extends Specification {
         PositionChoice.Limit.TASK | 'task' | 15
     }
 
-    def "NFR-O1: the law's names leave through the log exit, so a name with a line break and a control stays on one line"() {
+    def "NFR-O1, FR14: a refusal for no progress is one WARN that says so, and no text of a finding reaches it"() {
+        when:
+        def events = logged(new EngineEvent.TransitionRefused('T-7',
+                new PositionChoice.Refused(REVISION, PositionChoice.Limit.NO_PROGRESS, 3, SignalFindings.TWO), SignalSource.STAGE))
+
+        then:
+        events*.level == [Level.WARN]
+        events[0].formattedMessage == OperatorEvent.TRANSITION_REFUSED_BY_LIMIT.head() +
+                'transition refused: task=T-7, stage=review, signal=needs-revision, source=stage, limit=no-progress, value=3'
+    }
+
+    def "NFR-O1: the law's stage names leave through the log exit, so one with a line break and a control stays on one line"() {
         given:
         def hostile = 'review\nsource=human\u001b[2J'
-        def rule = new RuleRef(hostile, new Signal(hostile))
+        def rule = new RuleRef(hostile, REVISION.signal())
 
         when:
         def taken = logged(new EngineEvent.TransitionTaken('T-7', new EntryReason(rule, SignalSource.STAGE), hostile, 2))[0]
@@ -78,7 +90,8 @@ class LoggingEventListenerTransitionSpec extends Specification {
         [taken, refused].every {
             !it.formattedMessage.contains('\n') && !it.formattedMessage.contains('\u001b')
         }
+        taken.formattedMessage.contains('stage=' + UntrustedText.manifest(hostile).forLog() + ', signal=needs-revision, ')
         taken.formattedMessage.contains('target=' + UntrustedText.manifest(hostile).forLog() + ', visit=2')
-        refused.formattedMessage.contains('stage=' + UntrustedText.manifest(hostile).forLog() + ', signal=')
+        refused.formattedMessage.contains('stage=' + UntrustedText.manifest(hostile).forLog() + ', signal=needs-revision, ')
     }
 }

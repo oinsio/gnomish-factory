@@ -16,7 +16,7 @@ import java.util.Optional;
  * registered, and the factory's commit buried below it carries a {@code gnomish: } subject the
  * gnome range refuses.
  *
- * <p>Implements FR13, NFR-S2 of tighten-spec-contract.
+ * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR5 of add-signal-transitions.
  *
  * @param gnome the paths a gnome commit in the range may change
  * @param top the factory's closing commit at the top, or empty mid-round
@@ -32,11 +32,13 @@ record AdmissionRule(PathPermit gnome, Optional<FactoryTop> top) {
     record FactoryTop(String subject, PathPermit permit) {}
 
     /**
-     * The host round close ({@link GitAttemptPersistence}): gnome commits only, no path under the
-     * state directory permitted — the host request never enters the working tree.
+     * The boundary of host round {@code key} ({@link HostRoundBoundary}), at its snapshot and at its
+     * close: gnome commits only, the round's own answer file the one permitted path under the state
+     * directory, because the host names that file to the agent in the working tree and the round's
+     * commits carry it (design D16, D22 of add-signal-transitions).
      */
-    static AdmissionRule hostRound() {
-        return new AdmissionRule(PathPermit.none(), Optional.empty());
+    static AdmissionRule hostRound(AttemptKey key, RoundToken token) {
+        return openRound(key, token);
     }
 
     /**
@@ -49,8 +51,13 @@ record AdmissionRule(PathPermit gnome, Optional<FactoryTop> top) {
         return new AdmissionRule(PathPermit.decisionsSubtree(), Optional.empty());
     }
 
-    /** A mid-round harvest of round {@code key}: gnome commits only, its request the one permitted path. */
+    /** A mid-round harvest of round {@code key}: gnome commits only, its answer file the one permitted path. */
     static AdmissionRule midRound(AttemptKey key, RoundToken token) {
+        return openRound(key, token);
+    }
+
+    /** The gnome's part of an open round, one rule on both media: its answer file and nothing else. */
+    private static AdmissionRule openRound(AttemptKey key, RoundToken token) {
         return new AdmissionRule(
                 PathPermit.only(EnvelopePaths.answerFile(key, token).relative()), Optional.empty());
     }

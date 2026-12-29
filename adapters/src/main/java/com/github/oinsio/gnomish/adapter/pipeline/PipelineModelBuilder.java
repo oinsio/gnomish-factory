@@ -47,7 +47,11 @@ final class PipelineModelBuilder {
      * add-signal-transitions), has a parsed DTO. When {@code config.yaml} or
      * {@code pipeline.yaml} did not parse, or a named stage's manifest is absent or
      * unparseable, the model cannot be built and the model-dependent tiers are
-     * skipped (D6); the earlier tiers' errors already explain why.
+     * skipped (D6); the earlier tiers' errors already explain why. The same holds
+     * when a stage declares a transition rule under a key that is not a signal name:
+     * the model would lack that rule, and its graph would answer one wrong name with
+     * further errors, such as a side stage no rule reaches (FR1, UX1 of
+     * add-signal-transitions).
      *
      * <p>Takes the {@link ParsedTree} whole rather than its three components
      * (FR6 of add-parameter-count-gate, design D12).
@@ -87,7 +91,7 @@ final class PipelineModelBuilder {
         errors.addAll(TrackerSeamValidator.validate(
                 "config.yaml", value.tracker(), trackerValidators, connections.profiles()));
         PipelineDefinition model = mapped.definition();
-        if (model == null) {
+        if (model == null || declaresMisnamedRule(entries) || declaresMisnamedRule(sideEntries)) {
             return null;
         }
         errors.addAll(PipelineValidator.validate(model));
@@ -99,6 +103,13 @@ final class PipelineModelBuilder {
         errors.addAll(ExternalCheckSeamValidator.validate(everyStage, checkProviders));
         errors.addAll(ManifestTargetSeam.judge(everyStage, connections.operator()));
         return model;
+    }
+
+    /** Whether one of {@code entries} declares a rule the mapping left out, its key being no signal name. */
+    private static boolean declaresMisnamedRule(List<StageEntry> entries) {
+        return entries.stream()
+                .anyMatch(entry ->
+                        StageDefinitionMapper.declaresMisnamedRule(entry.dto().on()));
     }
 
     /**

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
 import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry;
@@ -88,7 +89,7 @@ public final class DoctorProjectReadings {
      */
     public StageBindings bindings(PipelineDefinition definition) {
         BindingResolver resolver = new BindingResolver(bindings, registry);
-        List<String> bound = definition.stages().stream()
+        List<String> bound = PipelineStages.all(definition).stream()
                 .map(StageDefinition::name)
                 .map(stage -> resolver.resolve(stage).configName())
                 .toList();

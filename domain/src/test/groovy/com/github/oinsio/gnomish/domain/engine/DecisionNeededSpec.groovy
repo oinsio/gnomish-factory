@@ -110,7 +110,7 @@ class DecisionNeededSpec extends Specification {
         def report = outcome.report()
         report instanceof EscalationReport.DecisionNeeded
         (report as EscalationReport.DecisionNeeded).question().forLog() == 'which db?'
-        (report as EscalationReport.DecisionNeeded).options()*.forLog() == ['postgres', 'mysql']
+        (report as EscalationReport.DecisionNeeded).options().gnome()*.forLog() == ['postgres', 'mysql']
 
         and: 'no attempt was burned and exactly one round was recorded'
         def finalState = outcome.finalState()

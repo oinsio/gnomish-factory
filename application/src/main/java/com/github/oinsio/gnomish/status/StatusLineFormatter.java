@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
+import com.github.oinsio.gnomish.domain.engine.RuleRef;
 import com.github.oinsio.gnomish.domain.engine.Verdict;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Duration;
@@ -46,20 +47,22 @@ final class StatusLineFormatter {
                         "pipeline mismatch: executor \"" + plane.render(changed.executor()) + "\" version "
                                 + plane.render(changed.recorded()) + " recorded, " + plane.render(changed.current())
                                 + " described";
+                    case MismatchCause.RuleGone(RuleRef rule) ->
+                        "pipeline mismatch: no rule for " + ruleOf(rule, plane);
                 };
             case EscalationReport.CannotExecute cannotExecute ->
                 "cannot execute: " + plane.render(cannotExecute.cause());
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 "budget exhausted: " + plane.render(budgetExhausted.bound());
             case EscalationReport.TransitionStopped stopped ->
-                "transition stopped: stage "
-                        + plane.render(
-                                UntrustedText.branchDocument(stopped.rule().stage()))
-                        + ", signal "
-                        + plane.render(UntrustedText.branchDocument(
-                                stopped.rule().signal().name()))
-                        + ", " + stopReason(stopped.reason()) + " " + stopped.limit();
+                "transition stopped: " + ruleOf(stopped.rule(), plane) + ", " + stopReason(stopped.reason()) + " "
+                        + stopped.limit();
         };
+    }
+
+    private static String ruleOf(RuleRef rule, ReportPlane plane) {
+        return "stage " + plane.render(UntrustedText.branchDocument(rule.stage())) + ", signal "
+                + plane.render(UntrustedText.branchDocument(rule.signal().name()));
     }
 
     private static String stopReason(EscalationReport.TransitionStopped.Reason reason) {

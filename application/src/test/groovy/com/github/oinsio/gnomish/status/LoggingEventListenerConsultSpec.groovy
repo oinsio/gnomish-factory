@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.status
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
@@ -48,7 +49,7 @@ class LoggingEventListenerConsultSpec extends Specification {
 
         where:
         word | outcome
-        'decided' | new RecordedConsult.Decided(UntrustedText.agent('keep it'), null)
+        'decided' | new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), null)
         'cannot-decide' | new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))
         'cannot-consult' | new RecordedConsult.CannotConsult(UntrustedText.factory('transport error'))
     }
