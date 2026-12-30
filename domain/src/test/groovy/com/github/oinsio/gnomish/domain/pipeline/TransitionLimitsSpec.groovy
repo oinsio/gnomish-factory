@@ -12,14 +12,14 @@ import spock.lang.Specification
 class TransitionLimitsSpec extends Specification {
 
     private static TransitionRule rule(Integer limit) {
-        new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, limit, null)
+        new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, limit == null ? OptionalInt.empty() : OptionalInt.of(limit), Optional.empty())
     }
 
     // FR7: the defaults of D6 are rule 5 and task 15
     def "FR7: the defaults are a rule limit of 5 and a task limit of 15"() {
         expect:
         TransitionLimits.DEFAULTS == new TransitionLimits(5, 15)
-        TransitionLimits.resolve(null, null) == TransitionLimits.DEFAULTS
+        TransitionLimits.resolve(OptionalInt.empty(), OptionalInt.empty()) == TransitionLimits.DEFAULTS
     }
 
     // FR7: a configured value replaces its default, each key on its own
@@ -29,9 +29,9 @@ class TransitionLimitsSpec extends Specification {
 
         where:
         rule | task || expected
-        4 | null || new TransitionLimits(4, 15)
-        null | 9 || new TransitionLimits(5, 9)
-        0 | 0 || new TransitionLimits(0, 0)
+        OptionalInt.of(4) | OptionalInt.empty() || new TransitionLimits(4, 15)
+        OptionalInt.empty() | OptionalInt.of(9) || new TransitionLimits(5, 9)
+        OptionalInt.of(0) | OptionalInt.of(0) || new TransitionLimits(0, 0)
     }
 
     // FR7: a rule's own limit wins over the configured rule limit; a rule with none takes it

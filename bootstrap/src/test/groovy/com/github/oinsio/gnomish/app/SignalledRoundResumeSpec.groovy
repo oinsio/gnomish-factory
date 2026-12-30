@@ -232,7 +232,7 @@ class SignalledRoundResumeSpec extends PendingRoundResumeSpecBase {
         }
         new PipelineDefinition('1', new AutonomyLimits(1), [
             stage('build', checks, [
-                new TransitionRule(NEEDS_REVISION, 'revise', [SignalSource.STAGE] as Set, null, null)
+                new TransitionRule(NEEDS_REVISION, 'revise', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
             ]),
             stage('middle', [], []),
             stage('revise', [], [])
@@ -243,7 +243,7 @@ class SignalledRoundResumeSpec extends PendingRoundResumeSpecBase {
 
     private static StageDefinition stage(String name, List<VerifyCheck> checks, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:], Sandbox.none(), 'acme'),
-        'instructions.md', checks, new AutonomyLimits(1), AdvancementMode.AUTO, false, null, rules, null)
+        'instructions.md', checks, new AutonomyLimits(1), AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 
     /** The operator's scope admits loopback, where the gate listens. */

@@ -34,7 +34,7 @@ class StateSignalFindingsWireSpec extends Specification {
     private static final EntryReason REASON = new EntryReason(RULE, SignalSource.STAGE)
 
     private static StageVisit visit(int number, List<VerdictAnswer.Result> findings) {
-        new StageVisit(number, VisitOpening.SIGNALLED, REASON, OptionalInt.empty(), findings)
+        new StageVisit(number, VisitOpening.SIGNALLED, Optional.of(REASON), OptionalInt.empty(), findings)
     }
 
     private static TaskState state(Position position, StageVisit visit, List<StageVisit> taken, Optional<PendingSignal> pending = Optional.empty()) {
@@ -73,7 +73,7 @@ class StateSignalFindingsWireSpec extends Specification {
         back == written
         back.transitions().ofRule(RULE) == 1
         back.transitions().lifetime() == 1
-        back.visit().reason() == REASON
+        back.visit().reason() == Optional.of(REASON)
 
         and: 'the levels, the texts and the one fingerprint there is'
         back.visit().findings() == SignalFindings.TWO

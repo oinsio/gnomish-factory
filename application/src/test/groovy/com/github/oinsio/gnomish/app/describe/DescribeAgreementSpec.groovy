@@ -18,13 +18,13 @@ import com.github.oinsio.gnomish.domain.pipeline.TransitionRule
 class DescribeAgreementSpec extends DescribePreflightSpecBase {
 
     private static TransitionRule rule(String signal, SignalSource... sources) {
-        new TransitionRule(new Signal(signal), 'build', sources as Set, null, null)
+        new TransitionRule(new Signal(signal), 'build', sources as Set, OptionalInt.empty(), Optional.empty())
     }
 
     private static StageDefinition ruled(String name, String executor, List<TransitionRule> rules, StageExit exit = null) {
         def plain = stage(name, executor)
         new StageDefinition(plain.name(), plain.purpose(), plain.inputs(), plain.outputs(), plain.executor(),
-                plain.instructionsRef(), plain.verify(), plain.limits(), plain.advancement(), false, null, rules, exit)
+                plain.instructionsRef(), plain.verify(), plain.limits(), plain.advancement(), false, null, rules, Optional.ofNullable(exit))
     }
 
     private static ConfigError refused(String stage, String signal, String listed) {

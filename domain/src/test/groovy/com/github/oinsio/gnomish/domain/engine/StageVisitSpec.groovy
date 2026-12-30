@@ -17,16 +17,16 @@ class StageVisitSpec extends Specification {
 
     def "the first visit is number 1, opened by the start, with no reason"() {
         expect:
-        StageVisit.first() == new StageVisit(1, VisitOpening.STARTED, null)
+        StageVisit.first() == new StageVisit(1, VisitOpening.STARTED, Optional.empty())
     }
 
     // FR12, D13: the reason lasts as long as the position
     def "the visit after one a signal opened, itself opened #opening, is numbered one higher and #what the reason"() {
         given:
-        def signalled = new StageVisit(4, VisitOpening.SIGNALLED, REASON)
+        def signalled = new StageVisit(4, VisitOpening.SIGNALLED, Optional.of(REASON))
 
         expect:
-        signalled.next(opening) == new StageVisit(5, opening, kept)
+        signalled.next(opening) == new StageVisit(5, opening, Optional.ofNullable(kept))
 
         where:
         opening | kept
@@ -43,13 +43,13 @@ class StageVisitSpec extends Specification {
         def later = StageVisit.first().signalled(REASON, []).next(VisitOpening.DECIDED).next(VisitOpening.RESUMED)
 
         expect:
-        later == new StageVisit(4, VisitOpening.RESUMED, REASON)
-        later.next(VisitOpening.ADVANCED).next(VisitOpening.RESUMED) == new StageVisit(6, VisitOpening.RESUMED, null)
+        later == new StageVisit(4, VisitOpening.RESUMED, Optional.of(REASON))
+        later.next(VisitOpening.ADVANCED).next(VisitOpening.RESUMED) == new StageVisit(6, VisitOpening.RESUMED, Optional.empty())
     }
 
     def "a visit with no reason hands none on: #opening"() {
         expect:
-        new StageVisit(4, VisitOpening.ADVANCED).next(opening) == new StageVisit(5, opening, null)
+        new StageVisit(4, VisitOpening.ADVANCED).next(opening) == new StageVisit(5, opening, Optional.empty())
 
         where:
         opening << VisitOpening.values() - VisitOpening.SIGNALLED
@@ -57,7 +57,7 @@ class StageVisitSpec extends Specification {
 
     def "a signalled visit is numbered one higher and carries its reason"() {
         expect:
-        new StageVisit(4, VisitOpening.ADVANCED).signalled(REASON, []) == new StageVisit(5, VisitOpening.SIGNALLED, REASON)
+        new StageVisit(4, VisitOpening.ADVANCED).signalled(REASON, []) == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(REASON))
     }
 
     def "a number below one is refused: #number"() {
@@ -76,7 +76,7 @@ class StageVisitSpec extends Specification {
         when:
         def refusal = null
         try {
-            new StageVisit(1, opening, withReason ? REASON : null)
+            new StageVisit(1, opening, withReason ? Optional.of(REASON) : Optional.empty())
         } catch (IllegalArgumentException e) {
             refusal = e.message
         }
@@ -108,9 +108,9 @@ class StageVisitSpec extends Specification {
 
         where:
         visit | expected
-        new StageVisit(5, VisitOpening.SIGNALLED, REASON) | Optional.of(REASON)
-        new StageVisit(5, VisitOpening.RESUMED, REASON) | Optional.empty()
-        new StageVisit(5, VisitOpening.DECIDED, REASON) | Optional.empty()
+        new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(REASON)) | Optional.of(REASON)
+        new StageVisit(5, VisitOpening.RESUMED, Optional.of(REASON)) | Optional.empty()
+        new StageVisit(5, VisitOpening.DECIDED, Optional.of(REASON)) | Optional.empty()
         new StageVisit(5, VisitOpening.RESUMED) | Optional.empty()
         new StageVisit(5, VisitOpening.ADVANCED) | Optional.empty()
     }
@@ -135,7 +135,7 @@ class StageVisitSpec extends Specification {
         def refusal = null
         def visit = null
         try {
-            visit = new StageVisit(5, opening, reasonOf(source), number)
+            visit = new StageVisit(5, opening, Optional.of(reasonOf(source)), number)
         } catch (IllegalArgumentException e) {
             refusal = e.message
         }
@@ -165,7 +165,7 @@ class StageVisitSpec extends Specification {
 
     def "a decision number below one is refused: #number"() {
         when:
-        new StageVisit(5, VisitOpening.SIGNALLED, reasonOf(SignalSource.HUMAN), OptionalInt.of(number))
+        new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(reasonOf(SignalSource.HUMAN)), OptionalInt.of(number))
 
         then:
         def refusal = thrown(IllegalArgumentException)
@@ -177,7 +177,7 @@ class StageVisitSpec extends Specification {
 
     def "a decision number on a visit with no reason is refused: #opening"() {
         when:
-        new StageVisit(5, opening, null, OptionalInt.of(1))
+        new StageVisit(5, opening, Optional.empty(), OptionalInt.of(1))
 
         then:
         def refusal = thrown(IllegalArgumentException)
@@ -190,7 +190,7 @@ class StageVisitSpec extends Specification {
     // The shorter constructor is no way around the number: it states that no decision gave the signal
     def "the constructor without a number refuses a reason of the source #source"() {
         when:
-        new StageVisit(5, opening, reasonOf(source))
+        new StageVisit(5, opening, Optional.of(reasonOf(source)))
 
         then:
         def refusal = thrown(IllegalArgumentException)
@@ -215,9 +215,9 @@ class StageVisitSpec extends Specification {
         def moved = StageVisit.first().signalled(reasonOf(SignalSource.ARBITER), 3)
 
         expect:
-        moved == new StageVisit(2, VisitOpening.SIGNALLED, reasonOf(SignalSource.ARBITER), OptionalInt.of(3))
+        moved == new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(reasonOf(SignalSource.ARBITER)), OptionalInt.of(3))
         moved.next(VisitOpening.DECIDED).next(VisitOpening.RESUMED) ==
-                new StageVisit(4, VisitOpening.RESUMED, reasonOf(SignalSource.ARBITER), OptionalInt.of(3))
+                new StageVisit(4, VisitOpening.RESUMED, Optional.of(reasonOf(SignalSource.ARBITER)), OptionalInt.of(3))
         moved.next(opening) == new StageVisit(3, opening)
 
         where:

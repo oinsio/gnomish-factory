@@ -322,14 +322,14 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
     def "a visit a signal opened hands its reason to every later visit at the stage and to none beyond it"() {
         given:
         def reason = new EntryReason(new RuleRef('test', new Signal('again')), SignalSource.STAGE)
-        def state = new TaskState(new Position.AtStage('build'), new StageVisit(4, VisitOpening.SIGNALLED, reason), 0, [],
+        def state = new TaskState(new Position.AtStage('build'), new StageVisit(4, VisitOpening.SIGNALLED, Optional.of(reason)), 0, [],
         UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
 
         expect:
-        state.decided().visit() == new StageVisit(5, VisitOpening.DECIDED, reason)
-        state.humanDecided().visit() == new StageVisit(5, VisitOpening.DECIDED, reason)
-        state.resumed().visit() == new StageVisit(5, VisitOpening.RESUMED, reason)
-        state.resumed().decided().visit() == new StageVisit(6, VisitOpening.DECIDED, reason)
+        state.decided().visit() == new StageVisit(5, VisitOpening.DECIDED, Optional.of(reason))
+        state.humanDecided().visit() == new StageVisit(5, VisitOpening.DECIDED, Optional.of(reason))
+        state.resumed().visit() == new StageVisit(5, VisitOpening.RESUMED, Optional.of(reason))
+        state.resumed().decided().visit() == new StageVisit(6, VisitOpening.DECIDED, Optional.of(reason))
         state.resumed().recordPassAndAdvance(round(0), BUILD_TEST.findStage('build'), BUILD_TEST, ExecutorVersions.none())
                 .visit() == new StageVisit(6, VisitOpening.ADVANCED)
     }

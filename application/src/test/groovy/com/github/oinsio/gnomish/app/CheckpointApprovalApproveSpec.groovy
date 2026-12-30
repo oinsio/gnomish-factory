@@ -97,7 +97,7 @@ class CheckpointApprovalApproveSpec extends Specification {
                 [
                     'its rule now allows only a human',
                     CheckpointMechanicsFixtures.gatedWithSignal('build'),
-                    CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, 'test', [SignalSource.HUMAN] as Set, null, null))
+                    CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, 'test', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty()))
                 ],
                 [
                     'its stage left the pipeline',
@@ -114,7 +114,7 @@ class CheckpointApprovalApproveSpec extends Specification {
         given:
         def gated = CheckpointMechanicsFixtures.gatedWithSignal('build')
         def repository = new RunRepositoryDouble(new TaskRun(CheckpointMechanicsFixtures.context(), gated, new RecordedOutcome.Paused('build'), null, true))
-        def law = CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, target, [SignalSource.STAGE] as Set, null, null))
+        def law = CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, target, [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty()))
 
         when:
         def approved = applied(CheckpointApproval.approve(repository, CheckpointMechanicsFixtures.runAt(gated), law, Optional.empty()))
@@ -134,7 +134,7 @@ class CheckpointApprovalApproveSpec extends Specification {
         given:
         def gated = CheckpointMechanicsFixtures.gatedWithSignal('build')
         def repository = new RunRepositoryDouble(new TaskRun(CheckpointMechanicsFixtures.context(), gated, new RecordedOutcome.Paused('build'), null, true))
-        def law = CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, 'build', [SignalSource.STAGE] as Set, null, null))
+        def law = CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, 'build', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty()))
         TaskRun approved = null
 
         when:
@@ -145,7 +145,7 @@ class CheckpointApprovalApproveSpec extends Specification {
         }
 
         then:
-        approved.state().visit().reason() == new EntryReason(new RuleRef('build', SIGNAL), SignalSource.STAGE)
+        approved.state().visit().reason() == Optional.of(new EntryReason(new RuleRef('build', SIGNAL), SignalSource.STAGE))
         lines == [
             'transition taken: task=PROJ-1, stage=build, signal=needs-revision, source=stage, target=build, visit=2'
         ]
@@ -175,7 +175,7 @@ class CheckpointApprovalApproveSpec extends Specification {
     def "a gate with no pending signal is approved to the stage's exit though the rule that opened its visit is gone"() {
         given:
         def passed = CheckpointMechanicsFixtures.gatedAt('build')
-        def visit = new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(new RuleRef('test', SIGNAL), SignalSource.STAGE))
+        def visit = new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(new EntryReason(new RuleRef('test', SIGNAL), SignalSource.STAGE)))
         def gated = new TaskState(passed.position(), visit, 0, [], passed.totals(), passed.executorVersions(), [], 0,
         TransitionCounts.recorded([visit], 1), Optional.empty(), Optional.empty())
         def repository = new RunRepositoryDouble(new TaskRun(CheckpointMechanicsFixtures.context(), gated, new RecordedOutcome.Paused('build'), null, true))
@@ -213,7 +213,7 @@ class CheckpointApprovalApproveSpec extends Specification {
                 throw refusal
             }
         }
-        def law = CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, 'test', [SignalSource.STAGE] as Set, null, null))
+        def law = CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(SIGNAL, 'test', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty()))
         Exception raised = null
 
         when:

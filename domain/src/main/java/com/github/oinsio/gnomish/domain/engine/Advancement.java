@@ -141,10 +141,11 @@ public final class Advancement {
     }
 
     private static Position exitOf(StageDefinition side) {
-        return switch (side.exit()) {
+        return switch (side.exit()
+                .orElseThrow(
+                        () -> new IllegalStateException("the side stage '" + side.name() + "' declares no exit"))) {
             case StageExit.ToStage(var target) -> new Position.AtStage(target);
             case StageExit.End ignored -> new Position.PipelineEnd();
-            case null -> throw new IllegalStateException("the side stage '" + side.name() + "' declares no exit");
         };
     }
 

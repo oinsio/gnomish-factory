@@ -43,7 +43,9 @@ class SarifPlaceReadSpec extends Specification {
 
     def "FR13: the symbol of the locations #locations is #symbol"() {
         expect:
-        read(',"locations":' + locations).symbol() == (symbol == null ? null : t(symbol))
+        read(',"locations":' + locations).symbol() == Optional.ofNullable(symbol).map {
+            t(it)
+        }
 
         where:
         locations || symbol
@@ -62,7 +64,7 @@ class SarifPlaceReadSpec extends Specification {
         given:
         def answer = new Answer.Signal(t('needs-revision'), [
             new SarifRun(t('review'), [
-                new SarifResult(t('r'), SarifLevel.ERROR, t('m'), uri == null ? null : t(uri), null, t('Foo.load'), null)
+                new SarifResult(t('r'), SarifLevel.ERROR, t('m'), uri == null ? null : t(uri), null, Optional.of(t('Foo.load')), null)
             ], null)
         ])
 

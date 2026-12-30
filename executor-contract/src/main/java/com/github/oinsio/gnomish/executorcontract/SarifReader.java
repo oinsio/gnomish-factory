@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -113,9 +114,9 @@ final class SarifReader {
     }
 
     /** The fully qualified name comes first, since {@code name} alone is only its last part (§3.33.4). */
-    private static @Nullable UntrustedText symbol(JsonNode logical, WrittenTexts texts) {
-        UntrustedText qualified = nonBlank(logical.path("fullyQualifiedName"), texts);
-        return qualified == null ? nonBlank(logical.path("name"), texts) : qualified;
+    private static Optional<UntrustedText> symbol(JsonNode logical, WrittenTexts texts) {
+        return Optional.ofNullable(nonBlank(logical.path("fullyQualifiedName"), texts))
+                .or(() -> Optional.ofNullable(nonBlank(logical.path("name"), texts)));
     }
 
     private static @Nullable UntrustedText details(JsonNode details, WrittenTexts texts) {

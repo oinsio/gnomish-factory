@@ -48,7 +48,7 @@ class StatusLawOptionWireSpec extends Specification {
         def asked = new EscalationReport.DecisionNeeded(QUESTION, options)
         def round = AttemptRecords.of(0, AttemptRecord.Result.DECISION_NEEDED, AT, [], ExecutorUsage.none(), [], new Stop.DecisionNeeded(QUESTION, options, null))
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [round], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
-        def decision = new Decision('Return the plan', 'implement', 'claude', AT, asked, DecisionScope.TASK, null, signal)
+        def decision = new Decision('Return the plan', 'implement', 'claude', AT, asked, DecisionScope.TASK, null, Optional.ofNullable(signal))
         def context = new TaskContext('task-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [decision])
         new StatusReportJsonMapper().serialize(
                 StatusReport.build(context, state, new StatusLawReading.OfRun(RuleFreeLaw.DEFINITION), asked, null, []))

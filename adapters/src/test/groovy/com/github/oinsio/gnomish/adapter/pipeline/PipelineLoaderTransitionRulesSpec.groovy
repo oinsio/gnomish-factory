@@ -86,9 +86,9 @@ on:
 
         expect:
         review().transitionRules() == [
-            new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, null, null)
+            new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
         ]
-        review().transitionRules()[0].limit() == null
+        review().transitionRules()[0].limit() == OptionalInt.empty()
     }
 
     // FR1: every field of a rule maps, and the rules keep the manifest's declaration order
@@ -112,8 +112,8 @@ on:
             [
                 SignalSource.ARBITER,
                 SignalSource.HUMAN
-            ] as Set, 2, 'The plan is wrong; revise it'),
-            new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, null, null)
+            ] as Set, OptionalInt.of(2), Optional.of('The plan is wrong; revise it')),
+            new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
         ]
     }
 
@@ -309,7 +309,7 @@ on:
 
         expect: 'no stage carries a rule or an exit, and no side stage or configured limit exists'
         definition.stages().every {
-            it.transitionRules().isEmpty() && it.exit() == null
+            it.transitionRules().isEmpty() && it.exit() == Optional.empty()
         }
         definition.sideStages().isEmpty()
         definition.transitionLimits() == TransitionLimits.DEFAULTS
@@ -397,7 +397,7 @@ on:
 
         expect:
         definition.transitionLimits() == new TransitionLimits(1, 1)
-        definition.stages()[1].transitionRules()[0].limit() == 1
+        definition.stages()[1].transitionRules()[0].limit() == OptionalInt.of(1)
     }
 
     // Scenario: pipeline/pipeline-config / A limit below one is rejected

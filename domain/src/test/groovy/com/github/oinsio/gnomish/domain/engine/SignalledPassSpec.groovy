@@ -40,7 +40,7 @@ class SignalledPassSpec extends SignalledPassSpecBase {
         signalled.attempts().last().signal() == Optional.of(NEEDS_REVISION)
         signalled.attempts().last().visit() == 2
         signalled.position() == new Position.AtStage('implement')
-        signalled.visit() == new StageVisit(3, VisitOpening.SIGNALLED, new EntryReason(rule, SignalSource.STAGE))
+        signalled.visit() == new StageVisit(3, VisitOpening.SIGNALLED, Optional.of(new EntryReason(rule, SignalSource.STAGE)))
         signalled.transitions() == TransitionCounts.recorded([signalled.visit()], 1)
         signalled.pendingSignal().isEmpty()
 

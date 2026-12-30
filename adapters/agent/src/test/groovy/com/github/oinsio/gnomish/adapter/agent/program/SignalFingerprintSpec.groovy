@@ -62,7 +62,7 @@ class SignalFingerprintSpec extends Specification {
             './src/Foo.java:40'
         ]
         firings*.fingerprint().toSet() == [
-            FindingFingerprint.of('missing-null-check', 'src/Foo.java', 'Foo.load')
+            FindingFingerprint.of(Optional.of('missing-null-check'), Optional.of('src/Foo.java'), Optional.of('Foo.load'))
         ] as Set
         firings[0].fingerprint().isPresent()
     }
@@ -131,8 +131,8 @@ class SignalFingerprintSpec extends Specification {
         executor.scripted << mapped(JSON.readTree('{"kind":"signal","name":"needs-revision","findings":' + written + '}'))
         def stage = new StageDefinition('review', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
         'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO, false, null, [
-            new TransitionRule(new Signal('needs-revision'), 'review', [SignalSource.STAGE] as Set, null, null)
-        ], null)
+            new TransitionRule(new Signal('needs-revision'), 'review', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
+        ], Optional.empty())
 
         when:
         def outcome = new Engine().run(new PipelineDefinition('1', new AutonomyLimits(3), [stage]),

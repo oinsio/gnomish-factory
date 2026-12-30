@@ -103,8 +103,8 @@ class HostModeRoundSpec extends RoundFlowSpecBase {
         new PipelineDefinition('1.0.0', new AutonomyLimits(3), [
             new StageDefinition(plain.name(), plain.purpose(), plain.inputs(), plain.outputs(), plain.executor(), plain.instructionsRef(),
             plain.verify(), plain.limits(), plain.advancement(), false, null, [
-                new TransitionRule(new Signal('needs-revision'), 'build', [SignalSource.STAGE] as Set, null, null)
-            ], null)
+                new TransitionRule(new Signal('needs-revision'), 'build', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
+            ], Optional.empty())
         ])
     }
 

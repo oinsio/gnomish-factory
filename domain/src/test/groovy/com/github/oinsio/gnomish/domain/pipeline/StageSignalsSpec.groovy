@@ -9,13 +9,13 @@ import spock.lang.Specification
 class StageSignalsSpec extends Specification {
 
     private static TransitionRule rule(String signal, SignalSource... sources) {
-        new TransitionRule(new Signal(signal), 'implement', sources as Set, null, null)
+        new TransitionRule(new Signal(signal), 'implement', sources as Set, OptionalInt.empty(), Optional.empty())
     }
 
     private static StageDefinition stage(List<TransitionRule> rules) {
         def limits = new AutonomyLimits(1)
         new StageDefinition('review', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
-        'instructions.md', [], limits, AdvancementMode.AUTO, false, null, rules, null)
+        'instructions.md', [], limits, AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 
     def "NFR-S2: #source may give exactly #names, in declaration order"() {

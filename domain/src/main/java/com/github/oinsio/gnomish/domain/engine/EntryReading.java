@@ -32,10 +32,10 @@ final class EntryReading {
      *     which no writer of the factory leaves
      */
     static EntryExplanation of(TaskContext context, StageVisit visit) {
-        EntryReason reason = visit.reason();
-        return reason == null
-                ? new EntryExplanation.NoReason()
-                : new EntryExplanation.BySignal(reason, decisionOf(context, visit), visit.findings());
+        return visit.reason()
+                .<EntryExplanation>map(
+                        reason -> new EntryExplanation.BySignal(reason, decisionOf(context, visit), visit.findings()))
+                .orElseGet(() -> new EntryExplanation.NoReason());
     }
 
     private static EntryDecision decisionOf(TaskContext context, StageVisit visit) {

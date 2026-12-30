@@ -73,8 +73,8 @@ abstract class SignalledFlowSpecBase extends ProviderHoldResumeSpecBase {
     protected PipelineDefinition pipeline() {
         new PipelineDefinition('1', new AutonomyLimits(1), [
             stage('build', decisions, [
-                new TransitionRule(BY_STAGE.signal(), 'revise', [SignalSource.STAGE] as Set, null, null),
-                new TransitionRule(BY_ARBITER.signal(), 'revise', [SignalSource.ARBITER] as Set, null, 'refactor')
+                new TransitionRule(BY_STAGE.signal(), 'revise', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty()),
+                new TransitionRule(BY_ARBITER.signal(), 'revise', [SignalSource.ARBITER] as Set, OptionalInt.empty(), Optional.of('refactor'))
             ]),
             stage('middle', null, []),
             stage('revise', null, [])
@@ -85,6 +85,6 @@ abstract class SignalledFlowSpecBase extends ProviderHoldResumeSpecBase {
 
     private static StageDefinition stage(String name, DecisionsSection decisions, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:], Sandbox.none(), 'acme'),
-        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, decisions, rules, null)
+        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, decisions, rules, Optional.empty())
     }
 }

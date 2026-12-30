@@ -65,7 +65,7 @@ class GoneGateReplySpec extends Specification {
         run.context().decisions()*.body() == [SEND_BACK]
         run.outcome() == null
         run.state().position() == new Position.AtStage('revise-plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(1))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN)), OptionalInt.of(1))
         run.state().pendingSignal().isEmpty()
 
         where:

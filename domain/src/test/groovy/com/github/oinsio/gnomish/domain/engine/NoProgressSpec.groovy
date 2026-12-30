@@ -32,14 +32,14 @@ class NoProgressSpec extends SignalledPassSpecBase {
             stage('implement'),
             new StageDefinition(review.name(), review.purpose(), [], [], review.executor(), review.instructionsRef(), review.verify(),
             LIMITS, review.advancement(), false, null, [
-                new TransitionRule(NEEDS_REVISION, 'implement', SignalSource.values() as Set, limit, 'send it back'),
-                new TransitionRule(UNCLEAR, 'implement', [SignalSource.STAGE] as Set, null, null)
-            ], null)
+                new TransitionRule(NEEDS_REVISION, 'implement', SignalSource.values() as Set, limit == null ? OptionalInt.empty() : OptionalInt.of(limit), Optional.of('send it back')),
+                new TransitionRule(UNCLEAR, 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
+            ], Optional.empty())
         ], [], configured)
     }
 
     static VerdictAnswer.Result found(String rule, ResultLevel level = ResultLevel.ERROR, String message = "${rule} once more") {
-        new VerdictAnswer.Result(level, new Finding(message, 'src/Foo.java:12', null), FindingFingerprint.of(rule, 'src/Foo.java', 'Foo.load'))
+        new VerdictAnswer.Result(level, new Finding(message, 'src/Foo.java:12', null), FindingFingerprint.of(Optional.ofNullable(rule), Optional.of('src/Foo.java'), Optional.of('Foo.load')))
     }
 
     /** The defect a firing carries when the spec does not care which. */
@@ -49,7 +49,7 @@ class NoProgressSpec extends SignalledPassSpecBase {
     static final VerdictAnswer.Result UNNAMED = new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('reads badly', null, null), Optional.empty())
 
     static StageVisit fired(int number, List<VerdictAnswer.Result> findings, RuleRef rule = REVISION) {
-        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(rule, SignalSource.STAGE), OptionalInt.empty(), findings)
+        new StageVisit(number, VisitOpening.SIGNALLED, Optional.of(new EntryReason(rule, SignalSource.STAGE)), OptionalInt.empty(), findings)
     }
 
     /** The firings taken since the last human act, one visit each, oldest first; an entry that is a visit already is kept. */
@@ -171,7 +171,7 @@ class NoProgressSpec extends SignalledPassSpecBase {
     // Scenario: pipeline/stage-transitions / A firing a decision gave breaks the series
     def "FR14: a firing the arbiter gave carries no finding, so the next firings start the series anew"() {
         given:
-        def byArbiter = new StageVisit(6, VisitOpening.SIGNALLED, new EntryReason(REVISION, SignalSource.ARBITER), OptionalInt.of(1))
+        def byArbiter = new StageVisit(6, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVISION, SignalSource.ARBITER)), OptionalInt.of(1))
 
         expect:
         fires([[DEFECT], [DEFECT], byArbiter], [DEFECT]) == TAKEN

@@ -42,12 +42,12 @@ abstract class SignalledPassSpecBase extends Specification {
 
     static StageDefinition stage(String name, Map<String, String> goTo = [:], AdvancementMode mode = AdvancementMode.AUTO, StageExit exit = null) {
         def rules = goTo.collect { signal, target ->
-            new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, null, null)
+            new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
         }
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
         'instructions.md', [
             VerifyChecks.builtin('files_exist', [:])
-        ], LIMITS, mode, false, null, rules, exit)
+        ], LIMITS, mode, false, null, rules, Optional.ofNullable(exit))
     }
 
     static PipelineDefinition law(List<StageDefinition> mainLine, List<StageDefinition> side = [], TransitionLimits limits = TransitionLimits.DEFAULTS) {

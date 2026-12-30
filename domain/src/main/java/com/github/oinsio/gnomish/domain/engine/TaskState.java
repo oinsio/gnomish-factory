@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.util.ArrayList;
@@ -289,15 +288,11 @@ public record TaskState(
      * {@code advanced} (row 2 of model-task-run-aggregate's state table); a pass to the pipeline end
      * or to the stage's gate opens none (rows 3 and 4), the approval opens the gate's.
      *
-     * <p>A round that carries a signal ({@link AttemptRecord#signal}) is no ordinary pass, and no
-     * caller chooses between the two: the record decides, so a signal cannot be recorded and not
-     * followed (design D5, D7 of add-signal-transitions; FR5, FR6). An {@code auto} stage's leads by
-     * its rule ({@link #signalledPass}, rows 13 and 14); a {@code manual} stage's is held at the gate
-     * as the {@link PendingSignal} the approval follows (row 15; FR11), the visit and the counts
-     * unchanged.
-     *
-     * <p>The findings the round gave with its signal go where the signal goes, in the same value: to the
-     * visit it opens, to the gate that holds it (FR12, FR13), or to the record of its refusal (FR7).
+     * <p>A round's signal ({@link AttemptRecord#signal}), never the caller, decides, and its findings go
+     * with it: an {@code auto} stage is led by its rule ({@link #signalledPass}, rows 13 and 14), a
+     * {@code manual} stage's is held at the gate as the {@link PendingSignal} the approval follows, the
+     * visit and counts unchanged (row 15; design D5, D7; FR5, FR6, FR7, FR11, FR12, FR13 of
+     * add-signal-transitions).
      *
      * @param round the passing round to record; never null
      * @param findings the findings the round gave with its signal; never null, empty when it gave none
@@ -314,7 +309,12 @@ public record TaskState(
             ExecutorVersions ran) {
         var signal = round.signal();
         if (signal.isPresent() && stage.advancement() == AdvancementMode.AUTO) {
-            return signalledPass(round, signal.get(), findings, stage, definition, ran);
+            return signalledPass(
+                    round,
+                    findings,
+                    ran,
+                    Advancement.positionOn(
+                            definition, stage.name(), signal.get(), SignalSource.STAGE, transitions, findings));
         }
         var next = Advancement.positionAfter(definition, stage);
         var opened = next instanceof Position.AtStage ? visit.next(VisitOpening.ADVANCED) : visit;
@@ -334,9 +334,9 @@ public record TaskState(
     }
 
     /**
-     * Rows 13 and 14 of add-signal-transitions: a <em>passing</em> {@code round} of the {@code auto}
-     * {@code stage} that gave {@code signal}, recorded with what {@link Advancement#positionOn}
-     * answers for it, in one value (design D6, D7; FR6, FR7).
+     * Rows 13 and 14 of add-signal-transitions: a <em>passing</em> {@code round} of an {@code auto}
+     * stage that gave a signal, recorded with {@code choice}, what {@link Advancement#positionOn}
+     * answered for the signal, in one value (design D6, D7; FR6, FR7).
      *
      * <ul>
      *   <li>{@link PositionChoice.Chosen} (row 13): the position at the rule's target, a visit opened
@@ -353,14 +353,8 @@ public record TaskState(
      * </ul>
      */
     private TaskState signalledPass(
-            AttemptRecord round,
-            Signal signal,
-            List<VerdictAnswer.Result> findings,
-            StageDefinition stage,
-            PipelineDefinition definition,
-            ExecutorVersions ran) {
-        return switch (Advancement.positionOn(
-                definition, stage.name(), signal, SignalSource.STAGE, transitions, findings)) {
+            AttemptRecord round, List<VerdictAnswer.Result> findings, ExecutorVersions ran, PositionChoice choice) {
+        return switch (choice) {
             case PositionChoice.Chosen chosen -> {
                 var opened = visit.signalled(chosen.reason(), findings);
                 yield recorded(chosen.position(), opened, 0, round, ran, 0, transitions.raised(opened));
@@ -592,29 +586,12 @@ public record TaskState(
     }
 
     /**
-     * The approval transition: the state the approval of this gate writes, at the position {@link
-     * Advancement#afterApproval} answers (the one owner of "where an approval leads"), attempt
-     * history untouched, since a checkpoint resets nothing (FR3 of make-checkpoint-gate-durable, D2,
-     * D7). With no pending signal the next visit is opened {@code approved}, at the next stage or at
-     * the pipeline end alike (row 11 of model-task-run-aggregate's state table; D1, D6). A pending
-     * signal is followed: the next visit is opened {@code signalled}, at the target of its rule (row
-     * 21 of add-signal-transitions; design D12). No caller hands it a position. An approval is a
-     * human act, so the working transition counts are reset, the lifetime total kept, and a followed
-     * signal raises them after the reset (design D6, FR8). The approval removes the pending signal
-     * (FR11) and hands its findings to the visit it opens (FR12).
-     *
-     * <p>A pending signal whose rule left the law is never followed and never dropped: {@link TaskRun}
-     * asks {@link RecordedRuleCheck} first and answers such a gate as {@link RunChange.Mismatched}
-     * (FR15).
-     *
-     * <p>Package-private: {@link TaskRun#handle} is the one caller (design D12, D17).
-     *
-     * <p>Implements FR1, FR6 of model-task-run-aggregate; FR8, FR11, FR15 of add-signal-transitions.
-     *
-     * @param definition the pinned pipeline the gate's stage is resolved against; never null
-     * @return this state moved past the gate; never null and never itself a gate
-     * @throws IllegalStateException when not at a gate, when the law holds no rule for the pending
-     *     signal, or when no signal is pending and the gate's stage is not declared
+     * The approval transition: this gate's state at the position {@link Advancement#afterApproval}
+     * answers, attempt history untouched (FR3 of make-checkpoint-gate-durable, D2, D7); the visit, the
+     * counts and the pending signal are {@link #pastGate}'s. Its one caller, {@link TaskRun#handle} (D12,
+     * D17), first answers a gate whose pending rule left the law as {@link RunChange.Mismatched} (FR15),
+     * so that rule, a position not at a gate or an undeclared stage throws {@link IllegalStateException}.
+     * Implements FR1, FR6 of model-task-run-aggregate; FR8, FR11, FR12, FR15 of add-signal-transitions.
      */
     TaskState approved(PipelineDefinition definition) {
         if (!(position instanceof Position.AwaitingApproval(var gate))) {
@@ -628,7 +605,13 @@ public record TaskState(
         };
     }
 
-    /** This gate's state moved to {@code target}: a visit the pending signal opens, or the approval's own. */
+    /**
+     * This gate's state moved to {@code target}. With no pending signal the next visit is opened
+     * {@code approved} (row 11 of model-task-run-aggregate; D1, D6). A pending signal is removed and
+     * followed: a {@code signalled} visit with its findings (row 21 of add-signal-transitions; D12,
+     * FR11, FR12). An approval is a human act, so the working counts are reset, the lifetime total
+     * kept, and a followed signal raises them after the reset (D6, FR8).
+     */
     private TaskState pastGate(String gate, Position target) {
         var next = pendingSignal
                 .map(pending -> visit.signalled(Advancement.reasonAt(gate, pending), pending.findings()))

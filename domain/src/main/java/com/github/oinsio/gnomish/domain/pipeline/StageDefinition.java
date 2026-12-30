@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.pipeline;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,8 +52,8 @@ import org.jspecify.annotations.Nullable;
  *     the manifest declares none: decision rounds then park for a human
  * @param transitionRules the stage's {@code on:} rules in declaration order, empty when it
  *     declares none (FR1 of add-signal-transitions); copied and unmodifiable
- * @param exit the stage's declared {@code exit:}, or {@code null} when it declares none, as a
- *     main-line stage does: its exit is then the next stage of the main line (FR2 of
+ * @param exit the stage's declared {@code exit:}; empty when it declares none, as a main-line
+ *     stage does: its exit is then the next stage of the main line (FR2 of
  *     add-signal-transitions); that a side stage declares one and a main-line stage none is judged
  *     at load, not here
  */
@@ -69,7 +70,7 @@ public record StageDefinition(
         boolean allowsProtected,
         @Nullable DecisionsSection decisions,
         List<TransitionRule> transitionRules,
-        @Nullable StageExit exit) {
+        Optional<StageExit> exit) {
 
     public StageDefinition {
         inputs = List.copyOf(inputs);
@@ -104,7 +105,7 @@ public record StageDefinition(
                 allowsProtected,
                 decisions,
                 List.of(),
-                null);
+                Optional.empty());
     }
 
     /** A stage that does not declare {@code allows-protected} (FR2 of harden-verification-integrity). */

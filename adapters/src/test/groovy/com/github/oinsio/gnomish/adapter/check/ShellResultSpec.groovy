@@ -22,7 +22,7 @@ class ShellResultSpec extends Specification {
     // The level and location reading moved with the one reading of a SARIF result (SarifResultReadingSpec)
     def "FR5: the engine reads the contract's result through the one SARIF-result reading, the details its own"() {
         given:
-        def sarif = new SarifResult(null, SarifLevel.WARNING, UntrustedText.subprocess('m'), UntrustedText.subprocess('a.txt'), 2, null, null)
+        def sarif = new SarifResult(null, SarifLevel.WARNING, UntrustedText.subprocess('m'), UntrustedText.subprocess('a.txt'), 2, Optional.empty(), null)
 
         expect:
         SarifResultReading.toDomain(new ShellResult(sarif, UntrustedText.subprocess('tail')).asSarif()) ==
@@ -47,7 +47,7 @@ class ShellResultSpec extends Specification {
     def "FR5: a result with #shape details keeps its message and carries no details"() {
         given:
         def head = UntrustedText.factory('command exited with status 2')
-        def sarif = new ShellResult(new SarifResult(null, SarifLevel.ERROR, head, null, null, null, null), details).asSarif()
+        def sarif = new ShellResult(new SarifResult(null, SarifLevel.ERROR, head, null, null, Optional.empty(), null), details).asSarif()
 
         expect:
         sarif.message().is(head)
@@ -76,7 +76,7 @@ class ShellResultSpec extends Specification {
     def "FR5: a relayed SARIF result keeps its rule, level, URI, start line and symbol"() {
         given:
         def sarif = new SarifResult(UntrustedText.subprocess('r'), SarifLevel.NOTE, UntrustedText.subprocess('m'),
-                UntrustedText.subprocess('src/A.java'), 7, UntrustedText.subprocess('A.load'), null)
+                UntrustedText.subprocess('src/A.java'), 7, Optional.of(UntrustedText.subprocess('A.load')), null)
 
         expect:
         new ShellResult(sarif, null).asSarif() == sarif

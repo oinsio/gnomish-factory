@@ -37,11 +37,11 @@ class TransitionStoppedRenderSpec extends Specification {
 
     static StageDefinition stage(String name, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
-        'instructions.md', [], LIMITS, AdvancementMode.AUTO, false, null, rules, null)
+        'instructions.md', [], LIMITS, AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 
     static TransitionRule rule(String signal, Set<SignalSource> sources) {
-        new TransitionRule(new Signal(signal), 'plan', sources, null, sources.contains(SignalSource.ARBITER) ? 'choose ' + signal : null)
+        new TransitionRule(new Signal(signal), 'plan', sources, OptionalInt.empty(), sources.contains(SignalSource.ARBITER) ? Optional.of('choose ' + signal) : Optional.empty())
     }
 
     /**
@@ -199,12 +199,14 @@ class TransitionStoppedRenderSpec extends Specification {
             '0',
             'a' * 64
         ]
-        def build = stage('build', names.collect {
-            rule(it, [SignalSource.HUMAN] as Set)
-        })
+        def law = new PipelineDefinition('1', LIMITS, [
+            stage('build', names.collect {
+                rule(it, [SignalSource.HUMAN] as Set)
+            })
+        ], null, [], [], [], TransitionLimits.DEFAULTS)
 
         when:
-        def printed = TransitionStoppedRender.signalLines(build).readLines().tail()
+        def printed = TransitionStoppedRender.signalLines(law, 'build').readLines().tail()
 
         then:
         printed.collect { SignalLine.read(it) } == names.collect {

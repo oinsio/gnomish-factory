@@ -35,7 +35,7 @@ class StageSignalAnswerSpec extends Specification {
     static final ToolTrace TRACE = new ToolTrace(KEY, [])
     static final TaskContext CONTEXT = new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
     static final VerdictAnswer.Result RESULT = new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('no test', 'Foo.java:3', null),
-    FindingFingerprint.of('no-test', 'Foo.java', null))
+    FindingFingerprint.of(Optional.of('no-test'), Optional.of('Foo.java'), Optional.empty()))
     static final Verdict FAIL = new Verdict.Fail([
         new Finding('report missing', null, null)
     ])
@@ -50,11 +50,11 @@ class StageSignalAnswerSpec extends Specification {
         new StageDefinition('review', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
         'instructions.md', [
             VerifyChecks.builtin('files_exist', [:])
-        ], new AutonomyLimits(3), AdvancementMode.AUTO, false, null, rules, null)
+        ], new AutonomyLimits(3), AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 
     static TransitionRule rule(String signal, SignalSource source) {
-        new TransitionRule(new Signal(signal), 'review', [source] as Set, null, null)
+        new TransitionRule(new Signal(signal), 'review', [source] as Set, OptionalInt.empty(), Optional.empty())
     }
 
     /** The stage itself may give needs-revision; replan is the arbiter's. */

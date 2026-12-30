@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -109,8 +110,8 @@ final class StageDefinitionMapper {
                     new Signal(signal),
                     PipelineMapper.orEmpty(rule.target()),
                     mapSources(rule.by()),
-                    limit,
-                    rule.option()));
+                    PipelineMapper.declared(limit),
+                    Optional.ofNullable(rule.option())));
         }
         return rules;
     }
@@ -143,9 +144,9 @@ final class StageDefinitionMapper {
      * The exit of a main-line stage (FR2 of add-signal-transitions): always none, since its exit is
      * the next stage of the main line; a declared {@code exit:} is a located error.
      *
-     * @return {@code null}, the main-line stage's declared exit
+     * @return empty, the main-line stage's declared exit
      */
-    static @Nullable StageExit mainLineExit(
+    static Optional<StageExit> mainLineExit(
             String manifest, String stage, @Nullable String exit, List<ConfigError> errors) {
         if (exit != null) {
             errors.add(new ConfigError(
@@ -154,25 +155,25 @@ final class StageDefinitionMapper {
                     "main-line stage '%s' declares an exit; its exit is the next stage of 'stages' or the end, so remove 'exit' or list the stage under 'side'"
                             .formatted(stage)));
         }
-        return null;
+        return Optional.empty();
     }
 
     /**
      * The exit of a side stage (FR2 of add-signal-transitions), through its one reader {@link
      * StageExit#fromWire}; an absent or blank {@code exit:} is a located error.
      *
-     * @return the declared exit, or {@code null} when the stage declares none (then reported)
+     * @return the declared exit; empty when the stage declares none (then reported)
      */
-    static @Nullable StageExit sideExit(
+    static Optional<StageExit> sideExit(
             String manifest, String stage, @Nullable String exit, List<ConfigError> errors) {
         if (exit == null || exit.isBlank()) {
             errors.add(new ConfigError(
                     manifest,
                     EXIT,
                     "side stage '%s' declares no exit; declare 'exit: <stage>' or 'exit: end'".formatted(stage)));
-            return null;
+            return Optional.empty();
         }
-        return StageExit.fromWire(exit);
+        return Optional.of(StageExit.fromWire(exit));
     }
 
     /**

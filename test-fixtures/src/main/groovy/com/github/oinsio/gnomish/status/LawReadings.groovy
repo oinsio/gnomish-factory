@@ -82,6 +82,6 @@ final class LawReadings {
         new TransitionRule(signal, 'implement', [
             SignalSource.STAGE,
             SignalSource.HUMAN
-        ] as Set, null, null)
+        ] as Set, OptionalInt.empty(), Optional.empty())
     }
 }

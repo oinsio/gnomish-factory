@@ -36,7 +36,7 @@ class ArbiterLawOptionSpec extends ArbiterLawOptionSpecBase {
         def decision = arbiter.recorded[0].decision as Decision
         arbiter.recorded.size() == 1
         decision.body() == OPTION + '\n\nRationale: rule 1'
-        decision.signal() == PLAN_INVALID
+        decision.signal() == Optional.of(PLAN_INVALID)
         decision.answers().options() == new ConsultOptions(GNOMES, [LAW_OPTION])
 
         and: 'the write that records it opens the signalled visit at the target and raises the counts'
@@ -76,7 +76,7 @@ class ArbiterLawOptionSpec extends ArbiterLawOptionSpecBase {
         outcome instanceof TaskOutcome.Completed
         def decision = arbiter.recorded[0].decision as Decision
         decision.body() == 'keep it\n\nRationale: rule 1'
-        decision.signal() == null
+        decision.signal() == Optional.empty()
         decision.answers().options().law() == [LAW_OPTION]
 
         and:
@@ -175,7 +175,7 @@ class ArbiterLawOptionSpec extends ArbiterLawOptionSpecBase {
         and: 'the decision is recorded, once, and the outcome carries it'
         arbiter.recorded.size() == 1
         outcome.finalContext().decisions() == [arbiter.recorded[0].decision]
-        (arbiter.recorded[0].decision as Decision).signal() == PLAN_INVALID
+        (arbiter.recorded[0].decision as Decision).signal() == Optional.of(PLAN_INVALID)
 
         and: 'the task stands where it asked, its counts and its rounds held, the refusal recorded with the decision'
         def state = outcome.finalState()

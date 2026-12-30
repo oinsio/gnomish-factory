@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -35,7 +34,7 @@ final class RepeatedFindings {
     static List<VerdictAnswer.Result> of(
             TransitionCounts counts, RuleRef rule, List<VerdictAnswer.Result> inHand, int firings) {
         var earlier = counts.sinceHumanAct().stream()
-                .filter(taken -> Objects.requireNonNull(taken.reason()).rule().equals(rule))
+                .filter(taken -> taken.openedBySignal().orElseThrow().rule().equals(rule))
                 .toList();
         int first = earlier.size() - (firings - 1);
         if (first < 0) {

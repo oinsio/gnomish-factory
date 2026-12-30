@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -88,7 +89,7 @@ final class HttpResults {
                 UntrustedText.manifest(finding.message()),
                 location == null ? null : UntrustedText.manifest(location),
                 null,
-                null,
+                Optional.empty(),
                 details == null || details.isBlank() ? null : UntrustedText.manifest(details));
     }
 

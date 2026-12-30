@@ -86,7 +86,7 @@ class LawOptionWireSpec extends Specification {
     }
 
     private static Decision decision(Signal signal, ConsultOptions options = OPTIONS) {
-        new Decision('Return the plan', 'build', 'claude', AT, new EscalationReport.DecisionNeeded(QUESTION, options), DecisionScope.TASK, null, signal)
+        new Decision('Return the plan', 'build', 'claude', AT, new EscalationReport.DecisionNeeded(QUESTION, options), DecisionScope.TASK, null, Optional.ofNullable(signal))
     }
 
     private static JsonNode stopNode(JsonNode state) {

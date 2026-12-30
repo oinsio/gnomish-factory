@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.domain.pipeline;
 
-import org.jspecify.annotations.Nullable;
+import java.util.OptionalInt;
 
 /**
  * The two configured transition limits of a pipeline (glossary "Rule limit", "Task limit"; design
@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Inert data like {@link AutonomyLimits}: that each resolved limit is at least 1 is judged at
  * load as a located {@link ConfigError}, never by a throwing constructor.
  *
- * <p>Implements FR7 of add-signal-transitions.
+ * <p>Implements FR7, NFR-C1 of add-signal-transitions.
  *
  * @param ruleLimit the limit of a rule that declares none of its own, from {@code
  *     autonomy.transitionRuleLimit}
@@ -32,12 +32,11 @@ public record TransitionLimits(int ruleLimit, int taskLimit) {
     /**
      * The limits {@code config.yaml} configures, each defaulted on its own when absent.
      *
-     * @param ruleLimit the declared {@code autonomy.transitionRuleLimit}, or {@code null} when absent
-     * @param taskLimit the declared {@code autonomy.transitionTaskLimit}, or {@code null} when absent
+     * @param ruleLimit the declared {@code autonomy.transitionRuleLimit}; empty when absent
+     * @param taskLimit the declared {@code autonomy.transitionTaskLimit}; empty when absent
      */
-    public static TransitionLimits resolve(@Nullable Integer ruleLimit, @Nullable Integer taskLimit) {
-        return new TransitionLimits(
-                ruleLimit != null ? ruleLimit : DEFAULT_RULE_LIMIT, taskLimit != null ? taskLimit : DEFAULT_TASK_LIMIT);
+    public static TransitionLimits resolve(OptionalInt ruleLimit, OptionalInt taskLimit) {
+        return new TransitionLimits(ruleLimit.orElse(DEFAULT_RULE_LIMIT), taskLimit.orElse(DEFAULT_TASK_LIMIT));
     }
 
     /**
@@ -45,7 +44,6 @@ public record TransitionLimits(int ruleLimit, int taskLimit) {
      * #ruleLimit()}.
      */
     public int ruleLimitFor(TransitionRule rule) {
-        Integer own = rule.limit();
-        return own != null ? own : ruleLimit;
+        return rule.limit().orElse(ruleLimit);
     }
 }

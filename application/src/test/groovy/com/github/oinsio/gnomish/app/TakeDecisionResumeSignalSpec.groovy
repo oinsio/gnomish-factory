@@ -34,7 +34,7 @@ class TakeDecisionResumeSignalSpec extends Specification implements RunChainFake
         def report = new EscalationReport.AttemptsExhausted(3)
         def parked = StartStates.at('build')
         def branch = LoadedBranchFixtures.host(LoadedBranchFixtures.documents(new RecordedOutcome.Escalated(report), report))
-        def decision = new Decision('the reply', 'build', 'tracker', Instant.EPOCH, null, DecisionScope.TASK, null, signal)
+        def decision = new Decision('the reply', 'build', 'tracker', Instant.EPOCH, null, DecisionScope.TASK, null, Optional.ofNullable(signal))
         tracker.collectDecisions(REF) >> [
             new HumanReply('the reply', Instant.EPOCH)
         ]

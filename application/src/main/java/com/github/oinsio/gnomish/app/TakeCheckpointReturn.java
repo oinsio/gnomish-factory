@@ -93,8 +93,7 @@ record TakeCheckpointReturn<B extends ResumedBranch>(ResumeMechanics<B> mechanic
             TakeOrder order, TaskState finalState, String gate, GateReplyRefusedException refused) {
         ParkReason reason =
                 refused.mismatch().map(TakeOutcomeMapper::parkReason).orElse(ParkReason.CHECKPOINT);
-        String signals =
-                TransitionStoppedRender.signalLines(order.run().definition().findStage(gate));
+        String signals = TransitionStoppedRender.signalLines(order.run().definition(), gate);
         String report = report(gate, refused, signals);
         order.tracker().park(order.ref(), reason, report);
         return new TakeResult.AwaitingHuman(finalState, reason, report);

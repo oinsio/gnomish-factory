@@ -41,7 +41,7 @@ class TransitionCountIdentitySpec extends SignalledFlowSpecBase implements TakeK
         def recorded = stateAt(REGISTER)
         recorded.position() == new Position.AtStage('revise')
         recorded.attempts().last().result() == AttemptRecord.Result.PASSED
-        recorded.visit() == new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(BY_STAGE, SignalSource.STAGE))
+        recorded.visit() == new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(new EntryReason(BY_STAGE, SignalSource.STAGE)))
         recorded.transitions().ofRule(BY_STAGE) == 1
         recorded.transitions().task() == 1
 
@@ -119,7 +119,7 @@ class TransitionCountIdentitySpec extends SignalledFlowSpecBase implements TakeK
         TransitionCountReadings.counted(killed) == counts
         counts.perRule.values() as List == [1]
         counts.lifetime == 1
-        counts.visit.reason().source() == source
+        counts.visit.reason().get().source() == source
 
         where:
         [

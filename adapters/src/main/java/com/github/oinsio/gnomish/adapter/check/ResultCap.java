@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 /**
@@ -75,7 +76,7 @@ final class ResultCap {
                         UntrustedText.factory(moreResults(results.size() - listed)),
                         null,
                         null,
-                        null,
+                        Optional.empty(),
                         null),
                 null));
         return capped;

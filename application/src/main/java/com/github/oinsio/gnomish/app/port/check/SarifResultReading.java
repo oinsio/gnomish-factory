@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.executorcontract.SarifResult;
 import com.github.oinsio.gnomish.executorcontract.SarifRun;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -56,7 +57,10 @@ public final class SarifResultReading {
         return new VerdictAnswer.Result(
                 level,
                 new Finding(result.message().raw(), location, rawOrNull(result.details())),
-                FindingFingerprint.of(rawOrNull(result.ruleId()), rawOrNull(uri), rawOrNull(result.symbol())));
+                FindingFingerprint.of(
+                        Optional.ofNullable(result.ruleId()).map(UntrustedText::raw),
+                        Optional.ofNullable(uri).map(UntrustedText::raw),
+                        result.symbol().map(UntrustedText::raw)));
     }
 
     /**

@@ -142,7 +142,7 @@ class TakeCheckpointReturnSpec extends Specification implements RunChainFakes {
     new EscalationReport.PipelineMismatch(new MismatchCause.RuleGone(new RuleRef('build', new Signal('needs-revision'))))
 
     private static final PipelineDefinition REDO =
-    CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(new Signal('redo'), 'build', [SignalSource.HUMAN] as Set, null, null))
+    CheckpointMechanicsFixtures.gatedPipeline(new TransitionRule(new Signal('redo'), 'build', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty()))
 
     private TakeCheckpointReturn<ResumeBootstrap> returning() {
         new TakeCheckpointReturn<ResumeBootstrap>(mechanics)

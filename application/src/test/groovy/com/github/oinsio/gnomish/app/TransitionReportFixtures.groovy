@@ -52,7 +52,7 @@ final class TransitionReportFixtures {
     }
 
     static PipelineDefinition law(String gate = 'review', String signal = 'changes-needed', String target = 'fix-code') {
-        def rule = new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, null, null)
+        def rule = new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
         new PipelineDefinition('1', new AutonomyLimits(3), [
             stage('implement'),
             stage(gate, AdvancementMode.MANUAL, [rule]),
@@ -62,14 +62,14 @@ final class TransitionReportFixtures {
 
     private static StageDefinition stage(String name, AdvancementMode mode = AdvancementMode.AUTO, List<TransitionRule> rules = []) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
-        'instructions.md', [], new AutonomyLimits(3), mode, false, null, rules, null)
+        'instructions.md', [], new AutonomyLimits(3), mode, false, null, rules, Optional.empty())
     }
 
     /** {@code count} transitions of {@code gate}'s rule since the last human act, {@code lifetime} over the task's life. */
     static TransitionCounts taken(int count, int lifetime = count, String gate = 'review', String signal = 'changes-needed') {
         def reason = new EntryReason(new RuleRef(gate, new Signal(signal)), SignalSource.STAGE)
         TransitionCounts.recorded((0..<count).collect {
-            new StageVisit(3 + 2 * it, VisitOpening.SIGNALLED, reason)
+            new StageVisit(3 + 2 * it, VisitOpening.SIGNALLED, Optional.of(reason))
         }, lifetime)
     }
 

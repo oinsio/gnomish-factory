@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.executorcontract.SarifRun;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +53,7 @@ public final class ReplyFindings {
                     UntrustedText.agent(finding.path("message").asText()),
                     named(finding.path("file").asText()),
                     null,
-                    named(finding.path("symbol").asText()),
+                    Optional.ofNullable(named(finding.path("symbol").asText())),
                     null));
         }
         return results;
@@ -70,7 +71,7 @@ public final class ReplyFindings {
 
     /** A result of {@code level} that says {@code message} and names no rule and no place. */
     static SarifResult result(SarifLevel level, UntrustedText message) {
-        return new SarifResult(null, level, message, null, null, null, null);
+        return new SarifResult(null, level, message, null, null, Optional.empty(), null);
     }
 
     /**

@@ -52,11 +52,11 @@ class AdvancementSignalSpec extends Specification {
 
     static StageDefinition stage(String name, AdvancementMode mode, List<TransitionRule> rules = [], StageExit exit = null) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
-        'instructions.md', [], LIMITS, mode, false, null, rules, exit)
+        'instructions.md', [], LIMITS, mode, false, null, rules, Optional.ofNullable(exit))
     }
 
     static TransitionRule rule(Signal signal, String target, Set<SignalSource> sources, Integer limit = null) {
-        new TransitionRule(signal, target, sources, limit, sources.contains(SignalSource.ARBITER) ? 'choose ' + signal.name() : null)
+        new TransitionRule(signal, target, sources, limit == null ? OptionalInt.empty() : OptionalInt.of(limit), sources.contains(SignalSource.ARBITER) ? Optional.of('choose ' + signal.name()) : Optional.empty())
     }
 
     /**
@@ -127,7 +127,7 @@ class AdvancementSignalSpec extends Specification {
     }
 
     static Decision decision(Signal signal) {
-        new Decision('do it', null, 'alice', null, null, DecisionScope.TASK, null, signal)
+        new Decision('do it', null, 'alice', null, null, DecisionScope.TASK, null, Optional.ofNullable(signal))
     }
 
     static AttemptRecord passed() {
@@ -184,7 +184,7 @@ class AdvancementSignalSpec extends Specification {
 
         then:
         next.position() == new Position.AtStage('implement')
-        next.visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.STAGE))
+        next.visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVIEW_REVISION, SignalSource.STAGE)))
         next.transitions() == counts(REVIEW_REVISION, 5, 10)
     }
 
@@ -287,7 +287,7 @@ class AdvancementSignalSpec extends Specification {
         then:
         run.context() == CONTEXT.withDecision(decision(REPLAN))
         run.state().position() == new Position.AtStage('plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER), OptionalInt.of(1))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER)), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded(earlier.sinceHumanAct() + [run.state().visit()], 4)
         run.state().transitions().perRule() == [(REVIEW_REVISION): 3, (REVIEW_REPLAN): 1]
     }
@@ -331,7 +331,7 @@ class AdvancementSignalSpec extends Specification {
         then:
         run.outcome() == null
         run.state().position() == new Position.AtStage('implement')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.HUMAN), OptionalInt.of(1))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVIEW_REVISION, SignalSource.HUMAN)), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded([run.state().visit()], 9)
     }
 
@@ -401,7 +401,7 @@ class AdvancementSignalSpec extends Specification {
         run.context() == CONTEXT.withDecision(decision(PLAN_INVALID))
         run.outcome() == null
         run.state().position() == new Position.AtStage('revise-plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(1))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN)), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded([run.state().visit()], 16)
     }
 

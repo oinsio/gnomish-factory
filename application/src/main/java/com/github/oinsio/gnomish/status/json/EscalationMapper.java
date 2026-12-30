@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.domain.engine.RuleRef;
 import com.github.oinsio.gnomish.domain.engine.StageVisit;
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
-import java.util.Objects;
 
 /**
  * Maps the domain's {@link EscalationReport} sealed variants into {@link
@@ -127,8 +126,7 @@ final class EscalationMapper {
      * entry reason names — present on every visit a signal opened, which each transition is.
      */
     private static EscalationDto.Transition transition(StageVisit opened) {
-        EntryReason reason = Objects.requireNonNull(
-                opened.reason(), "EscalationMapper: a stopped transition's visit carries no entry reason");
+        EntryReason reason = opened.openedBySignal().orElseThrow();
         RuleRef rule = reason.rule();
         return new EscalationDto.Transition(
                 opened.number(),

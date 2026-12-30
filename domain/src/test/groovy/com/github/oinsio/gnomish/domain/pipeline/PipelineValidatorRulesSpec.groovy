@@ -159,7 +159,7 @@ class PipelineValidatorRulesSpec extends Specification {
                     new ArtifactOutput(it)
                 }, executor,
                 "stages/$name/instructions.md", verify, new AutonomyLimits(3), AdvancementMode.AUTO,
-                false, null, rules, exit)
+                false, null, rules, Optional.ofNullable(exit))
     }
 
     private static StageDefinition plan() {
@@ -175,12 +175,12 @@ class PipelineValidatorRulesSpec extends Specification {
     }
 
     private static TransitionRule rule(String signal, String target) {
-        new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, null, null)
+        new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
     }
 
     /** A rule for an arbiter; no stage here declares one. */
     private static TransitionRule forArbiter(String signal, String target) {
-        new TransitionRule(new Signal(signal), target, [SignalSource.ARBITER] as Set, null, 'again')
+        new TransitionRule(new Signal(signal), target, [SignalSource.ARBITER] as Set, OptionalInt.empty(), Optional.of('again'))
     }
 
     /** FR3 of add-signal-transitions: a rule whose target is in neither list. */

@@ -129,7 +129,7 @@ final class ContainerResumeOutcomes {
      * nothing lands: the engine ends the run as the mismatch, and the output says that the decision was
      * not recorded (FR15 of add-signal-transitions, {@link PauseContinuation}).
      *
-     * @param decision the operator's {@code --decision}, or {@code null} when none was given
+     * @param decision the operator's {@code --decision}, or empty when none was given
      * @throws GateReplyRefusedException when the decision's signal line gives no signal; nothing was
      *     written, and no box was touched
      */
@@ -139,14 +139,13 @@ final class ContainerResumeOutcomes {
             RunOrder order,
             TaskRecord taskJson,
             TaskState state,
-            @Nullable String decision) {
+            Optional<String> decision) {
         PauseContinuation pause = CheckpointApproval.continuePause(
                 support.taskRepository(),
                 taskJson.run(state),
                 order.definition(),
-                Optional.ofNullable(decision)
-                        .map(text -> GateReply.fromOperator(
-                                text, runner.assembly.timeEquipment().clock().instant())));
+                decision.map(text -> GateReply.fromOperator(
+                        text, runner.assembly.timeEquipment().clock().instant())));
         TaskRun run = pause.run();
         pause.drive(runner.assembly.dialogConsole(), () -> {
             PendingVerification pending = ContainerResumePreparation.prepare(

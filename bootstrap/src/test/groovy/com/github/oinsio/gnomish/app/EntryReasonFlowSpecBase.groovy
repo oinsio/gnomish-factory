@@ -36,11 +36,11 @@ abstract class EntryReasonFlowSpecBase extends ProviderHoldResumeSpecBase {
 
     protected static StageDefinition stage(String name, List<TransitionRule> rules = [], DecisionsSection decisions = null, List checks = []) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:], Sandbox.none(), 'acme'),
-        'instructions.md', checks, new AutonomyLimits(2), AdvancementMode.AUTO, false, decisions, rules, null)
+        'instructions.md', checks, new AutonomyLimits(2), AdvancementMode.AUTO, false, decisions, rules, Optional.empty())
     }
 
     protected static Decision said(String stage, String body, DecisionScope scope, Signal signal = null) {
-        new Decision(body, stage, 'someone', null, null, scope, null, signal)
+        new Decision(body, stage, 'someone', null, null, scope, null, Optional.ofNullable(signal))
     }
 
     protected void applied(String medium, RunCommand command) {

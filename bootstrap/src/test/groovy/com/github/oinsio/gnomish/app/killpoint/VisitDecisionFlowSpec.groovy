@@ -41,7 +41,7 @@ class VisitDecisionFlowSpec extends Specification implements TakeKillPointWorlds
                 new TransitionRule(AGAIN, 'build', [
                     SignalSource.ARBITER,
                     SignalSource.HUMAN
-                ] as Set, 1, 'do it again')
+                ] as Set, OptionalInt.of(1), Optional.of('do it again'))
             ], null)
         ], null, [], [], [], TransitionLimits.DEFAULTS)
     }
@@ -108,7 +108,7 @@ class VisitDecisionFlowSpec extends Specification implements TakeKillPointWorlds
     }
 
     private static Decision decision(String body, Signal signal) {
-        new Decision(body, 'build', 'someone', null, null, DecisionScope.TASK, null, signal)
+        new Decision(body, 'build', 'someone', null, null, DecisionScope.TASK, null, Optional.ofNullable(signal))
     }
 
     /** The visit at origin's tip: how it was opened, whose signal explains it, and which decision of the same commit gave it. */
@@ -116,7 +116,7 @@ class VisitDecisionFlowSpec extends Specification implements TakeKillPointWorlds
         def tip = history.tip()
         def visit = history.state(tip).visit()
         assert visit.opening() == opening
-        assert visit.reason() == new EntryReason(RULE, source)
+        assert visit.reason() == Optional.of(new EntryReason(RULE, source))
         assert visit.decision() == OptionalInt.of(number)
         assert history.decisionBodies(tip)[number - 1] == body
         true

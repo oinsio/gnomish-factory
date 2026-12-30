@@ -39,7 +39,7 @@ class TaskStateRefusedTransitionSpec extends Specification {
     // Row 14: the round and the refusal of its signal are one value, so one commit records both.
     def "FR7: a passing round whose signal a spent limit refuses is recorded with the refusal and #findings.size() findings, and nothing moves"() {
         given: 'the rule fired once already, which is its limit'
-        def taken = new StageVisit(3, VisitOpening.SIGNALLED, BY_ROUND.reason())
+        def taken = new StageVisit(3, VisitOpening.SIGNALLED, Optional.of(BY_ROUND.reason()))
         def before = new TaskState(new Position.AtStage('implement'), new StageVisit(4, VisitOpening.ADVANCED), 1, [round(4)],
         UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 2, TransitionCounts.recorded([taken], 1), Optional.empty(), recorded)
         def signal = BY_ROUND.reason().rule().signal()

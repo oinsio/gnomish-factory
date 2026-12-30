@@ -23,7 +23,7 @@ class TransitionStoppedReportSpec extends Specification {
     }
 
     static TaskState at(TransitionCounts counts) {
-        new TaskState(new Position.AtStage('review'), new StageVisit(8, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.STAGE)),
+        new TaskState(new Position.AtStage('review'), new StageVisit(8, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVIEW_REVISION, SignalSource.STAGE))),
                 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, counts)
     }
 
@@ -47,12 +47,12 @@ class TransitionStoppedReportSpec extends Specification {
         report.reason() == reason
         report.limit() == value
         report.transitions()*.number() == [3, 5, 8]
-        report.transitions()*.reason()*.rule() == [
+        report.transitions()*.reason()*.get()*.rule() == [
             REVIEW_REVISION,
             REVIEW_REPLAN,
             REVIEW_REVISION
         ]
-        report.transitions()*.reason()*.source() == [
+        report.transitions()*.reason()*.get()*.source() == [
             SignalSource.STAGE,
             SignalSource.ARBITER,
             SignalSource.STAGE

@@ -45,14 +45,13 @@ final class ArbiterOptionRule {
                 if (stage.decisions() == null && rule.sources().contains(SignalSource.ARBITER)) {
                     errors.add(noArbiter(stage, rule.signal()));
                 }
-                String option = rule.option();
-                if (option != null) {
+                rule.option().ifPresent(option -> {
                     Signal first =
                             offeredBy.putIfAbsent(UntrustedText.manifest(option).forConsole(), rule.signal());
                     if (first != null) {
                         errors.add(sameOption(stage, rule.signal(), first));
                     }
-                }
+                });
             }
         }
         return List.copyOf(errors);

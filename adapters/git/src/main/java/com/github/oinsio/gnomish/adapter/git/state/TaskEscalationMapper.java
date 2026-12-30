@@ -8,7 +8,6 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
 import com.github.oinsio.gnomish.domain.engine.RuleRef;
 import com.github.oinsio.gnomish.domain.engine.StageVisit;
-import com.github.oinsio.gnomish.domain.engine.VisitOpening;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
@@ -213,7 +212,7 @@ final class TaskEscalationMapper {
     /** One transition of a stopped report: a visit, refused unless a signal opened it. */
     private static StageVisit transition(StateVisitDto dto, String field) {
         StageVisit visit = StateVisitMapper.fromDto(dto, TASK_FILE, field);
-        if (visit.opening() != VisitOpening.SIGNALLED) {
+        if (visit.openedBySignal().isEmpty()) {
             throw new MalformedStateFileException(TASK_FILE, field + " is not a visit a signal opened");
         }
         return visit;

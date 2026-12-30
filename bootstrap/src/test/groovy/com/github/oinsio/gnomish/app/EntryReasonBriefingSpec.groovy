@@ -83,7 +83,7 @@ class EntryReasonBriefingSpec extends EntryReasonFlowSpecBase {
             'the changelog is not updated'
         ]
         recorded[0]*.fingerprint() == [
-            FindingFingerprint.of('missing-null-check', 'src/Foo.java', 'Foo.load'),
+            FindingFingerprint.of(Optional.of('missing-null-check'), Optional.of('src/Foo.java'), Optional.of('Foo.load')),
             Optional.empty()
         ]
 
@@ -191,7 +191,7 @@ class EntryReasonBriefingSpec extends EntryReasonFlowSpecBase {
 
     private static StageDefinition review() {
         stage('review', [
-            new TransitionRule(NEEDS_REVISION, 'implement', [SignalSource.STAGE] as Set, null, null)
+            new TransitionRule(NEEDS_REVISION, 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
         ])
     }
 

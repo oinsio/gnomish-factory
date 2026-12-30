@@ -17,7 +17,7 @@ final class SignalledVisits {
 
     /** The visit {@code number}, opened by {@code source}'s signal for {@code rule}; {@code decision} is ignored for a round's. */
     static StageVisit opened(int number, RuleRef rule, SignalSource source, int decision = 1) {
-        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(rule, source),
+        new StageVisit(number, VisitOpening.SIGNALLED, Optional.of(new EntryReason(rule, source)),
                 source.givenByDecision() ? OptionalInt.of(decision) : OptionalInt.empty())
     }
 }

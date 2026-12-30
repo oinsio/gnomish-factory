@@ -32,7 +32,7 @@ class CheckpointApprovalReplySpec extends Specification {
 
     private static final Instant AT = Instant.EPOCH.plusSeconds(60)
     private static final def LAW = CheckpointMechanicsFixtures.gatedPipeline(
-    new TransitionRule(new Signal('needs-revision'), 'build', [SignalSource.HUMAN] as Set, null, null))
+    new TransitionRule(new Signal('needs-revision'), 'build', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty()))
 
     def "row 21: a plain reply by #operation is recorded by the write that approves the gate, as #author gave it"() {
         given:

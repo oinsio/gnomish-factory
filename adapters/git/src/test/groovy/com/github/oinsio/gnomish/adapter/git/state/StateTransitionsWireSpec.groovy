@@ -56,7 +56,7 @@ class StateTransitionsWireSpec extends Specification {
 
     private static StageDefinition stage(String name, List<TransitionRule> rules = []) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
-        'instructions.md', [], LIMITS, AdvancementMode.AUTO, false, null, rules, null)
+        'instructions.md', [], LIMITS, AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 
     /** implement → review; review gives needs-revision back to implement, from any source. */
@@ -67,7 +67,7 @@ class StateTransitionsWireSpec extends Specification {
                 SignalSource.STAGE,
                 SignalSource.ARBITER,
                 SignalSource.HUMAN
-            ] as Set, null, 'revise')
+            ] as Set, OptionalInt.empty(), Optional.of('revise'))
         ])
     ])
 
@@ -244,7 +244,7 @@ class StateTransitionsWireSpec extends Specification {
         state.transitions().lifetime() == 0
         state.transitions().perRule().isEmpty()
         state.pendingSignal().isEmpty()
-        state.visit().reason() == null
+        state.visit().reason().isEmpty()
     }
 
     // NFR-R3: no transitions, no reason, no pending signal — none of the three fields is written
@@ -283,7 +283,7 @@ class StateTransitionsWireSpec extends Specification {
         json.get('visit').get('reason').get('source').textValue() == word
         json.get('transitions').get('sinceHumanAct').get(0).get('reason').get('source').textValue() == word
         read(written) == state
-        read(written).visit().reason().source() == source
+        read(written).visit().reason().get().source() == source
 
         where:
         source << SignalSource.values().toList()

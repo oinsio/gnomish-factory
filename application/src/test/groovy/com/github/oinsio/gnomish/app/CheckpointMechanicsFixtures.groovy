@@ -67,6 +67,6 @@ final class CheckpointMechanicsFixtures {
 
     private static StageDefinition stage(String name, AdvancementMode mode, List<TransitionRule> rules = []) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
-        'instructions.md', [], new AutonomyLimits(1), mode, false, null, rules, null)
+        'instructions.md', [], new AutonomyLimits(1), mode, false, null, rules, Optional.empty())
     }
 }

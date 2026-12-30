@@ -154,7 +154,7 @@ public final class TransitionCounts {
     }
 
     private static void requireSignalled(StageVisit opened) {
-        if (opened.opening() != VisitOpening.SIGNALLED) {
+        if (opened.openedBySignal().isEmpty()) {
             throw new IllegalArgumentException(
                     "TransitionCounts: a transition opens a signalled visit, not one opened " + opened.opening());
         }
@@ -163,7 +163,7 @@ public final class TransitionCounts {
     private static Map<RuleRef, Integer> countedPerRule(List<StageVisit> transitions) {
         var counted = new LinkedHashMap<RuleRef, Integer>();
         for (StageVisit opened : transitions) {
-            counted.merge(Objects.requireNonNull(opened.reason()).rule(), 1, Integer::sum);
+            counted.merge(opened.openedBySignal().orElseThrow().rule(), 1, Integer::sum);
         }
         return Collections.unmodifiableMap(counted);
     }

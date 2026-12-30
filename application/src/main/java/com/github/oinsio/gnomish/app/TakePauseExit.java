@@ -137,8 +137,7 @@ final class TakePauseExit {
                 state,
                 new StatusLawReading.OfRun(order.run().definition()),
                 recorded);
-        String signals =
-                TransitionStoppedRender.signalLines(order.run().definition().findStage(paused.passedStage()));
+        String signals = TransitionStoppedRender.signalLines(order.run().definition(), paused.passedStage());
         String trailer = "\nBranch: " + branchName + "\n\n" + checkpoint + "\n"
                 + (signals.isEmpty() ? "" : signals + "\n") + CHECKPOINT_RETURN_PATH;
         // The delivery note is a part of the fit, after the return path (D16 as amended 2026-12-07 of

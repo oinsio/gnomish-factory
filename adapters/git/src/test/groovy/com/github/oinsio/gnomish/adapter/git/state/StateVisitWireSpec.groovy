@@ -57,7 +57,7 @@ class StateVisitWireSpec extends Specification {
 
     /** A visit numbered {@code number} opened by {@code opening}, a signalled one with its reason. */
     private static StageVisit visit(int number, VisitOpening opening) {
-        opening == VisitOpening.SIGNALLED ? new StageVisit(number, opening, SIGNALLED_BY) : new StageVisit(number, opening)
+        opening == VisitOpening.SIGNALLED ? new StageVisit(number, opening, Optional.of(SIGNALLED_BY)) : new StageVisit(number, opening)
     }
 
     private static AttemptRecord round(int n, AttemptRecord.Result result) {

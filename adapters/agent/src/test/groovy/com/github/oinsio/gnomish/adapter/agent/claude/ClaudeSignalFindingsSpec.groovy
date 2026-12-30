@@ -91,7 +91,7 @@ class ClaudeSignalFindingsSpec extends Specification {
         then:
         rounds*.finding()*.message().toSet().size() == 2
         rounds*.fingerprint().toSet() == [
-            FindingFingerprint.of('missing-null-check', 'src/Foo.java', 'Foo.load')
+            FindingFingerprint.of(Optional.of('missing-null-check'), Optional.of('src/Foo.java'), Optional.of('Foo.load'))
         ] as Set
         rounds[0].fingerprint().isPresent()
     }
@@ -105,7 +105,7 @@ class ClaudeSignalFindingsSpec extends Specification {
             result.ruleId(),
             result.message(),
             result.uri(),
-            result.symbol()
+            result.symbol().orElseThrow()
         ]*.provenance().toSet() == [Provenance.AGENT] as Set
     }
 

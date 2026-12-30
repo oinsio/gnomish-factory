@@ -14,7 +14,7 @@ final class SignalFindings {
     /** A finding that names its rule, its place and its details, so it has a fingerprint. */
     static final VerdictAnswer.Result BLOCKING = new VerdictAnswer.Result(ResultLevel.ERROR,
     new Finding('load may answer null', 'src/Foo.java:12', 'seen when the cache is cold'),
-    FindingFingerprint.of('missing-null-check', 'src/Foo.java', 'Foo.load'))
+    FindingFingerprint.of(Optional.of('missing-null-check'), Optional.of('src/Foo.java'), Optional.of('Foo.load')))
 
     /** A finding that names no rule and no place, so it has none. */
     static final VerdictAnswer.Result PLAIN = new VerdictAnswer.Result(ResultLevel.NOTE,

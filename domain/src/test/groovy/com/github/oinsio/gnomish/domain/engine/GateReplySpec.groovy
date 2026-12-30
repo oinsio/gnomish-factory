@@ -30,7 +30,7 @@ class GateReplySpec extends Specification {
     new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [EARLIER])
     private static final PendingSignal PENDING = new PendingSignal(PLAN_INVALID, SignalSource.STAGE, [])
     private static final TransitionCounts SPENT = TransitionCounts.recorded([
-        new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.STAGE))
+        new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(new EntryReason(GATE_PLAN_INVALID, SignalSource.STAGE)))
     ], 9)
 
     private static TaskRun gated(Optional<PendingSignal> pending = Optional.empty(), RecordedOutcome outcome = new RecordedOutcome.Paused('review-plan')) {
@@ -69,7 +69,7 @@ class GateReplySpec extends Specification {
         where:
         what | pending || stage | visit | counted
         'to the stage exit' | Optional.empty() || 'implement' | new StageVisit(5, VisitOpening.APPROVED) | 0
-        'to the pending rule' | Optional.of(PENDING) || 'revise-plan' | new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.STAGE)) | 1
+        'to the pending rule' | Optional.of(PENDING) || 'revise-plan' | new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(GATE_PLAN_INVALID, SignalSource.STAGE))) | 1
     }
 
     // Scenario: pipeline/stage-transitions / A reply at a gate with a signal line routes the task
@@ -78,9 +78,9 @@ class GateReplySpec extends Specification {
         def run = (returned(gated(pending), 'Signal: plan-invalid\nThe plan misses the index.') as RunChange.Applied).run()
 
         then:
-        run.context().decisions().last().signal() == PLAN_INVALID
+        run.context().decisions().last().signal() == Optional.of(PLAN_INVALID)
         run.state().position() == new Position.AtStage('revise-plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(2))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN)), OptionalInt.of(2))
         run.state().transitions().task() == 1
         run.state().pendingSignal().isEmpty()
 
@@ -141,7 +141,7 @@ class GateReplySpec extends Specification {
 
     def "a signal the law gives a human nowhere at this gate is refused also when the decision is stated to carry it"() {
         given: 'a decision built against another law than the one the command carries'
-        def foreign = new DecisionBuilder.Answer(new Decision('Signal: gone', 'review-plan', 'tracker', AT, null, DecisionScope.TASK, null, new Signal('gone')), Optional.empty())
+        def foreign = new DecisionBuilder.Answer(new Decision('Signal: gone', 'review-plan', 'tracker', AT, null, DecisionScope.TASK, null, Optional.of(new Signal('gone'))), Optional.empty())
 
         expect:
         gated().handle(new RunCommand.ReturnWithReply(foreign, LAW)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)

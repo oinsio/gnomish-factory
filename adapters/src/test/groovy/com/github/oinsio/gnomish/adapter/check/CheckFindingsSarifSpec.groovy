@@ -57,7 +57,7 @@ class CheckFindingsSarifSpec extends Specification {
         ]
         results*.sarif()*.ruleId()*.forLog() == ['r1', null]
         results.collect { SarifResultReading.toDomain(it.asSarif()) } == [
-            new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('n', null, null), FindingFingerprint.of('r1', null, null)),
+            new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('n', null, null), FindingFingerprint.of(Optional.of('r1'), Optional.empty(), Optional.empty())),
             new VerdictAnswer.Result(ResultLevel.WARNING, new Finding('w', 'src/B.java', null), Optional.empty())
         ]
         logs.list.every { it.level != Level.WARN }

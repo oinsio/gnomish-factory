@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.status;
 
-import com.github.oinsio.gnomish.domain.engine.EntryReason;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RuleRef;
 import com.github.oinsio.gnomish.domain.engine.StageVisit;
@@ -25,11 +24,11 @@ final class StandingLines {
      * return or a decision opened keeps the reason, and the line says how the stage was entered.
      */
     static String visit(StageVisit visit, ReportPlane plane) {
-        EntryReason reason = visit.reason();
-        String by = reason == null
-                ? ""
-                : (visit.openedBySignal().isPresent() ? " by " : "; stage entered by ") + rule(reason.rule(), plane)
-                        + ", signal from the " + reason.source().wire();
+        String by = visit.reason()
+                .map(reason -> (visit.openedBySignal().isPresent() ? " by " : "; stage entered by ")
+                        + rule(reason.rule(), plane)
+                        + ", signal from the " + reason.source().wire())
+                .orElse("");
         return "Visit: " + visit.number() + " (opened " + visit.opening().wire() + by + ")\n";
     }
 

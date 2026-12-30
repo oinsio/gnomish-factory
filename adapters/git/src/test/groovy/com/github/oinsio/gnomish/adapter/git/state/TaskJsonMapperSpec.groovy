@@ -204,7 +204,7 @@ class TaskJsonMapperSpec extends Specification {
         new EscalationReport.CannotExecute(UntrustedText.subprocess("adapter crashed"), []) | new EscalationReportDto.CannotExecute("cannotExecute", "adapter crashed", [])
         new EscalationReport.BudgetExhausted(UntrustedText.agent("token bound 1000")) | new EscalationReportDto.BudgetExhausted("budgetExhausted", "token bound 1000")
         new EscalationReport.TransitionStopped(new RuleRef("review", new Signal("revise")), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 2, [
-            new StageVisit(3, VisitOpening.SIGNALLED, new EntryReason(new RuleRef("review", new Signal("revise")), SignalSource.HUMAN), OptionalInt.of(2))
+            new StageVisit(3, VisitOpening.SIGNALLED, Optional.of(new EntryReason(new RuleRef("review", new Signal("revise")), SignalSource.HUMAN)), OptionalInt.of(2))
         ]) | new EscalationReportDto.TransitionStopped("transitionStopped", new EscalationReportDto.Rule("review", "revise"), "ruleLimit", 2, [
             new StateVisitDto(3, "signalled", new StateEntryReasonDto("review", "revise", "human"), 2, null)
         ], null)

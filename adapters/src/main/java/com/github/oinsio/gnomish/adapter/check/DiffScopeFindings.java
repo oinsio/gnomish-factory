@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
@@ -59,7 +60,7 @@ final class DiffScopeFindings {
                             .formatted(change.path(), change.glob().text())),
                     UntrustedText.branchDocument(change.path()),
                     null,
-                    null,
+                    Optional.empty(),
                     UntrustedText.factory("change: " + change.kind().name().toLowerCase(Locale.ROOT))));
         }
         if (cap.isPresent() && listed.changedLines() > cap.getAsLong()) {
@@ -70,7 +71,7 @@ final class DiffScopeFindings {
                             .formatted(listed.changedLines(), cap.getAsLong(), DiffScopeSettings.MAX_CHANGED_LINES)),
                     null,
                     null,
-                    null,
+                    Optional.empty(),
                     null));
         }
         return List.copyOf(results);

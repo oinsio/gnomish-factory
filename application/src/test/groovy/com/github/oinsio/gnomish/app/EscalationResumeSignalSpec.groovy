@@ -61,11 +61,11 @@ class EscalationResumeSignalSpec extends Specification {
         then:
         resumption.state().position() == new Position.AtStage('plan')
         resumption.state().visit().opening() == VisitOpening.SIGNALLED
-        resumption.state().visit().reason() == new EntryReason(new RuleRef('build', new Signal('rework')), SignalSource.HUMAN)
+        resumption.state().visit().reason() == Optional.of(new EntryReason(new RuleRef('build', new Signal('rework')), SignalSource.HUMAN))
         resumption.context().decisions()*.body() == [
             'Signal: rework\nThe plan is wrong.'
         ]
-        resumption.context().decisions()[0].signal() == new Signal('rework')
+        resumption.context().decisions()[0].signal() == Optional.of(new Signal('rework'))
 
         and:
         lines*.formattedMessage == [
@@ -91,7 +91,7 @@ class EscalationResumeSignalSpec extends Specification {
         resumption.state().position() == new Position.AtStage('build')
         resumption.state().visit().opening() == VisitOpening.DECIDED
         resumption.context().decisions()*.body() == [line]
-        resumption.context().decisions()[0].signal() == null
+        resumption.context().decisions()[0].signal() == Optional.empty()
         lines.isEmpty()
         warnings.size() == 1
         warnings[0].formattedMessage.startsWith(OperatorEvent.SIGNAL_LINE_UNHONOURED.head())

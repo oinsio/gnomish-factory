@@ -97,23 +97,25 @@ final class TransitionGraph {
     }
 
     private static int sideExit(StageDefinition stage, Map<String, Integer> index, int end, List<ConfigError> errors) {
-        return switch (stage.exit()) {
-            case null -> UNKNOWN;
-            case StageExit.End ignored -> end;
-            case StageExit.ToStage(String target) -> {
-                Integer node = index.get(target);
-                if (node == null) {
-                    errors.add(new ConfigError(
-                            manifest(stage.name()),
-                            "exit",
-                            ("the exit of side stage '%s' names '%s', which is in neither 'stages' nor 'side'"
-                                            + " of pipeline.yaml; name a declared stage or 'end', or declare '%s'")
-                                    .formatted(stage.name(), target, target)));
-                    yield UNKNOWN;
-                }
-                yield node;
-            }
-        };
+        return stage.exit()
+                .map(exit -> switch (exit) {
+                    case StageExit.End ignored -> end;
+                    case StageExit.ToStage(String target) -> {
+                        Integer node = index.get(target);
+                        if (node == null) {
+                            errors.add(new ConfigError(
+                                    manifest(stage.name()),
+                                    "exit",
+                                    ("the exit of side stage '%s' names '%s', which is in neither 'stages' nor"
+                                                    + " 'side' of pipeline.yaml; name a declared stage or 'end',"
+                                                    + " or declare '%s'")
+                                            .formatted(stage.name(), target, target)));
+                            yield UNKNOWN;
+                        }
+                        yield node;
+                    }
+                })
+                .orElse(UNKNOWN);
     }
 
     private static ConfigError undeclaredGoto(String stage, TransitionRule rule) {

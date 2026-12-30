@@ -37,7 +37,7 @@ final class GateReplies {
         def build = gate.findStage('build')
         new PipelineDefinition('1', build.limits(), [
             GateSignals.stage(build, AdvancementMode.MANUAL, build.transitionRules() + [
-                new TransitionRule(PLAN_INVALID.signal(), 'rethink', [SignalSource.HUMAN] as Set, null, null)
+                new TransitionRule(PLAN_INVALID.signal(), 'rethink', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty())
             ], null),
             gate.findStage('deploy')
         ], null, [], [], gate.sideStages() + [
@@ -75,7 +75,7 @@ final class GateReplies {
     /** The state of the decision commit of a reply that gives a signal (row 22): the human's rule won over the pending one. */
     static boolean sentBack(TaskState gated, TaskState landed) {
         assert landed.position() == new Position.AtStage('rethink')
-        assert landed.visit() == new StageVisit(gated.visit().number() + 1, VisitOpening.SIGNALLED, new EntryReason(PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(1))
+        assert landed.visit() == new StageVisit(gated.visit().number() + 1, VisitOpening.SIGNALLED, Optional.of(new EntryReason(PLAN_INVALID, SignalSource.HUMAN)), OptionalInt.of(1))
         assert landed.pendingSignal().isEmpty()
         assert landed.transitions().sinceHumanAct() == [landed.visit()]
         assert landed.transitions().lifetime() == gated.transitions().lifetime() + 1

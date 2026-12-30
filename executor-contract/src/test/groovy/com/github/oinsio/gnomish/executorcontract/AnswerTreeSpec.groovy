@@ -14,7 +14,7 @@ class AnswerTreeSpec extends Specification {
     def "FR1: a verdict answer's tree reads back as the same verdict"() {
         given:
         def result = new SarifResult(null, SarifLevel.ERROR, UntrustedText.manifest('missing file: a.txt'),
-                UntrustedText.manifest('a.txt'), null, null, null)
+                UntrustedText.manifest('a.txt'), null, Optional.empty(), null)
         def verdict = new Answer.Verdict([
             new SarifRun(UntrustedText.factory('files-exist'), [result], null),
             new SarifRun(UntrustedText.factory('ci'), [], UntrustedText.factory('https://ci/runs/1'))

@@ -39,8 +39,8 @@ class GoneRulePreflightSpec extends SignalledPassSpecBase {
             stage('test'),
             new StageDefinition(review.name(), review.purpose(), [], [], review.executor(), review.instructionsRef(), review.verify(),
             LIMITS, review.advancement(), false, null, [
-                new TransitionRule(NEEDS_REVISION, target, [source] as Set, null, null)
-            ], null)
+                new TransitionRule(NEEDS_REVISION, target, [source] as Set, OptionalInt.empty(), Optional.empty())
+            ], Optional.empty())
         ])
     }
 
@@ -164,7 +164,7 @@ class GoneRulePreflightSpec extends SignalledPassSpecBase {
         def outcome = run(GONE, returned)
 
         then:
-        returned.visit() == new StageVisit(5, VisitOpening.RESUMED, new EntryReason(REVISION, SignalSource.STAGE))
+        returned.visit() == new StageVisit(5, VisitOpening.RESUMED, Optional.of(new EntryReason(REVISION, SignalSource.STAGE)))
         outcome instanceof TaskOutcome.Completed
         stagesRun() == ['implement', 'review']
     }
@@ -177,7 +177,7 @@ class GoneRulePreflightSpec extends SignalledPassSpecBase {
         def outcome = run(GONE, entered().decided())
 
         then:
-        entered().decided().visit().reason().rule() == REVISION
+        entered().decided().visit().reason().get().rule() == REVISION
         outcome instanceof TaskOutcome.Completed
         stagesRun() == ['implement', 'review']
     }
@@ -202,7 +202,7 @@ class GoneRulePreflightSpec extends SignalledPassSpecBase {
     }
 
     private static TaskState at(Position position, Optional<PendingSignal> pending) {
-        def visit = new StageVisit(4, VisitOpening.SIGNALLED, new EntryReason(REVISION, SignalSource.STAGE))
+        def visit = new StageVisit(4, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVISION, SignalSource.STAGE)))
         new TaskState(position, visit, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0,
         TransitionCounts.recorded([visit], 1), pending, Optional.empty())
     }

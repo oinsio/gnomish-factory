@@ -44,7 +44,7 @@ class RefusedTransitionResumeSpec extends PendingRoundResumeSpecBase {
 
         then:
         stopped(live) == new EscalationReport.TransitionStopped(AGAIN, EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 1, [
-            new StageVisit(2, VisitOpening.SIGNALLED, BY_STAGE, OptionalInt.empty(), FINDINGS)
+            new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(BY_STAGE), OptionalInt.empty(), FINDINGS)
         ])
         count(first, EngineEvent.TransitionTaken) == 1
         count(first, EngineEvent.TransitionRefused) == 1
@@ -98,10 +98,10 @@ class RefusedTransitionResumeSpec extends PendingRoundResumeSpecBase {
 
     @Override
     protected PipelineDefinition pipeline() {
-        def again = new TransitionRule(AGAIN.signal(), 'build', [SignalSource.STAGE] as Set, 1, null)
+        def again = new TransitionRule(AGAIN.signal(), 'build', [SignalSource.STAGE] as Set, OptionalInt.of(1), Optional.empty())
         new PipelineDefinition('1', new AutonomyLimits(1), [
             new StageDefinition('build', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:], Sandbox.none(), 'acme'),
-            'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, null, [again], null)
+            'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, null, [again], Optional.empty())
         ], null, [
             new ExecutorDeclaration('acme', ExecutorDeclaration.Type.PROGRAM, [link.toString()], [:], [], [])
         ])

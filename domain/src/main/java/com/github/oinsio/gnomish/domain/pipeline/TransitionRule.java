@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.domain.pipeline;
 
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 
 /**
  * One transition rule of a stage (glossary "Transition rule"; design D1 of add-signal-transitions):
@@ -20,17 +21,13 @@ import org.jspecify.annotations.Nullable;
  * @param target the name of the stage the task goes to, the rule's {@code goto}
  * @param sources the sources allowed to give the signal, the rule's {@code by}; copied and
  *     unmodifiable
- * @param limit the rule's own {@code limit}, or {@code null} when it declares none and the
- *     configured rule limit applies
- * @param option the text offered to the arbiter, the rule's {@code option}, or {@code null} when it
- *     declares none
+ * @param limit the rule's own {@code limit}; empty when it declares none and the configured rule
+ *     limit applies
+ * @param option the text offered to the arbiter, the rule's {@code option}; empty when it declares
+ *     none
  */
 public record TransitionRule(
-        Signal signal,
-        String target,
-        Set<SignalSource> sources,
-        @Nullable Integer limit,
-        @Nullable String option) {
+        Signal signal, String target, Set<SignalSource> sources, OptionalInt limit, Optional<String> option) {
 
     public TransitionRule {
         sources = Set.copyOf(sources);

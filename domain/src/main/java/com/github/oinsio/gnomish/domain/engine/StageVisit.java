@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.DoNotMutate;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The current stage visit of a task: its {@code number}, its {@code opening} and, at a stage a
@@ -43,7 +42,7 @@ import org.jspecify.annotations.Nullable;
  * @param opening the event that began the visit; never null
  * @param reason why the task stands at the stage, when a signal sent it there; always present on a
  *     visit opened {@link VisitOpening#SIGNALLED}, present or not on one opened {@link
- *     VisitOpening#RESUMED} or {@link VisitOpening#DECIDED}, {@code null} on every other
+ *     VisitOpening#RESUMED} or {@link VisitOpening#DECIDED}, empty on every other
  * @param decision the number of the decision that gave the reason's signal; present exactly when the
  *     reason's source is the arbiter or a human, and then positive
  * @param findings the findings the round gave with the signal, in the order written; copied,
@@ -52,7 +51,7 @@ import org.jspecify.annotations.Nullable;
 public record StageVisit(
         int number,
         VisitOpening opening,
-        @Nullable EntryReason reason,
+        Optional<EntryReason> reason,
         OptionalInt decision,
         List<VerdictAnswer.Result> findings) {
 
@@ -68,7 +67,7 @@ public record StageVisit(
      * one by hand. Package-private, so no code outside the engine builds a visit that drops its
      * findings: the state mapper, the one other builder, names them.
      */
-    StageVisit(int number, VisitOpening opening, @Nullable EntryReason reason, OptionalInt decision) {
+    StageVisit(int number, VisitOpening opening, Optional<EntryReason> reason, OptionalInt decision) {
         this(number, opening, reason, decision, List.of());
     }
 
@@ -79,7 +78,7 @@ public record StageVisit(
      *
      * @throws IllegalArgumentException when a decision gave the signal of {@code reason}
      */
-    StageVisit(int number, VisitOpening opening, @Nullable EntryReason reason) {
+    StageVisit(int number, VisitOpening opening, Optional<EntryReason> reason) {
         this(number, opening, reason, OptionalInt.empty());
     }
 
@@ -89,7 +88,7 @@ public record StageVisit(
      * @throws IllegalArgumentException when {@code opening} is {@link VisitOpening#SIGNALLED}
      */
     public StageVisit(int number, VisitOpening opening) {
-        this(number, opening, null, OptionalInt.empty());
+        this(number, opening, Optional.empty(), OptionalInt.empty());
     }
 
     /** The first visit of a task: number 1, opened by the start (row 1 of the state table). */
@@ -134,7 +133,7 @@ public record StageVisit(
      */
     @DoNotMutate
     public StageVisit signalled(EntryReason reason, List<VerdictAnswer.Result> findings) {
-        return new StageVisit(number + 1, VisitOpening.SIGNALLED, reason, OptionalInt.empty(), findings);
+        return new StageVisit(number + 1, VisitOpening.SIGNALLED, Optional.of(reason), OptionalInt.empty(), findings);
     }
 
     /**
@@ -152,7 +151,7 @@ public record StageVisit(
      */
     @DoNotMutate
     public StageVisit signalled(EntryReason reason, int decision) {
-        return new StageVisit(number + 1, VisitOpening.SIGNALLED, reason, OptionalInt.of(decision));
+        return new StageVisit(number + 1, VisitOpening.SIGNALLED, Optional.of(reason), OptionalInt.of(decision));
     }
 
     /**
@@ -168,6 +167,6 @@ public record StageVisit(
      */
     @DoNotMutate
     public Optional<EntryReason> openedBySignal() {
-        return opening == VisitOpening.SIGNALLED ? Optional.ofNullable(reason) : Optional.empty();
+        return opening == VisitOpening.SIGNALLED ? reason : Optional.empty();
     }
 }

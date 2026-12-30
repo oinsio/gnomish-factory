@@ -114,10 +114,10 @@ class GitModeWorkspaceHygieneSpec extends Specification implements BareGitRepoFi
         given: 'a gnome whose first round leaves a refused answer at the path it was told, and whose second leaves none'
         def runner = newRunner(FakeAgentSupport.propertiesFor('signal-undeclared-file-then-signalless'))
         def context = new TaskContext('HYG-3', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of())
-        def rule = new TransitionRule(new Signal('needs-revision'), 'build', [SignalSource.STAGE] as Set, null, null)
+        def rule = new TransitionRule(new Signal('needs-revision'), 'build', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
         def definition = new PipelineDefinition('1', new AutonomyLimits(3), [
             new StageDefinition('build', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'claude-fake-main-1', [:]),
-            'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO, false, null, [rule], null)
+            'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO, false, null, [rule], Optional.empty())
         ])
 
         when:

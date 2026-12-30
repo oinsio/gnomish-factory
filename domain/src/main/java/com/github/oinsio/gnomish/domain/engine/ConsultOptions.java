@@ -64,7 +64,7 @@ public final class ConsultOptions {
     public ConsultOptions offeredAt(StageDefinition stage) {
         var added = stage.transitionRules().stream()
                 .filter(rule -> rule.sources().contains(SignalSource.ARBITER))
-                .flatMap(rule -> Stream.ofNullable(rule.option())
+                .flatMap(rule -> rule.option().stream()
                         .map(option -> new ConsultOption.Law(UntrustedText.manifest(option), rule.signal())))
                 .toList();
         var taken = added.stream().map(option -> option.wording().forConsole()).toList();

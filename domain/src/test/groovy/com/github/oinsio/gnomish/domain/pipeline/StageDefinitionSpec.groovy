@@ -215,17 +215,17 @@ class StageDefinitionSpec extends Specification {
     def "a stage built by the shorter constructors declares no transition rule and no exit"() {
         expect:
         fullStage().transitionRules() == []
-        fullStage().exit() == null
+        fullStage().exit() == Optional.empty()
         stageWithDecisions().transitionRules() == []
-        stageWithDecisions().exit() == null
+        stageWithDecisions().exit() == Optional.empty()
     }
 
     // FR1, FR2 of add-signal-transitions: the rules ride the stage in declaration order, copied
     // and unmodifiable, beside the declared exit
     def "a stage carries its transition rules in order and its exit"() {
         given:
-        def revise = new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, null, null)
-        def invalid = new TransitionRule(new Signal('plan-invalid'), 'revise-plan', [SignalSource.HUMAN] as Set, 2, null)
+        def revise = new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
+        def invalid = new TransitionRule(new Signal('plan-invalid'), 'revise-plan', [SignalSource.HUMAN] as Set, OptionalInt.of(2), Optional.empty())
         def rules = [revise, invalid]
         def exit = new StageExit.ToStage('review-plan')
 
@@ -233,12 +233,12 @@ class StageDefinitionSpec extends Specification {
         def stage = new StageDefinition(
                 'revise-plan', 'Revise the plan', [new ArtifactInput.Source()], [OUTPUT], anExecutor(),
                 'stages/revise-plan/instructions.md', [CHECK], new AutonomyLimits(3), AdvancementMode.AUTO,
-                false, null, rules, exit)
+                false, null, rules, Optional.of(exit))
         rules.clear()
 
         then:
         stage.transitionRules() == [revise, invalid]
-        stage.exit() == exit
+        stage.exit() == Optional.of(exit)
 
         when:
         stage.transitionRules() << revise

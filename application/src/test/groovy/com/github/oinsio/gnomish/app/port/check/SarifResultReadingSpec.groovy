@@ -21,7 +21,7 @@ class SarifResultReadingSpec extends Specification {
 
     def "FR7: a #level result reads as the engine's level of its name"() {
         expect:
-        SarifResultReading.toDomain(new SarifResult(null, level, UntrustedText.subprocess('m'), null, null, null, null)) ==
+        SarifResultReading.toDomain(new SarifResult(null, level, UntrustedText.subprocess('m'), null, null, Optional.empty(), null)) ==
                 new VerdictAnswer.Result(ResultLevel.valueOf(level.name()), new Finding('m', null, null), Optional.empty())
 
         where:
@@ -31,7 +31,7 @@ class SarifResultReadingSpec extends Specification {
     def "FR5: the location is the URI, with its start line when the result names one"() {
         expect:
         SarifResultReading.toDomain(new SarifResult(null, SarifLevel.ERROR, UntrustedText.subprocess('m'),
-                uri == null ? null : UntrustedText.subprocess(uri), line, null, null)).finding().location() == location
+                uri == null ? null : UntrustedText.subprocess(uri), line, Optional.empty(), null)).finding().location() == location
 
         where:
         uri | line || location
@@ -43,18 +43,18 @@ class SarifResultReadingSpec extends Specification {
     def "FR5: a result's properties.details become the finding's details, its message unchanged"() {
         expect:
         SarifResultReading.toDomain(new SarifResult(UntrustedText.subprocess('r1'), SarifLevel.ERROR,
-                UntrustedText.subprocess('build red'), null, null, null, UntrustedText.subprocess('last lines'))) ==
-                new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('build red', null, 'last lines'), FindingFingerprint.of('r1', null, null))
+                UntrustedText.subprocess('build red'), null, null, Optional.empty(), UntrustedText.subprocess('last lines'))) ==
+                new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('build red', null, 'last lines'), FindingFingerprint.of(Optional.of('r1'), Optional.empty(), Optional.empty()))
     }
 
     // D10 of add-signal-transitions: the artifact is the URI, never the finding's location, which has the line
     def "FR13: a result's fingerprint is the one of its rule, its URI without the line, and its symbol: #why"() {
         when:
         def read = SarifResultReading.toDomain(new SarifResult(text(rule), SarifLevel.ERROR, UntrustedText.subprocess('m'),
-                text(uri), line, text(symbol), null))
+                text(uri), line, Optional.ofNullable(text(symbol)), null))
 
         then:
-        read.fingerprint() == FindingFingerprint.of(rule, uri, symbol)
+        read.fingerprint() == FindingFingerprint.of(Optional.ofNullable(rule), Optional.ofNullable(uri), Optional.ofNullable(symbol))
         read.fingerprint().isPresent() == (rule != null)
 
         where:

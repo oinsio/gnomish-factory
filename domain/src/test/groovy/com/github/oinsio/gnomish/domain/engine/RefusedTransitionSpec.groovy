@@ -26,12 +26,12 @@ class RefusedTransitionSpec extends SignalledPassSpecBase {
     static PipelineDefinition limited(Map<String, Integer> limits, TransitionLimits configured = TransitionLimits.DEFAULTS) {
         def review = stage('review')
         def rules = limits.collect { signal, limit ->
-            new TransitionRule(new Signal(signal), 'implement', [SignalSource.STAGE] as Set, limit, null)
+            new TransitionRule(new Signal(signal), 'implement', [SignalSource.STAGE] as Set, limit == null ? OptionalInt.empty() : OptionalInt.of(limit), Optional.empty())
         }
         law([
             stage('implement'),
             new StageDefinition(review.name(), review.purpose(), [], [], review.executor(), review.instructionsRef(), review.verify(),
-            LIMITS, review.advancement(), false, null, rules, null)
+            LIMITS, review.advancement(), false, null, rules, Optional.empty())
         ], [], configured)
     }
 
@@ -342,6 +342,6 @@ class RefusedTransitionSpec extends SignalledPassSpecBase {
     }
 
     private static StageVisit signalled(int number, String signal) {
-        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(new RuleRef('review', new Signal(signal)), SignalSource.STAGE))
+        new StageVisit(number, VisitOpening.SIGNALLED, Optional.of(new EntryReason(new RuleRef('review', new Signal(signal)), SignalSource.STAGE)))
     }
 }

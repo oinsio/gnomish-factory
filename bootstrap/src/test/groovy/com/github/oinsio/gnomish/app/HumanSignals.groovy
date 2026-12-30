@@ -36,8 +36,8 @@ final class HumanSignals {
         def revise = ParkPipelines.escalating('revise-plan').findStage('revise-plan')
         new PipelineDefinition('1', implement.limits(), [
             stage(implement, [
-                new TransitionRule(PLAN_INVALID.signal(), 'revise-plan', [SignalSource.HUMAN] as Set, null, null),
-                new TransitionRule(new Signal('replan'), 'revise-plan', [SignalSource.ARBITER] as Set, null, 'plan again')
+                new TransitionRule(PLAN_INVALID.signal(), 'revise-plan', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty()),
+                new TransitionRule(new Signal('replan'), 'revise-plan', [SignalSource.ARBITER] as Set, OptionalInt.empty(), Optional.of('plan again'))
             ], null)
         ], null, [], [], [
             stage(revise, [], new StageExit.ToStage('implement'))
@@ -46,13 +46,13 @@ final class HumanSignals {
 
     private static StageDefinition stage(StageDefinition plain, List<TransitionRule> rules, StageExit exit) {
         new StageDefinition(plain.name(), plain.purpose(), [], [], plain.executor(), plain.instructionsRef(), plain.verify(), plain.limits(),
-        AdvancementMode.AUTO, false, null, rules, exit)
+        AdvancementMode.AUTO, false, null, rules, Optional.ofNullable(exit))
     }
 
     /** The state of the decision commit: the rule's target, in a visit the human's signal opened, the counts begun again. */
     static boolean moved(TaskState parked, TaskState decided) {
         assert decided.position() == new Position.AtStage('revise-plan')
-        assert decided.visit() == new StageVisit(parked.visit().number() + 1, VisitOpening.SIGNALLED, new EntryReason(PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(1))
+        assert decided.visit() == new StageVisit(parked.visit().number() + 1, VisitOpening.SIGNALLED, Optional.of(new EntryReason(PLAN_INVALID, SignalSource.HUMAN)), OptionalInt.of(1))
         assert decided.attemptsUsed() == 0
         assert decided.attempts().isEmpty()
         assert decided.transitions().ofRule(PLAN_INVALID) == 1

@@ -125,7 +125,7 @@ final class StatusReportReferenceFixture {
     private static TransitionCounts referenceTransitions() {
         def revise = new RuleRef('review', LawReadings.NEEDS_REVISION)
         TransitionCounts.recorded([5, 7].collect {
-            new StageVisit(it, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE))
+            new StageVisit(it, VisitOpening.SIGNALLED, Optional.of(new EntryReason(revise, SignalSource.STAGE)))
         }, 3)
     }
 
@@ -220,9 +220,9 @@ final class StatusReportReferenceFixture {
     private static EscalationReport referenceTransitionStopped() {
         def revise = new RuleRef('review', new Signal('revise'))
         new EscalationReport.TransitionStopped(revise, EscalationReport.TransitionStopped.Reason.NO_PROGRESS, 3, [
-            new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.ARBITER), OptionalInt.of(1)),
-            new StageVisit(4, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE), OptionalInt.empty(), [SignalFindings.BLOCKING]),
-            new StageVisit(6, VisitOpening.SIGNALLED, new EntryReason(revise, SignalSource.STAGE), OptionalInt.empty(), [SignalFindings.BLOCKING])
+            new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(new EntryReason(revise, SignalSource.ARBITER)), OptionalInt.of(1)),
+            new StageVisit(4, VisitOpening.SIGNALLED, Optional.of(new EntryReason(revise, SignalSource.STAGE)), OptionalInt.empty(), [SignalFindings.BLOCKING]),
+            new StageVisit(6, VisitOpening.SIGNALLED, Optional.of(new EntryReason(revise, SignalSource.STAGE)), OptionalInt.empty(), [SignalFindings.BLOCKING])
         ], [SignalFindings.BLOCKING])
     }
 

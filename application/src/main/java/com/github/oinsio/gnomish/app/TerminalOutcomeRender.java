@@ -85,7 +85,7 @@ public final class TerminalOutcomeRender {
     }
 
     private static String signalsAt(String stage, PipelineDefinition definition) {
-        String lines = TransitionStoppedRender.signalLines(definition.findStage(stage));
+        String lines = TransitionStoppedRender.signalLines(definition, stage);
         return lines.isEmpty() ? "" : "\n" + lines;
     }
 
@@ -106,7 +106,7 @@ public final class TerminalOutcomeRender {
         if (returnPath == null) {
             return checkpoint;
         }
-        String signals = TransitionStoppedRender.signalLines(definition.findStage(passedStage));
+        String signals = TransitionStoppedRender.signalLines(definition, passedStage);
         return checkpoint + "\n" + (signals.isEmpty() ? "" : signals + "\n") + returnPath.line();
     }
 

@@ -84,11 +84,11 @@ final class WireSamples {
         [
             new Answer.Verdict([
                 new SarifRun(t('judge'), [
-                    new SarifResult(t('javadoc'), SarifLevel.WARNING, t('Foo has no javadoc'), t('src/Foo.java'), 12, null, null),
-                    new SarifResult(null, SarifLevel.ERROR, t('tests red'), null, null, null, null),
-                    new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, null, t('the output tail')),
-                    new SarifResult(null, SarifLevel.NOTE, t('only a file'), t('build.gradle'), null, null, null),
-                    new SarifResult(null, SarifLevel.NONE, t('only a line'), null, 3, null, null)
+                    new SarifResult(t('javadoc'), SarifLevel.WARNING, t('Foo has no javadoc'), t('src/Foo.java'), 12, Optional.empty(), null),
+                    new SarifResult(null, SarifLevel.ERROR, t('tests red'), null, null, Optional.empty(), null),
+                    new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, Optional.empty(), t('the output tail')),
+                    new SarifResult(null, SarifLevel.NOTE, t('only a file'), t('build.gradle'), null, Optional.empty(), null),
+                    new SarifResult(null, SarifLevel.NONE, t('only a line'), null, 3, Optional.empty(), null)
                 ], null),
                 new SarifRun(t('lint'), [], null)
             ]),
@@ -104,8 +104,8 @@ final class WireSamples {
             new Answer.Signal(t('needs-revision'), []),
             new Answer.Signal(t('needs-revision'), [
                 new SarifRun(t('review'), [
-                    new SarifResult(t('missing-test'), SarifLevel.ERROR, t('Foo.bar has no test'), t('src/Foo.java'), 12, t('Foo.bar'), null),
-                    new SarifResult(t('naming'), SarifLevel.NOTE, t('only a symbol'), null, null, t('Foo.load'), null)
+                    new SarifResult(t('missing-test'), SarifLevel.ERROR, t('Foo.bar has no test'), t('src/Foo.java'), 12, Optional.of(t('Foo.bar')), null),
+                    new SarifResult(t('naming'), SarifLevel.NOTE, t('only a symbol'), null, null, Optional.of(t('Foo.load')), null)
                 ], null)
             ])
         ]

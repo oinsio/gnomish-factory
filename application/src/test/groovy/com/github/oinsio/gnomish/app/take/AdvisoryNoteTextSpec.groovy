@@ -58,7 +58,7 @@ class AdvisoryNoteTextSpec extends Specification {
     def "FR9 of add-signal-transitions: a decision that gives a signal is announced with the signal"() {
         given:
         def plain = decision('Return the plan')
-        def signalling = new Decision(plain.body(), plain.stage(), plain.author(), plain.time(), plain.answers(), plain.scope(), null, new Signal('plan-invalid'))
+        def signalling = new Decision(plain.body(), plain.stage(), plain.author(), plain.time(), plain.answers(), plain.scope(), null, Optional.of(new Signal('plan-invalid')))
 
         expect:
         AdvisoryNoteText.of(new RecordedDecision(signalling, 3, COMMIT)).startsWith(

@@ -83,7 +83,7 @@ class TerminalOutcomeRenderSpec extends Specification {
     def "FR10: a checkpoint of a stage whose rules take a human's signal prints the lines before the return path"() {
         given:
         def stage = TransitionStoppedRenderSpec.STOPPED.rule().stage()
-        def signals = TransitionStoppedRender.signalLines(TransitionStoppedRenderSpec.LAW.findStage(stage))
+        def signals = TransitionStoppedRender.signalLines(TransitionStoppedRenderSpec.LAW, stage)
 
         expect:
         signals.contains('\nSignal: ')

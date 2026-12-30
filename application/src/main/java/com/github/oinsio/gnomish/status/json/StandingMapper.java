@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.status.json;
 
-import com.github.oinsio.gnomish.domain.engine.EntryReason;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.StageVisit;
 import com.github.oinsio.gnomish.status.LawSection;
@@ -25,16 +24,15 @@ final class StandingMapper {
 
     /** The visit as recorded: the entry reason stands beside the opening, also when a later visit kept it. */
     static VisitDto visit(StageVisit visit) {
-        EntryReason reason = visit.reason();
         String opening = visit.opening().wire();
-        return reason == null
-                ? new VisitDto(visit.number(), opening, null, null)
-                : new VisitDto(
+        return visit.reason()
+                .map(reason -> new VisitDto(
                         visit.number(),
                         opening,
                         new EscalationDto.Rule(
                                 reason.rule().stage(), reason.rule().signal().name()),
-                        reason.source().wire());
+                        reason.source().wire()))
+                .orElseGet(() -> new VisitDto(visit.number(), opening, null, null));
     }
 
     /** The {@code law} section, or {@code null}, which the document omits, when nothing it shows was read from the law. */

@@ -24,7 +24,7 @@ class FindingFingerprintSpec extends Specification {
 
     def "FR13: a finding whose rule is #what has no fingerprint"() {
         expect:
-        FindingFingerprint.of(rule, 'src/Foo.java', 'Foo.load') == Optional.empty()
+        FindingFingerprint.of(Optional.ofNullable(rule), Optional.of('src/Foo.java'), Optional.of('Foo.load')) == Optional.empty()
 
         where:
         what | rule
@@ -150,6 +150,6 @@ class FindingFingerprintSpec extends Specification {
     }
 
     private static FindingFingerprint fingerprint(String rule, String artifact, String symbol) {
-        FindingFingerprint.of(rule, artifact, symbol).orElseThrow()
+        FindingFingerprint.of(Optional.ofNullable(rule), Optional.ofNullable(artifact), Optional.ofNullable(symbol)).orElseThrow()
     }
 }

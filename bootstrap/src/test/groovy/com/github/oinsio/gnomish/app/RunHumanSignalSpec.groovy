@@ -58,7 +58,7 @@ class RunHumanSignalSpec extends Specification implements MismatchResumes {
         then: 'the one decision commit carries the reply, the cleared park and the transition'
         history.outcome(decided) == null
         history.decisionBodies(decided) == [REPLY]
-        history.record(decided).context().decisions()[0].signal() == new Signal('plan-invalid')
+        history.record(decided).context().decisions()[0].signal() == Optional.of(new Signal('plan-invalid'))
         history.record(decided).context().decisions()[0].answers() != null
         moved(history.state(parked), history.state(decided))
 
@@ -95,7 +95,7 @@ class RunHumanSignalSpec extends Specification implements MismatchResumes {
         then:
         history.outcome(decided) == null
         history.decisionBodies(decided) == [opening]
-        history.record(decided).context().decisions()[0].signal() == null
+        history.record(decided).context().decisions()[0].signal() == Optional.empty()
         history.position(decided) == new Position.AtStage('implement')
         history.state(decided).visit().opening() == VisitOpening.DECIDED
         lines.isEmpty()
@@ -153,7 +153,7 @@ class RunHumanSignalSpec extends Specification implements MismatchResumes {
         given: 'a visit whose own rule is gone, parked as a mismatch'
         def m = mediumOf(medium)
         def visit = new StageVisit(2, VisitOpening.SIGNALLED,
-                new EntryReason(new RuleRef('implement', new Signal('gone')), SignalSource.STAGE))
+                Optional.of(new EntryReason(new RuleRef('implement', new Signal('gone')), SignalSource.STAGE)))
         m.record(TASK, new TaskState(new Position.AtStage('implement'), visit, 0, [], UsageSnapshot.EMPTY,
         ExecutorVersions.none(), [], 0, TransitionCounts.recorded([visit], 1), Optional.empty(), Optional.empty()))
         m.resume(TASK, law(), 'plain-round', null)

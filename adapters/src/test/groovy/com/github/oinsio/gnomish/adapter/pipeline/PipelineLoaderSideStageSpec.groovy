@@ -91,10 +91,10 @@ class PipelineLoaderSideStageSpec extends Specification implements GnomishTreeWr
         then:
         definition.stages()*.name() == ['plan', 'review-plan']
         definition.sideStages()*.name() == ['revise-plan']
-        definition.sideStages()[0].exit() == new StageExit.ToStage('review-plan')
+        definition.sideStages()[0].exit() == Optional.of(new StageExit.ToStage('review-plan'))
 
         and: 'no main-line stage declares an exit, so a pass of plan leads to review-plan, never to the side stage'
-        definition.stages().every { it.exit() == null }
+        definition.stages().every { it.exit() == Optional.empty() }
     }
 
     // FR2: `exit: end` is the end of the pipeline, not a stage named end
@@ -103,7 +103,7 @@ class PipelineLoaderSideStageSpec extends Specification implements GnomishTreeWr
         writeTree(AGENT + COMMAND_CHECK + 'exit: end\n')
 
         expect:
-        loaded().sideStages()[0].exit() == new StageExit.End()
+        loaded().sideStages()[0].exit() == Optional.of(new StageExit.End())
     }
 
     // Scenario: pipeline/pipeline-config / A side stage without an exit is rejected

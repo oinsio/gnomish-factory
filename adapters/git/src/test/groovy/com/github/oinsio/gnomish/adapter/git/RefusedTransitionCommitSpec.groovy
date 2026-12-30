@@ -39,12 +39,12 @@ class RefusedTransitionCommitSpec extends Specification implements BareGitRepoFi
     static final String HEAD = 'refs/heads/gnomish/PROJ-1'
     static final Signal REPLAN = new Signal('plan-invalid')
     static final RuleRef RULE = new RuleRef('implement', REPLAN)
-    static final StageVisit TAKEN = new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(RULE, SignalSource.ARBITER), OptionalInt.of(1))
+    static final StageVisit TAKEN = new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(new EntryReason(RULE, SignalSource.ARBITER)), OptionalInt.of(1))
 
     static final PipelineDefinition LAW = new PipelineDefinition('1', new AutonomyLimits(3), [
         stage('plan', []),
         stage('implement', [
-            new TransitionRule(REPLAN, 'plan', [SignalSource.ARBITER] as Set, 1, 'Return the plan')
+            new TransitionRule(REPLAN, 'plan', [SignalSource.ARBITER] as Set, OptionalInt.of(1), Optional.of('Return the plan'))
         ])
     ])
 
@@ -53,7 +53,7 @@ class RefusedTransitionCommitSpec extends Specification implements BareGitRepoFi
 
     private static StageDefinition stage(String name, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model', [:]),
-        'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO, false, null, rules, null)
+        'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 
     /** At {@code implement} with the rule's one transition taken, so its limit is spent. */
@@ -63,7 +63,7 @@ class RefusedTransitionCommitSpec extends Specification implements BareGitRepoFi
     }
 
     private static Decision decision(String author, Signal signal) {
-        new Decision('Return the plan', 'implement', author, Instant.parse('2026-12-27T10:00:00Z'), null, DecisionScope.TASK, null, signal)
+        new Decision('Return the plan', 'implement', author, Instant.parse('2026-12-27T10:00:00Z'), null, DecisionScope.TASK, null, Optional.ofNullable(signal))
     }
 
     /** The medium's store, its task started at {@link #spent}, and the repository its branch lives in. */
@@ -117,7 +117,7 @@ class RefusedTransitionCommitSpec extends Specification implements BareGitRepoFi
 
         then: 'one commit records the decision and the refusal, and the task stands where it asked'
         commits(repo) == born + 1
-        decisions(repo)*.signal() == [REPLAN]
+        decisions(repo)*.signal() == [Optional.of(REPLAN)]
         state(repo).refusedTransition() == Optional.of(new RefusedSignal(new EntryReason(RULE, SignalSource.ARBITER), []))
         state(repo).position() == spent().position()
         state(repo).visit() == spent().visit()

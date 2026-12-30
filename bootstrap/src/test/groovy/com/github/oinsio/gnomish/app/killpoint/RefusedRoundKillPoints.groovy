@@ -29,7 +29,7 @@ final class RefusedRoundKillPoints {
         def build = gated.findStage(BUILD)
         new PipelineDefinition('1', build.limits(), [
             GateSignals.stage(build, AdvancementMode.AUTO, [
-                new TransitionRule(GateSignals.NEEDS_REVISION, BUILD, [SignalSource.STAGE] as Set, limit, null)
+                new TransitionRule(GateSignals.NEEDS_REVISION, BUILD, [SignalSource.STAGE] as Set, OptionalInt.of(limit), Optional.empty())
             ], null),
             gated.findStage('deploy')
         ], null, [], [], [], TransitionLimits.DEFAULTS)
@@ -71,7 +71,7 @@ final class RefusedRoundKillPoints {
                     assert w.agentRounds.call() == 0: 'the pickup ran an agent round'
                     def tip = w.tipState()
                     assert tip.position() == new Position.AtStage(BUILD)
-                    assert tip.visit() == new StageVisit(taken + 1, VisitOpening.SIGNALLED, BY_STAGE, OptionalInt.empty(), SignalFindings.TWO)
+                    assert tip.visit() == new StageVisit(taken + 1, VisitOpening.SIGNALLED, Optional.of(BY_STAGE), OptionalInt.empty(), SignalFindings.TWO)
                     assert tip.transitions().sinceHumanAct()*.number() == (2..taken + 1).toList()
                     assert tip.transitions().sinceHumanAct().last() == tip.visit()
                     assert tip.transitions().lifetime() == taken

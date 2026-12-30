@@ -31,7 +31,7 @@ class EntryDecisionBriefingSpec extends EntryReasonFlowSpecBase {
         stages = [
             stage('build'),
             stage('review', [
-                new TransitionRule(NEEDS_REFACTOR, 'implement', [SignalSource.ARBITER] as Set, null, 'refactor')
+                new TransitionRule(NEEDS_REFACTOR, 'implement', [SignalSource.ARBITER] as Set, OptionalInt.empty(), Optional.of('refactor'))
             ], new DecisionsSection(decisions.executor(), 'rules.md', 3, DecisionScope.STAGE)),
             stage('middle'),
             stage('implement'),
@@ -112,7 +112,7 @@ class EntryDecisionBriefingSpec extends EntryReasonFlowSpecBase {
         script([completedAnswer()])
         stages = [
             stage('build', [
-                new TransitionRule(NEEDS_REFACTOR, 'build', [SignalSource.ARBITER] as Set, 1, 'refactor')
+                new TransitionRule(NEEDS_REFACTOR, 'build', [SignalSource.ARBITER] as Set, OptionalInt.of(1), Optional.of('refactor'))
             ])
         ]
     }

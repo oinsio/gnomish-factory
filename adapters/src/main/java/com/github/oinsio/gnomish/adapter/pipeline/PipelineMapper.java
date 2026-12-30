@@ -15,6 +15,8 @@ import com.github.oinsio.gnomish.domain.verification.ProtectedGlob;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -159,14 +161,14 @@ public final class PipelineMapper {
         List<StageDefinition> stages = new ArrayList<>();
         for (StageEntry entry : entries) {
             String manifest = manifest(entry);
-            StageExit exit = StageDefinitionMapper.mainLineExit(
+            Optional<StageExit> exit = StageDefinitionMapper.mainLineExit(
                     manifest, entry.name(), entry.dto().exit(), errors);
             stages.add(mapStage(entry, defaultLimit, exit, errors));
         }
         List<StageDefinition> sideStages = new ArrayList<>();
         for (StageEntry entry : sideEntries) {
             String manifest = manifest(entry);
-            StageExit exit = StageDefinitionMapper.sideExit(
+            Optional<StageExit> exit = StageDefinitionMapper.sideExit(
                     manifest, entry.name(), entry.dto().exit(), errors);
             sideStages.add(mapStage(entry, defaultLimit, exit, errors));
         }
@@ -195,8 +197,8 @@ public final class PipelineMapper {
         if (autonomy == null) {
             return TransitionLimits.DEFAULTS;
         }
-        TransitionLimits limits =
-                TransitionLimits.resolve(autonomy.transitionRuleLimit(), autonomy.transitionTaskLimit());
+        TransitionLimits limits = TransitionLimits.resolve(
+                declared(autonomy.transitionRuleLimit()), declared(autonomy.transitionTaskLimit()));
         requirePositive("transitionRuleLimit", "transition rule limit", limits.ruleLimit(), errors);
         requirePositive("transitionTaskLimit", "transition task limit", limits.taskLimit(), errors);
         return limits;
@@ -223,7 +225,7 @@ public final class PipelineMapper {
     }
 
     private static StageDefinition mapStage(
-            StageEntry entry, int defaultLimit, @Nullable StageExit exit, List<ConfigError> errors) {
+            StageEntry entry, int defaultLimit, Optional<StageExit> exit, List<ConfigError> errors) {
         String manifest = manifest(entry);
         StageDto dto = entry.dto();
         return new StageDefinition(
@@ -245,6 +247,11 @@ public final class PipelineMapper {
     /** A {@code null} wire string becomes blank, so a domain rule (task 4.x) reports it, not an NPE. */
     static String orEmpty(@Nullable String value) {
         return value == null ? "" : value;
+    }
+
+    /** A wire limit as the domain holds it: empty when the YAML declares none. */
+    static OptionalInt declared(@Nullable Integer value) {
+        return value == null ? OptionalInt.empty() : OptionalInt.of(value);
     }
 
     /**

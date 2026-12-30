@@ -47,8 +47,8 @@ class PlantedSignalConsultSpec extends PlantedInstructionConsultSpecBase impleme
 
     /** {@code review} stands between the asking stage and the rules' target, so a transition passes it by. */
     static final StageDefinition RULED = stage('plan', [
-        new TransitionRule(CLOSE_NOW, 'archive', [SignalSource.ARBITER] as Set, null, LAW_OPTION),
-        new TransitionRule(new Signal('abandon'), 'archive', [SignalSource.HUMAN] as Set, null, null)
+        new TransitionRule(CLOSE_NOW, 'archive', [SignalSource.ARBITER] as Set, OptionalInt.empty(), Optional.of(LAW_OPTION)),
+        new TransitionRule(new Signal('abandon'), 'archive', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty())
     ])
     static final List<StageDefinition> FOLLOWING = [
         stage('review', []),
@@ -59,7 +59,7 @@ class PlantedSignalConsultSpec extends PlantedInstructionConsultSpecBase impleme
 
     static StageDefinition stage(String name, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
-        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, rules.empty ? null : DECISIONS, rules, null)
+        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, rules.empty ? null : DECISIONS, rules, Optional.empty())
     }
 
     /** The working copy the arbiter reads, a repository since a read-only run compares its git state. */
@@ -156,7 +156,7 @@ class PlantedSignalConsultSpec extends PlantedInstructionConsultSpecBase impleme
         def decisions = outcome.finalContext().decisions()
         decisions.size() == 1
         decisions[0].body().startsWith('keep it')
-        decisions[0].signal() == null
+        decisions[0].signal() == Optional.empty()
 
         and: 'the task went on in the stage that asked and left it by its ordinary exit'
         gnome.requests*.stage()*.name() == [
@@ -186,9 +186,9 @@ class PlantedSignalConsultSpec extends PlantedInstructionConsultSpecBase impleme
         then: 'the task went to the rule\'s target and passed the stage between by'
         outcome instanceof TaskOutcome.Completed
         gnome.requests*.stage()*.name() == ['plan', 'archive']
-        outcome.finalContext().decisions()*.signal() == [CLOSE_NOW]
+        outcome.finalContext().decisions()*.signal() == [Optional.of(CLOSE_NOW)]
         outcome.finalState().transitions().sinceHumanAct()*.reason() == [
-            new EntryReason(new RuleRef('plan', CLOSE_NOW), SignalSource.ARBITER)
+            Optional.of(new EntryReason(new RuleRef('plan', CLOSE_NOW), SignalSource.ARBITER))
         ]
 
         where:

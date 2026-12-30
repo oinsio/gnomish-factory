@@ -174,7 +174,7 @@ class ResumeDecisionCommitSpec extends Specification {
         }
 
         then:
-        decision.signal() == null
+        decision.signal() == Optional.empty()
         decision.supersedes() == null
         decision.body() == reply
         logs.size() == 1
@@ -209,7 +209,7 @@ class ResumeDecisionCommitSpec extends Specification {
         }
 
         then:
-        decision.signal() == new Signal('rework')
+        decision.signal() == Optional.of(new Signal('rework'))
         logs.isEmpty()
     }
 }

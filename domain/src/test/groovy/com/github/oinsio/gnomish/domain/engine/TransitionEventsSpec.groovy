@@ -90,7 +90,7 @@ class TransitionEventsSpec extends Specification {
         def later = applied(before.call(moved), command)
 
         then:
-        later.visit() == new StageVisit(6, opening, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER), OptionalInt.of(1))
+        later.visit() == new StageVisit(6, opening, Optional.of(new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER)), OptionalInt.of(1))
         TransitionEvents.taken('TASK-1', moved, later).isEmpty()
 
         where:
@@ -110,7 +110,7 @@ class TransitionEventsSpec extends Specification {
         given: 'a signalled visit recorded at the pipeline end, which no transition leads to'
         def before = at(new Position.AtStage('review'))
         def reason = new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER)
-        def after = new TaskState(new Position.PipelineEnd(), new StageVisit(5, VisitOpening.SIGNALLED, reason, OptionalInt.of(1)), 0, [],
+        def after = new TaskState(new Position.PipelineEnd(), new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(reason), OptionalInt.of(1)), 0, [],
         UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0, before.transitions())
 
         expect:

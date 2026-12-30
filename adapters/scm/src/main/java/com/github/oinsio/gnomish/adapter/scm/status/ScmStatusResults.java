@@ -152,7 +152,7 @@ final class ScmStatusResults {
                 UntrustedText.tracker("context '" + name + "' reported " + verdict.detail()),
                 UntrustedText.manifest(name),
                 null,
-                null,
+                Optional.empty(),
                 null);
     }
 

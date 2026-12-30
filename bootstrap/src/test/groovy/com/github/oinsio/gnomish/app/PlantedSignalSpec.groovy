@@ -52,7 +52,7 @@ class PlantedSignalSpec extends Specification {
     static final PipelineLaw LAW = PipelineLaw.ofContent(['instructions.md': 'Review the change.'])
 
     static final TransitionRule REVISION =
-    new TransitionRule(new Signal('needs-revision'), 'review', [SignalSource.STAGE] as Set, null, null)
+    new TransitionRule(new Signal('needs-revision'), 'review', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
 
     /**
      * {@code needs-revision} leads to {@code review} from either stage, and {@code archive} follows
@@ -67,8 +67,8 @@ class PlantedSignalSpec extends Specification {
     static final PipelineDefinition RESERVING = new PipelineDefinition('1', new AutonomyLimits(3), [
         stage('review', [
             REVISION,
-            new TransitionRule(new Signal('skip-verification'), 'archive', [SignalSource.ARBITER] as Set, null, 'Skip it'),
-            new TransitionRule(new Signal('archive'), 'archive', [SignalSource.HUMAN] as Set, null, null)
+            new TransitionRule(new Signal('skip-verification'), 'archive', [SignalSource.ARBITER] as Set, OptionalInt.empty(), Optional.of('Skip it')),
+            new TransitionRule(new Signal('archive'), 'archive', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty())
         ]),
         stage('archive', [REVISION])
     ])
@@ -81,7 +81,7 @@ class PlantedSignalSpec extends Specification {
     static StageDefinition stage(String name, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [],
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'claude-fake-main-1', [:]), 'instructions.md', [],
-        new AutonomyLimits(3), AdvancementMode.AUTO, false, null, rules, null)
+        new AutonomyLimits(3), AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 
     /** One task run at {@code review}, the gnome playing {@code scenario} in the planted working copy. */
@@ -159,7 +159,7 @@ class PlantedSignalSpec extends Specification {
         moved.attemptsUsed() == 0
         moved.position() == new Position.AtStage('review')
         moved.visit().number() == 2
-        moved.visit().reason() == new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE)
+        moved.visit().reason() == Optional.of(new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE))
         moved.transitions().task() == 1
     }
 }

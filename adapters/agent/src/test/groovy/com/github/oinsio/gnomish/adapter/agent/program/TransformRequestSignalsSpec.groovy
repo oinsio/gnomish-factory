@@ -36,7 +36,7 @@ class TransformRequestSignalsSpec extends Specification {
     static final PipelineLaw LAW = PipelineLaw.ofContent(['instructions.md': 'build it\n'])
 
     private static TransitionRule rule(String signal, SignalSource... sources) {
-        new TransitionRule(new Signal(signal), 'implement', sources as Set, null, null)
+        new TransitionRule(new Signal(signal), 'implement', sources as Set, OptionalInt.empty(), Optional.empty())
     }
 
     private static StageDefinition ruled(StageDefinition stage, List<TransitionRule> rules) {

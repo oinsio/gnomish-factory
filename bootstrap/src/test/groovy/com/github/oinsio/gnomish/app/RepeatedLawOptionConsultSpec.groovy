@@ -31,8 +31,8 @@ class RepeatedLawOptionConsultSpec extends PlantedInstructionConsultSpecBase {
     static final StageDefinition RULED_STAGE = new StageDefinition('plan', 'purpose', [], [],
     new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]), 'instructions.md', [JUDGE], new AutonomyLimits(1),
     AdvancementMode.AUTO, false, DECISIONS, [
-        new TransitionRule(PLAN_INVALID, 'plan', [SignalSource.ARBITER] as Set, null, OPTION)
-    ], null)
+        new TransitionRule(PLAN_INVALID, 'plan', [SignalSource.ARBITER] as Set, OptionalInt.empty(), Optional.of(OPTION))
+    ], Optional.empty())
 
     final FakeDialect dialect = new FakeDialect()
 
@@ -53,10 +53,10 @@ class RepeatedLawOptionConsultSpec extends PlantedInstructionConsultSpecBase {
     private static void gaveTheSignal(TaskOutcome outcome, ConsultOptions offered) {
         assert outcome instanceof TaskOutcome.Completed
         def decisions = outcome.finalContext().decisions()
-        assert decisions*.signal() == [PLAN_INVALID]
+        assert decisions*.signal() == [Optional.of(PLAN_INVALID)]
         assert decisions[0].answers().options() == offered
         assert outcome.finalState().transitions().sinceHumanAct()*.reason() == [
-            new EntryReason(new RuleRef('plan', PLAN_INVALID), SignalSource.ARBITER)
+            Optional.of(new EntryReason(new RuleRef('plan', PLAN_INVALID), SignalSource.ARBITER))
         ]
     }
 

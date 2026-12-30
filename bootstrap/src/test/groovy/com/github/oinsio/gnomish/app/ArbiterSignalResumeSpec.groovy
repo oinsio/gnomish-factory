@@ -63,7 +63,7 @@ class ArbiterSignalResumeSpec extends ProviderHoldResumeSpecBase {
         decisions().size() == 1
         with(decisions().first()) {
             body().startsWith('refactor')
-            signal() == REFACTOR
+            signal() == Optional.of(REFACTOR)
             answers().options() == OFFERED
         }
         stateAt(REGISTER).transitions().ofRule(RULE) == 1
@@ -99,7 +99,7 @@ class ArbiterSignalResumeSpec extends ProviderHoldResumeSpecBase {
 
         then: 'the stop names the rule, its limit and the one transition taken'
         def stop = new EscalationReport.TransitionStopped(RULE, EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 1, [
-            new StageVisit(2, VisitOpening.SIGNALLED, BY_ARBITER, OptionalInt.of(1))
+            new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(BY_ARBITER), OptionalInt.of(1))
         ])
         stopped(outcome) == stop
         events(EngineEvent.TransitionTaken).size() == 1
@@ -107,14 +107,17 @@ class ArbiterSignalResumeSpec extends ProviderHoldResumeSpecBase {
         events(EngineEvent.ArbiterConsulted).size() == 2
 
         and: 'the refused choice is a recorded decision, and the position is held'
-        decisions()*.signal() == [REFACTOR, REFACTOR]
+        decisions()*.signal() == [
+            Optional.of(REFACTOR),
+            Optional.of(REFACTOR)
+        ]
         def recorded = stateAt(REGISTER)
         recorded.position() == new Position.AtStage('build')
         recorded.transitions().task() == 1
         recorded.refusedTransition() == Optional.of(new RefusedSignal(BY_ARBITER, []))
 
         and: 'the visit names the decision whose signal was taken, not the refused one'
-        recorded.visit() == new StageVisit(2, VisitOpening.SIGNALLED, BY_ARBITER, OptionalInt.of(1))
+        recorded.visit() == new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(BY_ARBITER), OptionalInt.of(1))
 
         when: 'two more pickups, each of which loses its park too'
         def before = durable()
@@ -221,7 +224,7 @@ class ArbiterSignalResumeSpec extends ProviderHoldResumeSpecBase {
 
     @Override
     protected PipelineDefinition pipeline() {
-        def rule = new TransitionRule(REFACTOR, target, [SignalSource.ARBITER] as Set, 1, 'refactor')
+        def rule = new TransitionRule(REFACTOR, target, [SignalSource.ARBITER] as Set, OptionalInt.of(1), Optional.of('refactor'))
         new PipelineDefinition('1', new AutonomyLimits(1), [
             stage('build', decisions, [rule]),
             stage('middle', null, []),
@@ -233,6 +236,6 @@ class ArbiterSignalResumeSpec extends ProviderHoldResumeSpecBase {
 
     private static StageDefinition stage(String name, DecisionsSection decisions, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:], Sandbox.none(), 'acme'),
-        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, decisions, rules, null)
+        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, decisions, rules, Optional.empty())
     }
 }

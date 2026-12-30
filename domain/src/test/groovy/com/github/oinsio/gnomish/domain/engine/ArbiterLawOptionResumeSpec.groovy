@@ -31,7 +31,7 @@ class ArbiterLawOptionResumeSpec extends ArbiterLawOptionSpecBase {
         and:
         arbiter.consults.isEmpty()
         arbiter.recorded.size() == 1
-        (arbiter.recorded[0].decision as Decision).signal() == PLAN_INVALID
+        (arbiter.recorded[0].decision as Decision).signal() == Optional.of(PLAN_INVALID)
         (arbiter.recorded[0].reset as TaskState).visit() == signalled(2)
 
         and:

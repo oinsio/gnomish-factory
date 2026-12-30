@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 
@@ -146,7 +147,8 @@ final class ContainerResumeRunner {
             // FR11 of make-checkpoint-gate-durable: a gate takes the checkpoint continuation
             // whatever the outcome says, as on the host path.
             try {
-                ContainerResumeOutcomes.resumePaused(this, support, order, taskJson, state, decision);
+                ContainerResumeOutcomes.resumePaused(
+                        this, support, order, taskJson, state, Optional.ofNullable(decision));
             } catch (GateReplyRefusedException refused) {
                 throw refused.asUsageError(recordedTaskId);
             }
@@ -163,7 +165,7 @@ final class ContainerResumeRunner {
             case RecordedOutcome.Escalated ignored ->
                 ContainerResumeOutcomes.resumeEscalated(this, support, order, taskJson, state, decision);
             case RecordedOutcome.Paused ignored ->
-                ContainerResumeOutcomes.resumePaused(this, support, order, taskJson, state, null);
+                ContainerResumeOutcomes.resumePaused(this, support, order, taskJson, state, Optional.empty());
             case RecordedOutcome.Aborted ignored ->
                 throw new UsageException("cannot resume task \"" + recordedTaskId
                         + "\": its last recorded outcome is Aborted — inspect the kept task environment and start a"

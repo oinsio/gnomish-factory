@@ -47,7 +47,7 @@ class BranchShapeClassifierSpec extends Specification {
         def position = (spec.position ?: AT_STAGE) as Position
         def opening = (spec.opening ?: VisitOpening.STARTED) as VisitOpening
         def visit = opening == VisitOpening.STARTED ? StageVisit.first()
-                : opening == VisitOpening.SIGNALLED ? new StageVisit(2, opening, SIGNALLED_BY)
+                : opening == VisitOpening.SIGNALLED ? new StageVisit(2, opening, Optional.of(SIGNALLED_BY))
                 : new StageVisit(2, opening)
         def rounds = spec.rounds ? [
             AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())

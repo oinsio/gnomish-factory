@@ -35,7 +35,7 @@ class DecisionBuilderSignalSpec extends Specification {
         def answer = answer(reply, position)
 
         then: 'the body is the whole reply, the line included, and nothing is reported'
-        answer.decision().signal() == signal
+        answer.decision().signal() == Optional.of(signal)
         answer.decision().body() == reply
         answer.decision().supersedes() == null
         answer.unhonoured() == Optional.empty()
@@ -59,7 +59,7 @@ class DecisionBuilderSignalSpec extends Specification {
         def answer = answer(reply, position)
 
         then:
-        answer.decision().signal() == null
+        answer.decision().signal() == Optional.empty()
         answer.decision().supersedes() == null
         answer.decision().body() == reply
         answer.unhonoured() == Optional.of(new UnhonouredLine.OfSignal(line))
@@ -89,7 +89,7 @@ class DecisionBuilderSignalSpec extends Specification {
         ])
 
         then:
-        answer.decision().signal() == signal
+        answer.decision().signal() == Optional.ofNullable(signal)
         answer.decision().supersedes() == supersedes
         answer.unhonoured() == unhonoured
 
@@ -118,7 +118,7 @@ class DecisionBuilderSignalSpec extends Specification {
         moved.context().decisions() == [decision]
         moved.state().position() == new Position.AtStage('implement')
         moved.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED,
-                new EntryReason(new RuleRef('review', NEEDS_REVISION), SignalSource.HUMAN), OptionalInt.of(1))
+                Optional.of(new EntryReason(new RuleRef('review', NEEDS_REVISION), SignalSource.HUMAN)), OptionalInt.of(1))
     }
 
     def "FR10: the line a report prints for a signal is read back as that signal"() {

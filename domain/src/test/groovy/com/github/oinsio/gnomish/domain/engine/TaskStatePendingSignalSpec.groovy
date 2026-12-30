@@ -70,7 +70,7 @@ class TaskStatePendingSignalSpec extends Specification {
         def rule = new RuleRef('review', PENDING.signal())
         def reason = new EntryReason(rule, SignalSource.STAGE)
         def earlier = TransitionCounts.recorded([
-            new StageVisit(2, VisitOpening.SIGNALLED, reason)
+            new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(reason))
         ], 1)
 
         when:
@@ -79,7 +79,7 @@ class TaskStatePendingSignalSpec extends Specification {
         then:
         approved.pendingSignal().isEmpty()
         approved.position() == new Position.AtStage('implement')
-        approved.visit() == new StageVisit(5, VisitOpening.SIGNALLED, reason)
+        approved.visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(reason))
         approved.transitions() == TransitionCounts.recorded([approved.visit()], 2)
     }
 
@@ -90,7 +90,7 @@ class TaskStatePendingSignalSpec extends Specification {
         def tight = new PipelineDefinition(RULED.schemaVersion(), RULED.defaultLimits(), RULED.stages(), null, [], [], [], new TransitionLimits(1, 1))
         def reason = new EntryReason(new RuleRef('review', PENDING.signal()), SignalSource.STAGE)
         def spent = TransitionCounts.recorded([
-            new StageVisit(2, VisitOpening.SIGNALLED, reason)
+            new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(reason))
         ], 1)
         def gated = gateHolding(Optional.of(PENDING), spent)
         def parked = new TaskRun(TransitionCountsSpec.CONTEXT, gated, new RecordedOutcome.Paused('review'), null, false)
@@ -103,7 +103,7 @@ class TaskStatePendingSignalSpec extends Specification {
         run.outcome() == null
         run.context().decisions().isEmpty()
         run.state().position() == new Position.AtStage('implement')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, reason)
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(reason))
         run.state().transitions() == TransitionCounts.recorded([run.state().visit()], 2)
 
         and: 'the event names the stage as the source: the approval only let its signal take effect'

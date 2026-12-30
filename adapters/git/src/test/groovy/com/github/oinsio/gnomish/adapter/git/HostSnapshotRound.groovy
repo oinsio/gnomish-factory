@@ -53,8 +53,8 @@ trait HostSnapshotRound implements RegisteredRoundFixture {
     new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'claude-fake-main-1', [:]),
     'instructions.md', [],
     new AutonomyLimits(3), AdvancementMode.AUTO, false, null, [
-        new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, null, null)
-    ], null)
+        new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
+    ], Optional.empty())
 
     static final int ROUND = 1
 

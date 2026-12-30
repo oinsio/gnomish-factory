@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.executorcontract.Status;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -109,9 +110,11 @@ public final class ConformanceKit {
         if (kase.wireOnly() && !subject.onWire()) {
             return new CaseVerdict.NotApplicable("the case exists only on the wire, and this executor runs in process");
         }
-        Capability needed = kase.capability();
-        if (needed != null && !answer.capabilities().contains(needed)) {
-            return new CaseVerdict.NotApplicable("the describe declares no " + needed.wire() + " capability");
+        Optional<Capability> undeclared =
+                kase.capability().filter(needed -> !answer.capabilities().contains(needed));
+        if (undeclared.isPresent()) {
+            return new CaseVerdict.NotApplicable(
+                    "the describe declares no " + undeclared.get().wire() + " capability");
         }
         if (kase == KitCase.QUOTA_HOLD && holdSettings.isEmpty()) {
             return new CaseVerdict.NotApplicable("no hold settings were given");

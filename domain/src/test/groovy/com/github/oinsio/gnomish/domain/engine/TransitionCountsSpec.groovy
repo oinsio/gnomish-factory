@@ -49,11 +49,11 @@ class TransitionCountsSpec extends Specification {
 
     static StageDefinition stage(String name, AdvancementMode mode, List<TransitionRule> rules = [], StageExit exit = null) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
-        'instructions.md', [], LIMITS, mode, false, null, rules, exit)
+        'instructions.md', [], LIMITS, mode, false, null, rules, Optional.ofNullable(exit))
     }
 
     static TransitionRule rule(Signal signal, String target, Set<SignalSource> sources) {
-        new TransitionRule(signal, target, sources, null, sources.contains(SignalSource.ARBITER) ? 'choose ' + signal.name() : null)
+        new TransitionRule(signal, target, sources, OptionalInt.empty(), sources.contains(SignalSource.ARBITER) ? Optional.of('choose ' + signal.name()) : Optional.empty())
     }
 
     /**
@@ -89,7 +89,7 @@ class TransitionCountsSpec extends Specification {
         def visits = []
         perRule.each { rule, count ->
             count.times {
-                visits << new StageVisit(firstVisit + visits.size(), VisitOpening.SIGNALLED, new EntryReason(rule, SignalSource.STAGE))
+                visits << new StageVisit(firstVisit + visits.size(), VisitOpening.SIGNALLED, Optional.of(new EntryReason(rule, SignalSource.STAGE)))
             }
         }
         TransitionCounts.recorded(visits, lifetime)
@@ -118,7 +118,7 @@ class TransitionCountsSpec extends Specification {
     }
 
     static Decision decision(Signal signal) {
-        new Decision('do it', null, 'alice', null, null, DecisionScope.TASK, null, signal)
+        new Decision('do it', null, 'alice', null, null, DecisionScope.TASK, null, Optional.ofNullable(signal))
     }
 
     static AttemptRecord passed() {
@@ -140,7 +140,7 @@ class TransitionCountsSpec extends Specification {
 
         then: 'the position is the rule target, in a visit opened signalled naming the rule and the source stage'
         next.position() == new Position.AtStage('implement')
-        next.visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.STAGE))
+        next.visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVIEW_REVISION, SignalSource.STAGE)))
 
         and: 'the rule count, the task count and the lifetime total are raised by one, the other rule kept'
         next.transitions().ofRule(REVIEW_REVISION) == 3
@@ -193,7 +193,7 @@ class TransitionCountsSpec extends Specification {
         run.context() == CONTEXT.withDecision(decided)
         run.outcome() == null
         run.state().position() == new Position.AtStage('plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER), OptionalInt.of(1))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVIEW_REPLAN, SignalSource.ARBITER)), OptionalInt.of(1))
 
         and: 'the earlier counts are kept and the new rule counts one'
         run.state().transitions().ofRule(REVIEW_REVISION) == 2
@@ -242,7 +242,7 @@ class TransitionCountsSpec extends Specification {
                 null, QUESTION, false))
         def state = applied(change)
         state.position() == new Position.AtStage('implement')
-        state.visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(REVIEW_REVISION, SignalSource.HUMAN), OptionalInt.of(1))
+        state.visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVIEW_REVISION, SignalSource.HUMAN)), OptionalInt.of(1))
 
         and: 'the working counts start over from the reset: the rule and the task count one, the lifetime total is raised'
         state.transitions().ofRule(REVIEW_REVISION) == 1
@@ -257,7 +257,7 @@ class TransitionCountsSpec extends Specification {
 
         then:
         state.position() == new Position.AtStage('plan')
-        state.visit().reason() == new EntryReason(SIDE_AGAIN, SignalSource.HUMAN)
+        state.visit().reason() == Optional.of(new EntryReason(SIDE_AGAIN, SignalSource.HUMAN))
         state.transitions().perRule() == [(SIDE_AGAIN): 1]
     }
 
@@ -313,7 +313,7 @@ class TransitionCountsSpec extends Specification {
         run.outcome() == null
         !run.trackerWriteOwed()
         run.state().position() == new Position.AtStage('revise-plan')
-        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN), OptionalInt.of(1))
+        run.state().visit() == new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(new EntryReason(GATE_PLAN_INVALID, SignalSource.HUMAN)), OptionalInt.of(1))
         run.state().transitions() == TransitionCounts.recorded([
             opened(5, GATE_PLAN_INVALID, SignalSource.HUMAN)
         ], 5)

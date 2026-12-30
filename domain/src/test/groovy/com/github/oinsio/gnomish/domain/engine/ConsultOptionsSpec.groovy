@@ -24,11 +24,11 @@ class ConsultOptionsSpec extends DecisionTransitionSpecBase {
     static StageDefinition ruled(TransitionRule... rules) {
         def plain = stage('implement')
         new StageDefinition(plain.name(), plain.purpose(), plain.inputs(), plain.outputs(), plain.executor(), plain.instructionsRef(),
-                plain.verify(), plain.limits(), plain.advancement(), plain.allowsProtected(), plain.decisions(), rules.toList(), null)
+                plain.verify(), plain.limits(), plain.advancement(), plain.allowsProtected(), plain.decisions(), rules.toList(), Optional.empty())
     }
 
     static TransitionRule rule(String signal, String option, SignalSource... sources) {
-        new TransitionRule(new Signal(signal), 'plan', sources as Set, null, option)
+        new TransitionRule(new Signal(signal), 'plan', sources as Set, OptionalInt.empty(), Optional.ofNullable(option))
     }
 
     static ConsultOption.Law law(String text, String signal) {

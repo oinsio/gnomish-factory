@@ -177,7 +177,7 @@ final class GitResumeRunner {
             // says (a lost park, a landed park) — it takes the checkpoint continuation, never the
             // salvage-and-continue or decision arm.
             try {
-                continuation.resumePaused(order, finalState, decision);
+                continuation.resumePaused(order, finalState, Optional.ofNullable(decision));
             } catch (GateReplyRefusedException refused) {
                 throw refused.asUsageError(bootstrap.taskId());
             }
@@ -190,7 +190,7 @@ final class GitResumeRunner {
         switch (outcome) {
             case RecordedOutcome.Completed ignored -> continuation.reportCompleted(order, finalState);
             case RecordedOutcome.Escalated ignored -> continuation.resumeEscalated(order, finalState, decision);
-            case RecordedOutcome.Paused ignored -> continuation.resumePaused(order, finalState, null);
+            case RecordedOutcome.Paused ignored -> continuation.resumePaused(order, finalState, Optional.empty());
             case RecordedOutcome.Aborted ignored ->
                 // An Aborted task.json means a prior visit's durability guarantee broke; nothing
                 // to resume automatically. A plain usage error keeps the operator from building

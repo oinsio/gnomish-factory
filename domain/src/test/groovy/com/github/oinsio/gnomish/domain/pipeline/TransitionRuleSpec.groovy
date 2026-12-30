@@ -61,7 +61,7 @@ class TransitionRuleSpec extends Specification {
                 [
                     SignalSource.STAGE,
                     SignalSource.ARBITER
-                ] as Set, 2, 'The plan needs revision')
+                ] as Set, OptionalInt.of(2), Optional.of('The plan needs revision'))
 
         then:
         rule.signal() == new Signal('needs-revision')
@@ -71,25 +71,25 @@ class TransitionRuleSpec extends Specification {
             SignalSource.STAGE,
             SignalSource.ARBITER
         ] as Set
-        rule.limit() == 2
-        rule.option() == 'The plan needs revision'
+        rule.limit() == OptionalInt.of(2)
+        rule.option() == Optional.of('The plan needs revision')
     }
 
     // FR1: a rule with no limit of its own and no option carries neither
     def "FR1: a rule may declare no limit and no option"() {
         when:
-        def rule = new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, null, null)
+        def rule = new TransitionRule(new Signal('needs-revision'), 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
 
         then:
-        rule.limit() == null
-        rule.option() == null
+        rule.limit() == OptionalInt.empty()
+        rule.option() == Optional.empty()
     }
 
     // FR1: the sources are copied and unmodifiable, so the law cannot change after load
     def "FR1: a rule's sources are isolated from the source set and immutable"() {
         given:
         def by = [SignalSource.STAGE] as Set<SignalSource>
-        def rule = new TransitionRule(new Signal('needs-revision'), 'implement', by, null, null)
+        def rule = new TransitionRule(new Signal('needs-revision'), 'implement', by, OptionalInt.empty(), Optional.empty())
 
         when:
         by << SignalSource.HUMAN
@@ -107,12 +107,12 @@ class TransitionRuleSpec extends Specification {
     // FR1: an empty source list is a located load error, never a constructor exception
     def "FR1: a rule carries an empty source list without throwing"() {
         when:
-        def rule = new TransitionRule(new Signal('needs-revision'), 'implement', [] as Set, 0, '')
+        def rule = new TransitionRule(new Signal('needs-revision'), 'implement', [] as Set, OptionalInt.of(0), Optional.of(''))
 
         then:
         notThrown(Exception)
         rule.sources().isEmpty()
-        rule.limit() == 0
+        rule.limit() == OptionalInt.of(0)
     }
 
     // FR1: rules and signals are plain values, compared by content
@@ -120,8 +120,8 @@ class TransitionRuleSpec extends Specification {
         expect:
         new Signal('needs-revision') == new Signal('needs-revision')
         new Signal('needs-revision') != new Signal('plan-invalid')
-        new TransitionRule(new Signal('a'), 'implement', [SignalSource.STAGE] as Set, null, null) ==
-        new TransitionRule(new Signal('a'), 'implement', [SignalSource.STAGE] as Set, null, null)
+        new TransitionRule(new Signal('a'), 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty()) ==
+        new TransitionRule(new Signal('a'), 'implement', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
     }
 
     // FR2: `exit: end` names the end, any other word a stage

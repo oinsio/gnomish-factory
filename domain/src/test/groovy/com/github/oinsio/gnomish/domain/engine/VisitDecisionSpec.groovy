@@ -30,7 +30,7 @@ class VisitDecisionSpec extends Specification {
     ])
 
     static Decision saying(String body, Signal signal = null) {
-        new Decision(body, null, 'alice', null, null, DecisionScope.TASK, null, signal)
+        new Decision(body, null, 'alice', null, null, DecisionScope.TASK, null, Optional.ofNullable(signal))
     }
 
     /** {@code run} with {@code count} earlier decisions, the last of which gave the signal the row gives again. */
@@ -124,7 +124,7 @@ class VisitDecisionSpec extends Specification {
             VisitOpening.RESUMED
         ]
         [replied, resumed]*.state()*.visit()*.reason() == [
-            new EntryReason(BACK, SignalSource.ARBITER)
+            Optional.of(new EntryReason(BACK, SignalSource.ARBITER))
         ] * 2
         [replied, resumed]*.state()*.visit()*.decision() == [OptionalInt.of(1)] * 2
     }
@@ -138,7 +138,7 @@ class VisitDecisionSpec extends Specification {
         def again = applied(escalated(first).handle(Replies.returned(saying('send it back', NEEDS_REVISION), LOOP)))
 
         then:
-        again.state().visit().reason() == new EntryReason(BACK, SignalSource.HUMAN)
+        again.state().visit().reason() == Optional.of(new EntryReason(BACK, SignalSource.HUMAN))
         again.state().visit().decision() == OptionalInt.of(2)
 
         and:
@@ -152,7 +152,7 @@ class VisitDecisionSpec extends Specification {
         def next = at(new Position.AtStage('review')).recordPassAndAdvance(signalled, LAW.findStage('review'), LAW, ExecutorVersions.none())
 
         then:
-        next.visit().reason() == new EntryReason(REVIEW_REVISION, SignalSource.STAGE)
+        next.visit().reason() == Optional.of(new EntryReason(REVIEW_REVISION, SignalSource.STAGE))
         next.visit().decision() == OptionalInt.empty()
     }
 
@@ -168,7 +168,7 @@ class VisitDecisionSpec extends Specification {
 
         then: 'the reply is recorded, and the signal is still the stage\'s'
         opened.context().decisions().size() == decisions
-        opened.state().visit().reason() == new EntryReason(GATE_PLAN_INVALID, SignalSource.STAGE)
+        opened.state().visit().reason() == Optional.of(new EntryReason(GATE_PLAN_INVALID, SignalSource.STAGE))
         opened.state().visit().decision() == OptionalInt.empty()
 
         where:

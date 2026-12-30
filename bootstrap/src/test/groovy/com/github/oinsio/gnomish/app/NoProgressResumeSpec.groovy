@@ -48,8 +48,8 @@ class NoProgressResumeSpec extends PendingRoundResumeSpecBase {
 
         then: 'the stop names the repeated finding alone, and the two firings the rule was followed for'
         stopped(live) == new EscalationReport.TransitionStopped(REVISE, EscalationReport.TransitionStopped.Reason.NO_PROGRESS, 3, [
-            new StageVisit(3, VisitOpening.SIGNALLED, BY_STAGE, OptionalInt.empty(), FOUND),
-            new StageVisit(5, VisitOpening.SIGNALLED, BY_STAGE, OptionalInt.empty(), FOUND)
+            new StageVisit(3, VisitOpening.SIGNALLED, Optional.of(BY_STAGE), OptionalInt.empty(), FOUND),
+            new StageVisit(5, VisitOpening.SIGNALLED, Optional.of(BY_STAGE), OptionalInt.empty(), FOUND)
         ], [BLOCKING])
         count(first, EngineEvent.TransitionTaken) == 2
         first.events.findAll {
@@ -111,7 +111,7 @@ class NoProgressResumeSpec extends PendingRoundResumeSpecBase {
     /** build, then a review whose rule leads back to build under the default limit of five. */
     @Override
     protected PipelineDefinition pipeline() {
-        def revise = new TransitionRule(REVISE.signal(), 'build', [SignalSource.STAGE] as Set, null, null)
+        def revise = new TransitionRule(REVISE.signal(), 'build', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
         new PipelineDefinition('1', new AutonomyLimits(1), [
             programStage('build', []),
             programStage('review', [revise])
@@ -122,6 +122,6 @@ class NoProgressResumeSpec extends PendingRoundResumeSpecBase {
 
     private static StageDefinition programStage(String name, List<TransitionRule> rules) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.PROGRAM, '', [:], Sandbox.none(), 'acme'),
-        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, null, rules, null)
+        'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, null, rules, Optional.empty())
     }
 }

@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app.take;
 import com.github.oinsio.gnomish.app.port.git.RecordedDecision;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DecisionScope;
-import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import org.jspecify.annotations.Nullable;
@@ -77,10 +76,9 @@ public final class AdvisoryNoteText {
      * comment of a refused one says it (FR9 of add-signal-transitions).
      */
     private static String consequence(Decision decision) {
-        Signal signal = decision.signal();
-        return signal == null
-                ? "the stage continues without waiting"
-                : "it gives the signal " + field(signal.name()) + " of the pipeline's law";
+        return decision.signal()
+                .map(signal -> "it gives the signal " + field(signal.name()) + " of the pipeline's law")
+                .orElse("the stage continues without waiting");
     }
 
     private static String field(@Nullable String value) {

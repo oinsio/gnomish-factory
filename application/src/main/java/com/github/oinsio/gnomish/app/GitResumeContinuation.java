@@ -128,18 +128,17 @@ final class GitResumeContinuation {
      * <p>Implements FR8, UX2 of add-git-workflow; FR5 of make-run-headless; FR4 of
      * make-checkpoint-gate-durable; FR10, FR11 of add-signal-transitions.
      *
-     * @param decision the operator's {@code --decision}, or {@code null} when none was given
+     * @param decision the operator's {@code --decision}, or empty when none was given
      * @throws GateReplyRefusedException when the decision's signal line gives no signal; nothing was
      *     written
      */
-    void resumePaused(RunOrder order, TaskState finalState, @Nullable String decision) {
+    void resumePaused(RunOrder order, TaskState finalState, Optional<String> decision) {
         PauseContinuation pause = CheckpointApproval.continuePause(
                 taskRepository,
                 bootstrap.run(finalState),
                 order.definition(),
-                Optional.ofNullable(decision)
-                        .map(text -> GateReply.fromOperator(
-                                text, assembly.timeEquipment().clock().instant())));
+                decision.map(text -> GateReply.fromOperator(
+                        text, assembly.timeEquipment().clock().instant())));
         TaskRun run = pause.run();
         pause.drive(assembly.dialogConsole(), () -> runToTerminalBoundary(order, run.context(), run.state(), null));
     }

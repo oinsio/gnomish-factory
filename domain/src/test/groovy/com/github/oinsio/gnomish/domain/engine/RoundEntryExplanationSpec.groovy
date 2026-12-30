@@ -56,8 +56,8 @@ class RoundEntryExplanationSpec extends SignalledPassSpecBase {
         def byHuman = law([
             implement,
             new StageDefinition('review', 'purpose', [], [], implement.executor(), 'instructions.md', [], LIMITS, AdvancementMode.AUTO, false, null, [
-                new TransitionRule(NEEDS_REVISION, 'implement', [SignalSource.HUMAN] as Set, null, null)
-            ], null)
+                new TransitionRule(NEEDS_REVISION, 'implement', [SignalSource.HUMAN] as Set, OptionalInt.empty(), Optional.empty())
+            ], Optional.empty())
         ])
 
         and: 'a state file edited by hand: the number points past the task\'s one decision'

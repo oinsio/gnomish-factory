@@ -28,8 +28,8 @@ class DecisionTransitionTransitionEventSpec extends DecisionTransitionSpecBase {
     private static StageDefinition ruled(StageDefinition plan) {
         new StageDefinition(plan.name(), plan.purpose(), plan.inputs(), plan.outputs(), plan.executor(), plan.instructionsRef(),
                 plan.verify(), plan.limits(), plan.advancement(), plan.allowsProtected(), plan.decisions(), [
-                    new TransitionRule(AGAIN.rule().signal(), 'plan', [AGAIN.source()] as Set, null, null)
-                ], null)
+                    new TransitionRule(AGAIN.rule().signal(), 'plan', [AGAIN.source()] as Set, OptionalInt.empty(), Optional.empty())
+                ], Optional.empty())
     }
 
     /** An arbiter whose decision commit lands the signalled transition of {@link #AGAIN} back to plan. */

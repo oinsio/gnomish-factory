@@ -36,7 +36,7 @@ final class SignalKillPoints {
         def build = gated.findStage(BUILD)
         new PipelineDefinition('1', build.limits(), [
             GateSignals.stage(build, AdvancementMode.AUTO, build.transitionRules() + [
-                new TransitionRule(REPLAN, replanTarget, [SignalSource.ARBITER] as Set, limit, 'plan again')
+                new TransitionRule(REPLAN, replanTarget, [SignalSource.ARBITER] as Set, limit == null ? OptionalInt.empty() : OptionalInt.of(limit), Optional.of('plan again'))
             ], null),
             gated.findStage('deploy')
         ], null, [], [], gated.sideStages(), TransitionLimits.DEFAULTS)
@@ -105,7 +105,7 @@ final class SignalKillPoints {
                     assert w.agentRounds.call() == 0: 'the pickup ran an agent round'
                     def tip = w.tipState()
                     assert tip.position() == new Position.AtStage(BUILD)
-                    assert tip.visit() == new StageVisit(2, VisitOpening.SIGNALLED, BY_ARBITER, OptionalInt.of(1))
+                    assert tip.visit() == new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(BY_ARBITER), OptionalInt.of(1))
                     assert tip.transitions().sinceHumanAct() == [tip.visit()]
                     assert tip.transitions().lifetime() == 1
                     assert tip.refusedTransition() == Optional.of(new RefusedSignal(BY_ARBITER, []))
@@ -159,7 +159,7 @@ final class SignalKillPoints {
 
     private static boolean opened(TaskState before, TaskState after, EntryReason reason, OptionalInt decision) {
         assert before.transitions().lifetime() == 0
-        assert after.visit() == new StageVisit(before.visit().number() + 1, VisitOpening.SIGNALLED, reason, decision)
+        assert after.visit() == new StageVisit(before.visit().number() + 1, VisitOpening.SIGNALLED, Optional.of(reason), decision)
         assert after.transitions().sinceHumanAct() == [after.visit()]
         assert after.transitions().ofRule(reason.rule()) == 1
         assert after.transitions().task() == 1

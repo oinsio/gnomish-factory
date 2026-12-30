@@ -46,7 +46,7 @@ final class LawChanges {
     static TaskState recorded(String cause) {
         switch (cause) {
             case RULE_AT_STAGE:
-                def visit = new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(RULE, SignalSource.STAGE))
+                def visit = new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(new EntryReason(RULE, SignalSource.STAGE)))
                 return state(new Position.AtStage('build'), visit, TransitionCounts.recorded([visit], 1))
             case RULE_AT_GATE:
             case RULE_CLOSED:
@@ -93,8 +93,8 @@ final class LawChanges {
         new PipelineDefinition('1', build.limits(), [
             new StageDefinition(build.name(), build.purpose(), [], [], build.executor(), build.instructionsRef(), build.verify(), build.limits(),
             build.advancement(), false, null, [
-                new TransitionRule(RULE.signal(), 'build', [source] as Set, null, null)
-            ], null)
+                new TransitionRule(RULE.signal(), 'build', [source] as Set, OptionalInt.empty(), Optional.empty())
+            ], Optional.empty())
         ])
     }
 

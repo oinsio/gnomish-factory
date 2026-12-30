@@ -244,7 +244,7 @@ class StatusTransitionsSpec extends Specification {
     def "a rule's stage name leaves through the plane's one-line exit"() {
         given:
         def rule = new RuleRef('@team\nTotals: forged', new Signal('needs-revision'))
-        def visit = new StageVisit(2, VisitOpening.SIGNALLED, new EntryReason(rule, SignalSource.STAGE))
+        def visit = new StageVisit(2, VisitOpening.SIGNALLED, Optional.of(new EntryReason(rule, SignalSource.STAGE)))
         def report = report(revising(TransitionCounts.recorded([visit], 1)), LawReadings.NOT_READ)
 
         expect:

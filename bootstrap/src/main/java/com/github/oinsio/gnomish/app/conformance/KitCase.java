@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.conformance;
 
 import com.github.oinsio.gnomish.executorcontract.Capability;
 import com.github.oinsio.gnomish.executorcontract.Role;
+import java.util.Optional;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -92,10 +93,10 @@ public enum KitCase {
     /**
      * The capability the case exercises, without which in the describe the case is not applicable.
      *
-     * @return the capability, or {@code null} when the case needs none
+     * @return the capability, or empty when the case needs none
      */
-    public @Nullable Capability capability() {
-        return capability;
+    public Optional<Capability> capability() {
+        return Optional.ofNullable(capability);
     }
 
     /**

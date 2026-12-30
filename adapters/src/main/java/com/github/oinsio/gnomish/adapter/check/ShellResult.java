@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.check;
 import com.github.oinsio.gnomish.executorcontract.SarifLevel;
 import com.github.oinsio.gnomish.executorcontract.SarifResult;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +53,8 @@ final class ShellResult {
      */
     static ShellResult legacy(
             UntrustedText message, @Nullable UntrustedText location, @Nullable UntrustedText details) {
-        return new ShellResult(new SarifResult(null, SarifLevel.ERROR, message, location, null, null, null), details);
+        return new ShellResult(
+                new SarifResult(null, SarifLevel.ERROR, message, location, null, Optional.empty(), null), details);
     }
 
     /**

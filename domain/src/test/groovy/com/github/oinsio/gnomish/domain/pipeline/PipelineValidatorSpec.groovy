@@ -186,11 +186,11 @@ class PipelineValidatorSpec extends Specification {
     private static StageDefinition withTransitions(StageDefinition stage, List<TransitionRule> rules, StageExit exit) {
         new StageDefinition(stage.name(), stage.purpose(), stage.inputs(), stage.outputs(), stage.executor(),
                 stage.instructionsRef(), stage.verify(), stage.limits(), stage.advancement(), stage.allowsProtected(),
-                stage.decisions(), rules, exit)
+                stage.decisions(), rules, Optional.ofNullable(exit))
     }
 
     private static TransitionRule enterRevise() {
-        new TransitionRule(new Signal('needs-revision'), 'revise', [SignalSource.STAGE] as Set, null, null)
+        new TransitionRule(new Signal('needs-revision'), 'revise', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
     }
 
     /** FR3 of add-signal-transitions: a side stage that no rule and no exit leads to. */

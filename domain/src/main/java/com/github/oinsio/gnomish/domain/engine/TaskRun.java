@@ -231,7 +231,7 @@ public final class TaskRun {
      * add-signal-transitions).
      */
     private static boolean opensWithSignal(DecisionBuilder.Answer answer) {
-        return answer.decision().signal() != null
+        return answer.decision().signal().isPresent()
                 || answer.unhonoured().orElse(null) instanceof UnhonouredLine.OfSignal;
     }
 
@@ -276,16 +276,18 @@ public final class TaskRun {
      * add-signal-transitions), the stopped transition when it refuses (row 18), and nothing when no
      * rule takes the signal, or the decision gives none.
      *
-     * <p>Only an arbiter's signal is ever refused. A human's is judged against counts its own act set
-     * to zero ({@link TaskState#countsFor}), and a limit is at least one.
+     * <p>The answer is judged against the counts {@link TaskState#countsFor} the source and with no
+     * findings, since a decision carries none. Only an arbiter's signal is ever refused. A human's is
+     * judged against counts its own act set to zero, and a limit is at least one.
      */
     private Optional<RunChange> followed(
             Decision decision, String stage, SignalSource source, PipelineDefinition definition) {
-        return switch (choiceOf(decision, stage, source, definition)) {
+        return decision.signal().flatMap(signal -> switch (Advancement.positionOn(
+                definition, stage, signal, source, state.countsFor(source), List.of())) {
             case PositionChoice.Chosen chosen -> Optional.of(moved(decision, chosen));
             case PositionChoice.Refused refused -> Optional.of(stopped(decision, refused, source));
-            case PositionChoice.NoRule ignored -> Optional.empty();
-        };
+            case PositionChoice.NoRule ignored -> Optional.<RunChange>empty();
+        });
     }
 
     /**
@@ -297,19 +299,6 @@ public final class TaskRun {
     private RunChange moved(Decision decision, PositionChoice.Chosen chosen) {
         var decided = context.withDecision(decision);
         return cleared(decided, state.signalled(chosen, decided.decisions().size()));
-    }
-
-    /**
-     * {@link Advancement}'s answer for the signal {@code decision} gives at {@code stage}, judged
-     * against the counts {@link TaskState#countsFor} the source and with no findings, since a decision
-     * carries none; a decision that gives no signal has no rule.
-     */
-    private PositionChoice choiceOf(
-            Decision decision, String stage, SignalSource source, PipelineDefinition definition) {
-        var signal = decision.signal();
-        return signal == null
-                ? new PositionChoice.NoRule()
-                : Advancement.positionOn(definition, stage, signal, source, state.countsFor(source), List.of());
     }
 
     /**

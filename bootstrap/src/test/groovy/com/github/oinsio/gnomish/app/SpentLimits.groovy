@@ -34,7 +34,7 @@ final class SpentLimits {
         def build = ParkPipelines.asking('build').findStage('build')
         new PipelineDefinition('1', build.limits(), [
             GateSignals.stage(build, AdvancementMode.AUTO, [
-                new TransitionRule(RULE.signal(), 'build', [SignalSource.STAGE] as Set, LIMIT, null)
+                new TransitionRule(RULE.signal(), 'build', [SignalSource.STAGE] as Set, OptionalInt.of(LIMIT), Optional.empty())
             ], null)
         ], null, [], [], [], TransitionLimits.DEFAULTS)
     }
@@ -79,7 +79,7 @@ final class SpentLimits {
     /** {@code state} of a task that took {@link #LIMIT} transitions since its last human act and six in its life. */
     static TaskState spent(TaskState state) {
         def taken = (1..LIMIT).collect {
-            new StageVisit(it, VisitOpening.SIGNALLED, new EntryReason(RULE, SignalSource.STAGE))
+            new StageVisit(it, VisitOpening.SIGNALLED, Optional.of(new EntryReason(RULE, SignalSource.STAGE)))
         }
         new TaskState(state.position(), state.visit(), state.attemptsUsed(), state.attempts(), state.totals(), state.executorVersions(),
                 state.pendingPolls(), state.consultsUsed(), TransitionCounts.recorded(taken, 6), state.pendingSignal(), state.refusedTransition())

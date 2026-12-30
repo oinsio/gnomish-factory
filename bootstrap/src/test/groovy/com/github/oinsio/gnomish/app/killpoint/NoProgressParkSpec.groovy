@@ -54,7 +54,7 @@ class NoProgressParkSpec extends Specification implements GateReturns, MismatchR
         def review = ParkPipelines.asking('review').findStage('review')
         new PipelineDefinition('1', review.limits(), [
             GateSignals.stage(review, AdvancementMode.AUTO, [
-                new TransitionRule(RULE.signal(), 'review', [SignalSource.STAGE] as Set, null, null)
+                new TransitionRule(RULE.signal(), 'review', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
             ], null)
         ], null, [], [], [], TransitionLimits.DEFAULTS)
     }
@@ -68,7 +68,7 @@ class NoProgressParkSpec extends Specification implements GateReturns, MismatchR
         assert report.transitions()*.number() == visits
         assert report.findings() == [
             new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('load may answer null', 'src/Foo.java', null),
-            FindingFingerprint.of('missing-null-check', 'src/Foo.java', 'Foo.load'))
+            FindingFingerprint.of(Optional.of('missing-null-check'), Optional.of('src/Foo.java'), Optional.of('Foo.load')))
         ]
         assert history.state(history.tip()).transitions().task() == 2
         true

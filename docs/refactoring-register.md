@@ -53,3 +53,12 @@ audit's report, so an entry can be traced to its report in the branch history.
 - Cost: A switch over `outcome()` that leaves out `case null` compiles and throws at run time for every run in progress. The next state of a run, such as a signal that awaits its transition in `add-signal-transitions`, has to be told apart from "none" by a second nullable or by a comment.
 - Direction: "No outcome recorded" becomes a named case of what a run records, either a variant beside the four of `RecordedOutcome` or an `Optional` at the accessor, so that every reader's switch is exhaustive without `case null`. This revises D17, which gives the component as `@Nullable`, and D8, which moved `RecordedOutcome` "unchanged in shape".
 - Pickup: The change that adds a recorded outcome kind, or an engine step that must read the recorded outcome (the pickup condition of NG2).
+
+### add-signal-transitions O1: The take order, the loaded branch and its state gained two more signatures
+
+- Found: 2026-12-30, by the audit of `add-signal-transitions` (at `application/src/main/java/com/github/oinsio/gnomish/app/TakeCheckpointReturn.java:72`).
+- Sign: 2, a group that travels. This is the group of register entry "model-task-run-aggregate O2".
+- Evidence: `(TakeOrder order, B branch, TaskState finalState)` at `TakeCheckpointReturn.java:72` (`resumeWithReply`, new) and `TakeDecisionResume.java:124-125` (`reparkRestatingQuestion`, added or widened by this change), beside the eight the entry lists, now at `ResumeMechanics.java:73`, `TakeDecisionResume.java:74`, `:111`, `:137`, `TakeLoadedBranchRoutes.java:116`, `:144`, `:162`, `:194`.
+- Cost: Ten signatures now pass the state beside the branch that records it. NG10 kept `resumeAtGate` unchanged by putting the reply's route in a new class, which carries the same group.
+- Direction: As the entry says: the loaded branch carries the state it records, so the routes take `(order, branch)`. This changes the `ResumeMechanics` port. The entry's Evidence gains the two locations and its line numbers are refreshed.
+- Pickup: The change that adds a parameter to one of these ten signatures or a method to `ResumeMechanics`, or that takes up NG2 of `model-task-run-aggregate`.

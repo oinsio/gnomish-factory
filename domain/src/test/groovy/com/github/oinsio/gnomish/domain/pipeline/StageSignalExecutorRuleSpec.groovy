@@ -12,14 +12,14 @@ import spock.lang.Specification
 class StageSignalExecutorRuleSpec extends Specification {
 
     private static TransitionRule rule(String signal, SignalSource... sources) {
-        new TransitionRule(new Signal(signal), 'fix', sources as Set, null, null)
+        new TransitionRule(new Signal(signal), 'fix', sources as Set, OptionalInt.empty(), Optional.empty())
     }
 
     private static StageDefinition stage(String name, ExecutorType type, TransitionRule... rules) {
         new StageDefinition(name, "Purpose of $name", [], [],
         new StageDefinition.Executor(type, '', [:], Sandbox.none(), null,
         type == ExecutorType.COMMAND ? new CommandLine('make it') : null),
-        "stages/$name/instructions.md", [], new AutonomyLimits(2), AdvancementMode.AUTO, false, null, rules.toList(), null)
+        "stages/$name/instructions.md", [], new AutonomyLimits(2), AdvancementMode.AUTO, false, null, rules.toList(), Optional.empty())
     }
 
     private static ConfigError refused(String stage, String signal) {
@@ -84,8 +84,8 @@ class StageSignalExecutorRuleSpec extends Specification {
         def model = new PipelineDefinition(SchemaVersionRule.SUPPORTED_VERSION, new AutonomyLimits(2), [
             new StageDefinition(broken.name(), broken.purpose(), [], [], new StageDefinition.Executor(ExecutorType.API, 'm', [:]),
             broken.instructionsRef(), [], broken.limits(), broken.advancement(), false, null, [
-                new TransitionRule(new Signal('again'), 'review', [SignalSource.STAGE] as Set, null, null)
-            ], null)
+                new TransitionRule(new Signal('again'), 'review', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
+            ], Optional.empty())
         ])
 
         expect:

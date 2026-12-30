@@ -107,9 +107,12 @@ public final class DecisionBuilder {
             }
         }
         // D7 of add-signal-transitions: the signal is given only when a rule of the stage takes it from a human.
-        Signal signal = null;
+        // A reply has one opening line (ReplyOpening), so at most one of the two reads names or mistypes a
+        // directive, and unhonoured is assigned at most once.
+        Optional<Signal> signal = Optional.empty();
         switch (SignalLine.read(reply)) {
-            case SignalLine.Names names when mayGive(definition, stage, names.signal()) -> signal = names.signal();
+            case SignalLine.Names names
+            when mayGive(definition, stage, names.signal()) -> signal = Optional.of(names.signal());
             case SignalLine.Names names -> unhonoured = new UnhonouredLine.OfSignal(names.line());
             case SignalLine.Mistyped mistyped -> unhonoured = new UnhonouredLine.OfSignal(mistyped.line());
             case SignalLine.Absent absent -> {
@@ -175,15 +178,15 @@ public final class DecisionBuilder {
     static Optional<Signal> chosenSignal(Stop.DecisionNeeded asked) {
         RecordedConsult consult = asked.consult();
         return consult != null && consult.outcome() instanceof RecordedConsult.Decided decided
-                ? Optional.ofNullable(signalOf(decided.chosen()))
+                ? signalOf(decided.chosen())
                 : Optional.empty();
     }
 
     /** The signal a choice gives: the law's option gives its rule's, the gnome's gives none (D8 of add-signal-transitions). */
-    private static @Nullable Signal signalOf(ConsultOption chosen) {
+    private static Optional<Signal> signalOf(ConsultOption chosen) {
         return switch (chosen) {
-            case ConsultOption.Law(var ignored, var signal) -> signal;
-            case ConsultOption.Gnome ignored -> null;
+            case ConsultOption.Law(var ignored, var signal) -> Optional.of(signal);
+            case ConsultOption.Gnome ignored -> Optional.empty();
         };
     }
 }

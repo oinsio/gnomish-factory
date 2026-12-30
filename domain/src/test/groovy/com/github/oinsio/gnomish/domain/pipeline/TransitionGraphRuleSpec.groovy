@@ -18,7 +18,7 @@ class TransitionGraphRuleSpec extends Specification {
                 name, "Purpose of $name", [], [],
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'some-model', [:]),
                 "stages/$name/instructions.md", [], new AutonomyLimits(3), AdvancementMode.AUTO,
-                false, null, rules, exit)
+                false, null, rules, Optional.ofNullable(exit))
     }
 
     private static StageDefinition side(String name, String exit, List<TransitionRule> rules = []) {
@@ -26,7 +26,7 @@ class TransitionGraphRuleSpec extends Specification {
     }
 
     private static TransitionRule rule(String signal, String target) {
-        new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, null, null)
+        new TransitionRule(new Signal(signal), target, [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
     }
 
     private static PipelineDefinition model(List<StageDefinition> mainLine, List<StageDefinition> sideStages = []) {
@@ -399,10 +399,14 @@ class TransitionGraphRuleSpec extends Specification {
         }
         def law = model(main, sides)
 
-        when:
-        long started = System.nanoTime()
-        def errors = validate(law)
-        long elapsedMillis = (System.nanoTime() - started).intdiv(1_000_000)
+        when: 'five runs, so the smallest time is that of a warmed JVM, as M1 states its bound'
+        def runs = (1..5).collect {
+            long started = System.nanoTime()
+            def found = validate(law)
+            [errors: found, millis: (System.nanoTime() - started).intdiv(1_000_000)]
+        }
+        def errors = runs.first().errors
+        long elapsedMillis = runs*.millis.min()
 
         then:
         errors == []

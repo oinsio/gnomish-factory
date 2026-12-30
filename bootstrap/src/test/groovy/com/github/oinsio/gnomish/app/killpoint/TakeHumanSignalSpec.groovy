@@ -64,7 +64,7 @@ class TakeHumanSignalSpec extends Specification implements TakeKillPointWorlds {
         then: 'the decision commit carries the reply, the cleared park and the transition'
         history.outcome(decided) == null
         history.decisionBodies(decided) == [REPLY]
-        history.record(decided).context().decisions()[0].signal() == new Signal('plan-invalid')
+        history.record(decided).context().decisions()[0].signal() == Optional.of(new Signal('plan-invalid'))
         moved(history.state(parked), history.state(decided))
 
         and: 'the reply is consumed, and the round after the commit is the target stage\'s'

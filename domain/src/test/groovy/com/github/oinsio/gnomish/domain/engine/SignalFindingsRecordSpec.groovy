@@ -37,8 +37,8 @@ class SignalFindingsRecordSpec extends SignalledPassSpecBase {
             new TransitionRule(NEEDS_REVISION, 'implement', [
                 SignalSource.STAGE,
                 SignalSource.HUMAN
-            ] as Set, null, null)
-        ], null)
+            ] as Set, OptionalInt.empty(), Optional.empty())
+        ], Optional.empty())
     }
 
     /** The next round passes its checks and gives {@code needs-revision} with {@code findings}. */
@@ -66,7 +66,7 @@ class SignalFindingsRecordSpec extends SignalledPassSpecBase {
         persistence.entries.size() == 5
         def committed = persistence.entries[1].state
         committed.visit().findings() == FINDINGS
-        committed.visit().reason() == REASON
+        committed.visit().reason() == Optional.of(REASON)
         committed.transitions().sinceHumanAct() == [committed.visit()]
 
         and: 'both rounds of the visit get them, and no round of another visit does'
@@ -151,7 +151,7 @@ class SignalFindingsRecordSpec extends SignalledPassSpecBase {
 
     def "D13: findings on a visit #what are refused"() {
         when:
-        new StageVisit(5, opening, reason, decision, FINDINGS)
+        new StageVisit(5, opening, Optional.ofNullable(reason), decision, FINDINGS)
 
         then:
         def refusal = thrown(IllegalArgumentException)

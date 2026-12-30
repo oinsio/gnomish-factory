@@ -206,8 +206,8 @@ class GoneRuleParkSpec extends Specification implements TakeKillPointWorlds {
         new PipelineDefinition('1', build.limits(), [
             new StageDefinition(build.name(), build.purpose(), [], [], build.executor(), build.instructionsRef(), [], build.limits(), mode,
             false, null, [
-                new TransitionRule(SIGNAL, 'build', [SignalSource.STAGE] as Set, null, null)
-            ], null)
+                new TransitionRule(SIGNAL, 'build', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
+            ], Optional.empty())
         ])
     }
 }

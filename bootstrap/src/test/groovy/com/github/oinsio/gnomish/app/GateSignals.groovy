@@ -47,7 +47,7 @@ final class GateSignals {
         def build = main.findStage('build')
         new PipelineDefinition('1', build.limits(), [
             stage(build, AdvancementMode.MANUAL, [
-                new TransitionRule(NEEDS_REVISION, 'revise', [SignalSource.STAGE] as Set, null, null)
+                new TransitionRule(NEEDS_REVISION, 'revise', [SignalSource.STAGE] as Set, OptionalInt.empty(), Optional.empty())
             ], null),
             main.findStage('deploy')
         ], null, [], [], [
@@ -57,7 +57,7 @@ final class GateSignals {
 
     static StageDefinition stage(StageDefinition plain, AdvancementMode mode, List<TransitionRule> rules, StageExit exit) {
         new StageDefinition(plain.name(), plain.purpose(), [], [], plain.executor(), plain.instructionsRef(), plain.verify(), plain.limits(),
-        mode, false, null, rules, exit)
+        mode, false, null, rules, Optional.ofNullable(exit))
     }
 
     /** The state the pass of {@code build} with its signal leaves: at the gate, the signal pending (row 15). */
@@ -81,7 +81,7 @@ final class GateSignals {
      */
     static boolean followed(TaskState gated, TaskState approved, List<VerdictAnswer.Result> findings = []) {
         assert approved.position() == new Position.AtStage('revise')
-        assert approved.visit() == new StageVisit(gated.visit().number() + 1, VisitOpening.SIGNALLED, REASON, OptionalInt.empty(), findings)
+        assert approved.visit() == new StageVisit(gated.visit().number() + 1, VisitOpening.SIGNALLED, Optional.of(REASON), OptionalInt.empty(), findings)
         assert approved.pendingSignal().isEmpty()
         assert approved.transitions().sinceHumanAct() == [approved.visit()]
         assert approved.transitions().lifetime() == gated.transitions().lifetime() + 1

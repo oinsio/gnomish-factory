@@ -25,14 +25,14 @@ abstract class ArbiterLawOptionSpecBase extends DecisionTransitionSpecBase {
     /** The pipeline {@code plan}, {@code implement} with {@code implement}'s rule for {@code sources}, under {@code limit}. */
     static PipelineDefinition law(Integer limit = null, Set<SignalSource> sources = [SignalSource.ARBITER], DecisionsSection decisions = DECISIONS) {
         law([
-            new TransitionRule(PLAN_INVALID, 'plan', sources, limit, SignalSource.ARBITER in sources ? OPTION : null)
+            new TransitionRule(PLAN_INVALID, 'plan', sources, limit == null ? OptionalInt.empty() : OptionalInt.of(limit), SignalSource.ARBITER in sources ? Optional.of(OPTION) : Optional.empty())
         ], decisions)
     }
 
     static PipelineDefinition law(List<TransitionRule> rules, DecisionsSection decisions = DECISIONS) {
         def plain = stage('implement', decisions)
         def implement = new StageDefinition(plain.name(), plain.purpose(), plain.inputs(), plain.outputs(), plain.executor(),
-                plain.instructionsRef(), plain.verify(), plain.limits(), plain.advancement(), plain.allowsProtected(), decisions, rules, null)
+                plain.instructionsRef(), plain.verify(), plain.limits(), plain.advancement(), plain.allowsProtected(), decisions, rules, Optional.empty())
         new PipelineDefinition('1', plain.limits(), [
             stage('plan', decisions),
             implement
@@ -51,7 +51,7 @@ abstract class ArbiterLawOptionSpecBase extends DecisionTransitionSpecBase {
     }
 
     static StageVisit signalled(int number, int decision = 1) {
-        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(RULE, SignalSource.ARBITER), OptionalInt.of(decision))
+        new StageVisit(number, VisitOpening.SIGNALLED, Optional.of(new EntryReason(RULE, SignalSource.ARBITER)), OptionalInt.of(decision))
     }
 
     void passes(int rounds) {

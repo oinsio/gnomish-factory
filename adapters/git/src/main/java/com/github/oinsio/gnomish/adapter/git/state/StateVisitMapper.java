@@ -53,13 +53,13 @@ final class StateVisitMapper {
     }
 
     /** The wire form of why a signal opens a visit. */
-    private static @Nullable StateEntryReasonDto toReason(@Nullable EntryReason reason) {
-        if (reason == null) {
-            return null;
-        }
-        RuleRef rule = reason.rule();
-        return new StateEntryReasonDto(
-                rule.stage(), rule.signal().name(), reason.source().wire());
+    private static @Nullable StateEntryReasonDto toReason(Optional<EntryReason> reason) {
+        return reason.map(given -> {
+                    RuleRef rule = given.rule();
+                    return new StateEntryReasonDto(
+                            rule.stage(), rule.signal().name(), given.source().wire());
+                })
+                .orElse(null);
     }
 
     /**
@@ -91,9 +91,10 @@ final class StateVisitMapper {
         }
     }
 
-    /** The reason {@code dto} names, every field required; {@code null} when the document has none. */
-    private static @Nullable EntryReason fromReason(@Nullable StateEntryReasonDto dto, String file, String field) {
-        return dto == null ? null : reason(dto.stage(), dto.signal(), dto.source(), file, field);
+    /** The reason {@code dto} names, every field required; empty when the document has none. */
+    private static Optional<EntryReason> fromReason(@Nullable StateEntryReasonDto dto, String file, String field) {
+        return Optional.ofNullable(dto)
+                .map(given -> reason(given.stage(), given.signal(), given.source(), file, field));
     }
 
     /**

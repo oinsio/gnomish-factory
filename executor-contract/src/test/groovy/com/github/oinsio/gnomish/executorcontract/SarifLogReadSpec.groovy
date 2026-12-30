@@ -27,7 +27,7 @@ class SarifLogReadSpec extends Specification {
         expect:
         readLog(log) == new SarifLogReading.Parsed([
             new SarifRun(t('lint'), [
-                new SarifResult(t('r'), SarifLevel.ERROR, t('m'), t('src/A.java'), 4, null, null)
+                new SarifResult(t('r'), SarifLevel.ERROR, t('m'), t('src/A.java'), 4, Optional.empty(), null)
             ], null)
         ])
         WireJson.answer(WireJson.readTree('{"kind":"verdict","sarif":' + log + '}')) ==

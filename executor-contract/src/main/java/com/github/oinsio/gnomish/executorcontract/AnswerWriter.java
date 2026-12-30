@@ -110,10 +110,9 @@ final class AnswerWriter {
         if (!physical.isEmpty()) {
             location.set("physicalLocation", physical);
         }
-        UntrustedText symbol = result.symbol();
-        if (symbol != null) {
-            location.putArray("logicalLocations").addObject().put("fullyQualifiedName", symbol.raw());
-        }
+        result.symbol()
+                .ifPresent(symbol ->
+                        location.putArray("logicalLocations").addObject().put("fullyQualifiedName", symbol.raw()));
         return location;
     }
 

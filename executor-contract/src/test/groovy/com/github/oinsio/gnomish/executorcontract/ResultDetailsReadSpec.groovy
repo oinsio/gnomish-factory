@@ -54,7 +54,7 @@ class ResultDetailsReadSpec extends Specification {
         then:
         reading == new AnswerReading.Parsed(new Answer.Verdict([
             new SarifRun(t('lint'), [
-                new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, null, t('the tail'))
+                new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, Optional.empty(), t('the tail'))
             ], null)
         ]))
     }
@@ -88,8 +88,8 @@ class ResultDetailsReadSpec extends Specification {
         given:
         def verdict = new Answer.Verdict([
             new SarifRun(t('lint'), [
-                new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, null, t('the tail')),
-                new SarifResult(null, SarifLevel.NOTE, t('fine'), null, null, null, null)
+                new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, Optional.empty(), t('the tail')),
+                new SarifResult(null, SarifLevel.NOTE, t('fine'), null, null, Optional.empty(), null)
             ], null)
         ])
 

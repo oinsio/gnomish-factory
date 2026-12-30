@@ -30,9 +30,9 @@ class GateFindingsBriefingSpec extends Specification implements MismatchResumes,
     /** What the fake agent's scenario gives with its signal. */
     private static final List<VerdictAnswer.Result> FINDINGS = [
         new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('load may answer null', 'src/Foo.java', null),
-        FindingFingerprint.of('missing-null-check', 'src/Foo.java', 'Foo.load')),
+        FindingFingerprint.of(Optional.of('missing-null-check'), Optional.of('src/Foo.java'), Optional.of('Foo.load'))),
         new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('the changelog is not updated', 'CHANGELOG.md', null),
-        FindingFingerprint.of('changelog', 'CHANGELOG.md', null))
+        FindingFingerprint.of(Optional.of('changelog'), Optional.of('CHANGELOG.md'), Optional.empty()))
     ]
 
     @TempDir

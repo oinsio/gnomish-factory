@@ -35,7 +35,7 @@ final class StatusTransitionsFixture {
     }
 
     static StageVisit signalled(int number) {
-        new StageVisit(number, VisitOpening.SIGNALLED, new EntryReason(REVISE, SignalSource.STAGE))
+        new StageVisit(number, VisitOpening.SIGNALLED, Optional.of(new EntryReason(REVISE, SignalSource.STAGE)))
     }
 
     /** A task in {@code implement}, in the visit its last transition opened, with no round of it yet. */

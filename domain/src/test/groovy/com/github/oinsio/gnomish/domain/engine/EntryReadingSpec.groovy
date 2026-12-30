@@ -20,7 +20,7 @@ class EntryReadingSpec extends Specification {
     }
 
     private static Decision said(String body, Integer supersedes = null, DecisionScope scope = DecisionScope.TASK) {
-        new Decision(body, 'review', 'someone', null, null, scope, supersedes, NEEDS_REVISION)
+        new Decision(body, 'review', 'someone', null, null, scope, supersedes, Optional.of(NEEDS_REVISION))
     }
 
     def "a visit no signal explains has no reason, whatever the task decided"() {

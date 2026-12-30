@@ -16,12 +16,12 @@ class ArbiterOptionRuleSpec extends Specification {
     new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]), 'rules.md', 3, DecisionScope.TASK)
 
     private static TransitionRule rule(String signal, String option, SignalSource... sources) {
-        new TransitionRule(new Signal(signal), 'plan', sources as Set, null, option)
+        new TransitionRule(new Signal(signal), 'plan', sources as Set, OptionalInt.empty(), Optional.ofNullable(option))
     }
 
     private static StageDefinition stage(String name, DecisionsSection decisions, TransitionRule... rules) {
         new StageDefinition(name, "Purpose of $name", [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
-        "stages/$name/instructions.md", [], new AutonomyLimits(2), AdvancementMode.AUTO, false, decisions, rules.toList(), null)
+        "stages/$name/instructions.md", [], new AutonomyLimits(2), AdvancementMode.AUTO, false, decisions, rules.toList(), Optional.empty())
     }
 
     private static ConfigError noArbiter(String stage, String signal) {

@@ -53,13 +53,14 @@ public final class FindingFingerprint {
      * src/Foo.java}. Its segments {@code ..} stay, since SARIF forbids resolving them (§3.10.2), and so
      * does its percent-encoding.
      *
-     * @param rule the identifier of the rule, or {@code null}
-     * @param artifact the path or URI of the artifact, without a line, or {@code null}
-     * @param symbol the name of the symbol, fully qualified when it is known so, or {@code null}
+     * @param rule the identifier of the rule; empty when the finding names none
+     * @param artifact the path or URI of the artifact, without a line; empty when the finding names none
+     * @param symbol the name of the symbol, fully qualified when it is known so; empty when the finding
+     *     names none
      * @return the fingerprint, or empty when the finding names no rule
      */
     public static Optional<FindingFingerprint> of(
-            @Nullable String rule, @Nullable String artifact, @Nullable String symbol) {
+            Optional<String> rule, Optional<String> artifact, Optional<String> symbol) {
         return stated(rule)
                 .map(named -> new FindingFingerprint(digest(
                         Optional.of(named),
@@ -93,8 +94,8 @@ public final class FindingFingerprint {
         return value;
     }
 
-    private static Optional<String> stated(@Nullable String text) {
-        return Optional.ofNullable(text).filter(written -> !written.isBlank());
+    private static Optional<String> stated(Optional<String> text) {
+        return text.filter(written -> !written.isBlank());
     }
 
     private static String withoutDotSegments(String artifact) {

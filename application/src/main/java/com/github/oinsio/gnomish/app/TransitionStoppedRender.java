@@ -13,9 +13,7 @@ import com.github.oinsio.gnomish.status.RepeatedFindingLines;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The render of a {@link EscalationReport.TransitionStopped} — the transition-stopped report of
@@ -31,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  * resume, so each leaves through the {@code plane} as a branch-document field. A finding is an
  * agent's or a program's text and leaves through {@link RepeatedFindingLines}.
  *
- * <p>Implements FR7, FR14 of add-signal-transitions.
+ * <p>Implements FR7, FR14, UX2 of add-signal-transitions.
  */
 final class TransitionStoppedRender {
 
@@ -60,7 +58,7 @@ final class TransitionStoppedRender {
      * @return the signal lines, without a leading or trailing line break; never blank
      */
     static String signals(EscalationReport.TransitionStopped stopped, PipelineDefinition definition) {
-        String lines = signalLines(definition.findStage(stopped.rule().stage()));
+        String lines = signalLines(definition, stopped.rule().stage());
         return lines.isEmpty()
                 ? "No rule of this stage takes a signal from a human; a reply is recorded as a decision."
                 : lines;
@@ -75,14 +73,16 @@ final class TransitionStoppedRender {
      *
      * <p>Implements FR7, FR9, UX3 of add-signal-transitions.
      *
-     * @param stage the stage whose rules are read, or {@code null} when the law no longer has it
+     * @param definition the task's pipeline, whose rules are read; never null
+     * @param stage the name of the stage whose rules are read; never null
      * @return the signal lines, without a leading or trailing line break; empty when no rule of the
-     *     stage allows {@code human}
+     *     stage allows {@code human}, and empty when the law no longer has the stage
      */
-    static String signalLines(@Nullable StageDefinition stage) {
-        List<TransitionRule> human = stage == null
+    static String signalLines(PipelineDefinition definition, String stage) {
+        StageDefinition found = definition.findStage(stage);
+        List<TransitionRule> human = found == null
                 ? List.of()
-                : stage.transitionRules().stream()
+                : found.transitionRules().stream()
                         .filter(rule -> rule.sources().contains(SignalSource.HUMAN))
                         .toList();
         if (human.isEmpty()) {
@@ -116,7 +116,7 @@ final class TransitionStoppedRender {
     }
 
     private static String transition(StageVisit opened, ReportPlane plane) {
-        EntryReason reason = Objects.requireNonNull(opened.reason());
+        EntryReason reason = opened.openedBySignal().orElseThrow();
         return "\n  - visit " + opened.number() + ": " + rule(reason.rule(), plane) + ", by "
                 + reason.source().wire();
     }

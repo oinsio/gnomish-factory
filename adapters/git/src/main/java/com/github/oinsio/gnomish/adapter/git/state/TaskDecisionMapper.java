@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DecisionScope;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Instant;
@@ -77,7 +78,7 @@ final class TaskDecisionMapper {
                 answers == null ? null : StateLawOptionMapper.toDtos(answers.options()),
                 wireScope(decision.scope()),
                 decision.supersedes(),
-                decision.signal() == null ? null : decision.signal().name());
+                decision.signal().map(Signal::name).orElse(null));
     }
 
     /** The default scope is omitted, so a task-scoped entry keeps its pre-scope bytes (D8). */
@@ -120,9 +121,8 @@ final class TaskDecisionMapper {
                 answers(dto, field),
                 readScope(dto.scope(), dto.stage()),
                 readSupersedes(dto.supersedes(), position),
-                dto.signal() == null
-                        ? null
-                        : StateVisitMapper.signal(dto.signal(), EnvelopePaths.TASK_FILE, field + ".signal"));
+                Optional.ofNullable(dto.signal())
+                        .map(signal -> StateVisitMapper.signal(signal, EnvelopePaths.TASK_FILE, field + ".signal")));
     }
 
     private static EscalationReport.@Nullable DecisionNeeded answers(TaskDecisionDto dto, String field) {

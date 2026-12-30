@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Denial;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.status.Outcome;
 import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
@@ -120,6 +121,6 @@ public final class StatusReportJsonMapper {
                 decision.author(),
                 decision.stage(),
                 decision.time() == null ? null : decision.time().toString(),
-                decision.signal() == null ? null : decision.signal().name());
+                decision.signal().map(Signal::name).orElse(null));
     }
 }

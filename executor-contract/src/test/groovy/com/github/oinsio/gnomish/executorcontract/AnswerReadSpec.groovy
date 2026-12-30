@@ -38,23 +38,23 @@ class AnswerReadSpec extends Specification {
         '{"kind":"decision-request","question":"q?","options":["a","b"],"future":1}' || new Answer.DecisionRequest(t('q?'), [t('a'), t('b')], null)
         verdict('{"message":{"text":"m"}}') || new Answer.Verdict([
             new SarifRun(t('j'), [
-                new SarifResult(null, SarifLevel.WARNING, t('m'), null, null, null, null)
+                new SarifResult(null, SarifLevel.WARNING, t('m'), null, null, Optional.empty(), null)
             ], null)
         ])
         verdict('''{"ruleId":"r","level":"error","message":{"text":"m"},"locations":[{"physicalLocation":
             {"artifactLocation":{"uri":"src/Foo.java"},"region":{"startLine":12}}}],"fingerprints":{}}''') || new Answer.Verdict([
                     new SarifRun(t('j'), [
-                        new SarifResult(t('r'), SarifLevel.ERROR, t('m'), t('src/Foo.java'), 12, null, null)
+                        new SarifResult(t('r'), SarifLevel.ERROR, t('m'), t('src/Foo.java'), 12, Optional.empty(), null)
                     ], null)
                 ])
         verdict('{"level":"note","message":{"text":"m"},"locations":[{"physicalLocation":{"region":{"startLine":3}}}]}') || new Answer.Verdict([
             new SarifRun(t('j'), [
-                new SarifResult(null, SarifLevel.NOTE, t('m'), null, 3, null, null)
+                new SarifResult(null, SarifLevel.NOTE, t('m'), null, 3, Optional.empty(), null)
             ], null)
         ])
         verdict('{"message":{"text":"m"},"locations":[{"physicalLocation":{"region":{"startLine":1}}}]}') || new Answer.Verdict([
             new SarifRun(t('j'), [
-                new SarifResult(null, SarifLevel.WARNING, t('m'), null, 1, null, null)
+                new SarifResult(null, SarifLevel.WARNING, t('m'), null, 1, Optional.empty(), null)
             ], null)
         ])
         '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[]}}' || new Answer.Verdict([])
@@ -63,7 +63,7 @@ class AnswerReadSpec extends Specification {
         '{"kind":"signal","name":"needs-revision","target":"deliver"}' || new Answer.Signal(t('needs-revision'), [])
         signal('{"ruleId":"r","level":"error","message":{"text":"m"}}') || new Answer.Signal(t('needs-revision'), [
             new SarifRun(t('j'), [
-                new SarifResult(t('r'), SarifLevel.ERROR, t('m'), null, null, null, null)
+                new SarifResult(t('r'), SarifLevel.ERROR, t('m'), null, null, Optional.empty(), null)
             ], null)
         ])
     }
@@ -138,7 +138,7 @@ class AnswerReadSpec extends Specification {
     def "FR3: the cap counts the results of every run together"() {
         given:
         def run = new SarifRun(t('j'), (1..600).collect {
-            new SarifResult(null, SarifLevel.NOTE, t('m'), null, null, null, null)
+            new SarifResult(null, SarifLevel.NOTE, t('m'), null, null, Optional.empty(), null)
         }, null)
 
         when:

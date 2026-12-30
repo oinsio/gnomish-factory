@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport.DecisionNeeded;
 import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import java.time.Instant;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -65,7 +66,7 @@ import org.jspecify.annotations.Nullable;
  * @param scope how far the decision reaches into later rounds' briefings; never null
  * @param supersedes the number of the earlier record this decision overrules, counted from one, or
  *     {@code null} when it overrules none
- * @param signal the signal the decision gives, or {@code null} when it gives none
+ * @param signal the signal the decision gives; empty when it gives none
  */
 public record Decision(
         String body,
@@ -75,7 +76,7 @@ public record Decision(
         @Nullable DecisionNeeded answers,
         DecisionScope scope,
         @Nullable Integer supersedes,
-        @Nullable Signal signal) {
+        Optional<Signal> signal) {
 
     public Decision {
         body = requireNonBlank(body, "body");
@@ -92,7 +93,7 @@ public record Decision(
             @Nullable DecisionNeeded answers,
             DecisionScope scope,
             @Nullable Integer supersedes) {
-        this(body, stage, author, time, answers, scope, supersedes, null);
+        this(body, stage, author, time, answers, scope, supersedes, Optional.empty());
     }
 
     /** A decision that overrules no earlier record and gives no signal. */
@@ -103,7 +104,7 @@ public record Decision(
             @Nullable Instant time,
             @Nullable DecisionNeeded answers,
             DecisionScope scope) {
-        this(body, stage, author, time, answers, scope, null, null);
+        this(body, stage, author, time, answers, scope, null, Optional.empty());
     }
 
     /**
@@ -112,7 +113,7 @@ public record Decision(
      */
     public Decision(
             String body, @Nullable String stage, @Nullable String author, @Nullable Instant time, DecisionScope scope) {
-        this(body, stage, author, time, null, scope, null, null);
+        this(body, stage, author, time, null, scope, null, Optional.empty());
     }
 
     /**

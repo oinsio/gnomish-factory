@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.executorcontract;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * @param uri the artifact of the first location, or {@code null}
  * @param startLine the start line in that artifact, or {@code null}
  * @param symbol the name of the first location's first logical location, fully qualified when the
- *     writer gave it so, never blank, or {@code null}
+ *     writer gave it so, never blank; empty when the result names no symbol; never null
  * @param details the details beside the message, or {@code null}
  */
 public record SarifResult(
@@ -32,7 +33,7 @@ public record SarifResult(
         UntrustedText message,
         @Nullable UntrustedText uri,
         @Nullable Integer startLine,
-        @Nullable UntrustedText symbol,
+        Optional<UntrustedText> symbol,
         @Nullable UntrustedText details) {
 
     /** Refuses a start line below 1. */
