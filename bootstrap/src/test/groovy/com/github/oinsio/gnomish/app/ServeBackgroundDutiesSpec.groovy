@@ -69,6 +69,9 @@ class ServeBackgroundDutiesSpec extends ServeCommandSpecBase {
         def listOpenCalls = new AtomicInteger()
         Tracker fakeTracker = [
             listOpen: { listOpenCalls.incrementAndGet(); [] },
+            // The reaper reads the ready list on the same tick. It outlives this feature, so a tracker
+            // that refused the read would have it warn on every tick until the JVM ends.
+            listReady: { int limit -> [] },
         ] as Tracker
         def starter = new CapturingStarter()
         def command = newCommand([github: fakeFactory(fakeTracker)], starter)

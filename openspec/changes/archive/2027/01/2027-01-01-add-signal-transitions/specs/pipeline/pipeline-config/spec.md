@@ -110,8 +110,7 @@ a digit, and SHALL be at most 64 characters long. A rule declared under any othe
 load error that names the manifest file and the field `on.<name>`. The error SHALL state the
 grammar.
 **Implements**: FR1, UX1 of add-signal-transitions
-**Notes**: every source the law allows must be able to give every declared name. A human gives it
-as one word of a reply line, and an executor gives it as one value of a closed enumeration.
+**Notes**: every source the law allows must be able to give every declared name. A human gives it as one word of a reply line, and an executor gives it as one value of a closed enumeration.
 
 #### Scenario: A rule with an empty signal name is rejected
 - **WHEN** `review` declares `on: {"": {goto: implement, by: [stage]}}`
@@ -130,8 +129,7 @@ A rule whose `by` lists `stage` SHALL be a load error on a stage whose executor 
 because the `command` built-in gives no signal. The error SHALL name the manifest file, the field
 `on.<signal>.by` and the built-in.
 **Implements**: FR1, FR5, UX1 of add-signal-transitions
-**Notes**: a program is judged by its describe in the describe preflight (`executor/wire-contract`,
-"Describe handshake"). An `agent-cli` stage resolves to `claude`, which gives signals.
+**Notes**: a program is judged by its describe in the describe preflight (`executor/wire-contract`, "Describe handshake"). An `agent-cli` stage resolves to `claude`, which gives signals.
 
 #### Scenario: A stage rule on a command stage is rejected
 - **WHEN** a law that declares no executor holds a `command` stage with `on: {failed: {goto: fix, by: [stage]}}`
