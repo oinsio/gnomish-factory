@@ -145,6 +145,14 @@ touch requirements this change modifies and are layered on it (see "Impact").
   fingerprint and the level of a past firing. The answer's bounds and the task limit bound the
   file, at tens of megabytes in the worst case. Pickup: the first state file above one megabyte
   seen in a run, or the change that next edits the record of transitions.
+- NG17: the refactoring-register entry "model-task-run-aggregate O1" (the fact "this write is an
+  outcome's, and maybe an abort's" is worked out again at each step of a lifecycle write), met by
+  file through `LifecycleWrite.java` and `GitTaskRepository.java`: re-deferred, since this change
+  adds no `RunCommand` variant and no `TaskLifecycleEvent`. It changes the fields of the existing
+  `ReturnWithReply` and `ArbiterDecided` records, and it adds no test of the kind of write at any
+  of the seven places the entry lists. Pickup condition, restated: the change that adds a
+  `RunCommand` variant or a `TaskLifecycleEvent`, or that meets NG8 of `model-task-run-aggregate`
+  (a third medium, or a durable step added to a lifecycle write).
 
 ## Users & Scenarios
 
