@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import java.nio.file.Path
 import org.springframework.boot.DefaultApplicationArguments
 import spock.lang.Specification
@@ -25,7 +26,7 @@ class StatusShapeClassificationSpec extends Specification implements BranchShape
     }
 
     private StatusCommand command() {
-        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole())
+        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole(), TrackerValidatorStub.plainSource())
     }
 
     private DefaultApplicationArguments arguments(String... args) {

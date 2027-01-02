@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 /**
  * The finish-reopen and decline-protocol properties of the {@link Tracker}
  * port contract suite (enforce-finish-terminality; FR2, FR4, FR6, NFR-R1,
- * NFR-R2, NFR-O1, UX2). Extends {@link TrackerReturnedFactContract} to reuse
+ * NFR-R2, NFR-O1, UX2). Extends {@link TrackerDecisionContract} to reuse
  * every seam it accumulates ({@code arrange}, {@code seedTask}, {@code
  * seedReply}, {@code seedWorkingWithClaim}, {@code returnToReady}) rather than
  * duplicating them. Kept in its own file
@@ -26,7 +26,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
  * <p>Implements FR2, FR4, FR6, NFR-R1, NFR-R2, NFR-O1, UX2 of
  * enforce-finish-terminality.
  */
-abstract class TrackerFinishContract extends TrackerReturnedFactContract {
+abstract class TrackerFinishContract extends TrackerDecisionContract {
 
     /**
      * Simulates a human moving a {@code Finished} task back to {@code Ready}

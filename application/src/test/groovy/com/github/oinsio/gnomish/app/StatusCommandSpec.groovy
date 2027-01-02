@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.GitTaskRepository
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult
@@ -15,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.status.RecordedTaskReport
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import java.nio.file.Files
 import java.nio.file.Path
@@ -49,11 +51,11 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     }
 
     private StatusCommand newCommand(RegisteredClone clone) {
-        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(clone), liveConsole())
+        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(clone), liveConsole(), TrackerValidatorStub.plainSource())
     }
 
     private StatusCommand newCommand(ScriptedConsoleIO console) {
-        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console)
+        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console, TrackerValidatorStub.plainSource())
     }
 
     // Scenario: cli/task-inspection / Status renders through the status-report contract
@@ -324,8 +326,10 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     def "FR5, UX3: the single-task --json document goes out on the machine path, byte for byte"() {
         given: 'a task whose tracker title carries an escape sequence and a bidirectional override'
         persistRound('MACHINE-1', StartStates.at('implement'), 'implement', 0, HOSTILE_TITLE)
-        def report = (TaskGitFixture.realClaimless().branches().readState(cloneDir, 'MACHINE-1')
-                as BranchStateResult.Found).report()
+        def found = (TaskGitFixture.realClaimless().branches().readState(cloneDir, 'MACHINE-1')
+                as BranchStateResult.Found)
+        def report = RecordedTaskReport.of(found.record(), found.state(),
+                new StatusLawReader(TrackerValidatorStub.plainSource()).read(cloneDir, found.record()))
         def expected = new StatusReportJsonMapper().serialize(report) + ConsoleIO.LINE_END
         def console = new ScriptedConsoleIO()
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'MACHINE-1', '--json')

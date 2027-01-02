@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.status
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionCapReached
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
@@ -25,9 +27,9 @@ class StatusDecisionCaseSpec extends Specification {
 
     private static EscalationReport.DecisionNeeded asked(List<RecordedConsult> consults, DecisionCapReached cap = null) {
         new EscalationReport.DecisionNeeded(UntrustedText.branchDocument('Keep the old endpoint?'),
-                [
+                ConsultOptions.ofGnome([
                     UntrustedText.branchDocument('keep it')
-                ], consults, cap)
+                ]), consults, cap)
     }
 
     private static RecordedConsult consult(String author, RecordedConsult.Outcome outcome) {
@@ -36,7 +38,7 @@ class StatusDecisionCaseSpec extends Specification {
 
     private static StatusReport report(EscalationReport escalation) {
         def context = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
-        StatusReport.build(context, StartStates.at('plan'), escalation, null, [])
+        StatusReport.build(context, StartStates.at('plan'), LawReadings.NOT_READ, escalation, null, [])
     }
 
     private static String render(EscalationReport escalation, ReportPlane plane = ReportPlane.CONSOLE) {
@@ -77,7 +79,7 @@ class StatusDecisionCaseSpec extends Specification {
     def "UX2: every consult of the escalation is one line, a decided one naming no chosen text and no human"() {
         when:
         def text = render(asked([
-            consult('a', new RecordedConsult.Decided(UntrustedText.branchDocument('keep it now'), null)),
+            consult('a', new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.branchDocument('keep it now')), null)),
             consult('b', new RecordedConsult.CannotDecide(UntrustedText.branchDocument('tie')))
         ]))
 

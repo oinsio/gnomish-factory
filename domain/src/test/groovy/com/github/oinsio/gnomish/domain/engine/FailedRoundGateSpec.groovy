@@ -41,7 +41,7 @@ class FailedRoundGateSpec extends Specification {
     }
 
     static RoundOutcome judged(Verdict verdict, List<CheckResult> checks) {
-        new RoundOutcome.Judged(KEY, record(checks), verdict, new ToolTrace(KEY, []))
+        new RoundOutcome.Judged(KEY, record(checks), verdict, new ToolTrace(KEY, []), Optional.empty())
     }
 
     static RoundOutcome stopped(Stop stop) {
@@ -89,7 +89,7 @@ class FailedRoundGateSpec extends Specification {
         ]) | false
         'a pass with no check' | judged(PASS, []) | false
         'an executor limit failure' | stopped(new Stop.BudgetExhausted(UntrustedText.factory('20 turns'))) | true
-        'a question' | stopped(new Stop.DecisionNeeded(UntrustedText.agent('which?'), [])) | false
+        'a question' | stopped(new Stop.DecisionNeeded(UntrustedText.agent('which?'), ConsultOptions.ofGnome([]))) | false
         'an executor infrastructure failure, reported or thrown' | unrecorded(true) | true
         'a pending no one can poll' | unrecorded(false) | false
         judgement = failed ? 'a failed result' : 'no failed result'
@@ -125,7 +125,7 @@ class FailedRoundGateSpec extends Specification {
         where:
         outcome << [
             judged(PASS, [check(0, PASS)]),
-            stopped(new Stop.DecisionNeeded(UntrustedText.agent('which?'), [])),
+            stopped(new Stop.DecisionNeeded(UntrustedText.agent('which?'), ConsultOptions.ofGnome([]))),
             unrecorded(false)
         ]
     }

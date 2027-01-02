@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.agent.AgentProgressEvent
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.ModelUsages
@@ -95,7 +96,7 @@ class LargeStreamRoundSpec extends Specification {
                 new Finding("finding ${it}: " + ('x' * 1000), null, null)
             ]), Duration.ZERO, Severity.BLOCKING, [])
         }
-        def request = new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 3, history)
+        def request = new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 3, history, new EntryExplanation.NoReason())
         def prompt = new ExecutorPromptBuilder(EXECUTOR_LAW).build(request, ClaudeStages.answerInstruction())
         assert prompt.length() > 2_500_000
 

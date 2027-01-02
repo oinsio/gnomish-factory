@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.testfixtures.TestLaws
 
@@ -37,7 +38,13 @@ final class ClaudeStageFixture {
      */
     static StageExecutor executor(FactoryProperties agent, VirtualClock clock, ChildEnvAllowlist childEnv, PipelineLaw law,
             RoundEnvironmentSource rounds, LastRegisteredCommit registered = LastRegisteredCommit.NONE) {
-        def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(clock),
+        executorOn(VirtualTimeEquipment.on(clock), agent, childEnv, law, rounds, registered)
+    }
+
+    /** As {@link #executor}, on {@code time}, whose waiting half need not move the clock. */
+    static StageExecutor executorOn(TimeEquipment time, FactoryProperties agent, ChildEnvAllowlist childEnv, PipelineLaw law,
+            RoundEnvironmentSource rounds, LastRegisteredCommit registered = LastRegisteredCommit.NONE) {
+        def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, time,
                 childEnv.programGrant(), RoundScratchDirectory.HOST_TEMP, registered)
         new ProgramStageExecutor(ClaudeEntry.of(agent, childEnv, law, equipment, null, TestLaws.empty()).rounds(), rounds)
     }

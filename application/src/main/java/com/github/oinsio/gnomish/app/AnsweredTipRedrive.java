@@ -44,7 +44,7 @@ final class AnsweredTipRedrive {
         }
         String owed = DecisionAck.unacknowledged(order.tracker().collectDecisions(order.ref()), branch.context());
         if (owed != null) {
-            DecisionAck.redriveAcknowledge(order.tracker(), order.ref(), branch.context(), owed);
+            DecisionAck.redriveAcknowledge(order.tracker(), order.ref(), owed);
         }
         new TrackerAdvisoryNote(order.tracker(), order.ref(), store, order.run().cloneDir())
                 .repostIfOwed(branch.taskId(), branch.context(), finalState, branch.outcome());

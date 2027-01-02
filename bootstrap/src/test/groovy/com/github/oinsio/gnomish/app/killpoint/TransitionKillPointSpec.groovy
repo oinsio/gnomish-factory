@@ -49,6 +49,16 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
         root
     }
 
+    /** {@code (PipelineDefinition) -> TakeKillPointWorld}: a fresh claimed task on the host, in a directory of its own. */
+    private Closure hostTake() {
+        return { d -> takeHostWorld(nextRoot(), d) }
+    }
+
+    /** {@link #hostTake} in the container medium. */
+    private Closure containerTake() {
+        return { d -> takeContainerWorld(nextRoot(), d) }
+    }
+
     // Scenario: git/git-task-persistence / A checkpoint continuation clears the park
     // Scenario: git/git-task-persistence / A reply-less return clears the park
     // Scenario: git/git-task-persistence / A stale worktree does not change what resume reads
@@ -77,6 +87,8 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
     // Scenario: pipeline/decision-arbiter / Notify comment posted, work continues
     // Scenario: executor/agent-executor / Pending decision survives factory death
     // Scenario: sandbox/execution-environment / A kill between the write and the settlement converges
+    // Scenario: pipeline/stage-transitions / A kill after the transition commit resumes at the target
+    // Scenario: pipeline/stage-transitions / A second recovery pass changes nothing
     def "M1, NFR-R1: #transition.name converges from every kill window, twice over"() {
         expect:
         KillPointHarness.verify(transition)
@@ -86,30 +98,18 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
             // The park and the finish are picked up by a real take (design D3 of
             // fix-terminal-receipt-convergence): a second instance claims after the reaper or the
             // human, and the routes or the finished-task disposition run under its order.
-            ParkKillPoints.transition('host', { d ->
-                takeHostWorld(nextRoot(), d)
-            }),
-            ParkKillPoints.transition('container', { d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
+            ParkKillPoints.transition('host', hostTake()),
+            ParkKillPoints.transition('container', containerTake()),
             // Container only: the drained read position exists where an egress guard does, and host
             // mode has no guard — its lifecycle rewrites are specced for preservation in
             // GitTaskRepositorySpec instead (FR5 of fix-denial-attribution-durability).
-            ParkKillPoints.denialTransition('container', { d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
-            FinishKillPoints.transition('host', { d ->
-                takeHostWorld(nextRoot(), d)
-            }),
-            FinishKillPoints.transition('container', { d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
+            ParkKillPoints.denialTransition('container', containerTake()),
+            FinishKillPoints.transition('host', hostTake()),
+            FinishKillPoints.transition('container', containerTake()),
             DecisionKillPoints.transition('host', { hostWorld(nextRoot()) }),
             // The container row carries the kept box of D20 of model-task-run-aggregate: the asking
             // round's box stands at the decision commit, and the pickup settles it after the write.
-            DecisionKillPoints.keptBox({ d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
+            DecisionKillPoints.keptBox(containerTake()),
             // One row, not a host/container pair: creation's windows are about publication to
             // origin, and both media publish the same way — a branch nobody but its author can see
             // is the same fact whichever writer built the STARTED commit.
@@ -145,45 +145,23 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
             }),
             // The gate and its two continuations (NFR-R1 of make-checkpoint-gate-durable, design D8),
             // picked up by a real `take`: a stop's round commit, then its park, in both media.
-            GateKillPoints.paused('host', { d ->
-                takeHostWorld(nextRoot(), d)
-            }),
-            GateKillPoints.paused('container', { d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
-            GateKillPoints.lastStage('host', { d ->
-                takeHostWorld(nextRoot(), d)
-            }),
-            GateKillPoints.lastStage('container', { d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
-            GateKillPoints.decisionNeeded('host', { d ->
-                takeHostWorld(nextRoot(), d)
-            }),
-            GateKillPoints.decisionNeeded('container', { d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
-            ApprovalKillPoints.transition('host', { d ->
-                takeHostWorld(nextRoot(), d)
-            }),
+            GateKillPoints.paused('host', hostTake()),
+            GateKillPoints.paused('container', containerTake()),
+            GateKillPoints.lastStage('host', hostTake()),
+            GateKillPoints.lastStage('container', containerTake()),
+            GateKillPoints.decisionNeeded('host', hostTake()),
+            GateKillPoints.decisionNeeded('container', containerTake()),
+            ApprovalKillPoints.transition('host', hostTake()),
             // The container row carries the gate round's kept box (D20 of model-task-run-aggregate).
-            ApprovalKillPoints.keptBox({ d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
+            ApprovalKillPoints.keptBox(containerTake()),
             // The arbiter's consult (NFR-R1 of add-decision-arbiter, design D12 as amended
             // 2026-12-07), host medium: the asking round and the decision commit, and a lost park
             // after a consult that could not decide; the pickup is the engine's resume from the tip.
-            ArbiterKillPoints.decided({ d ->
-                takeHostWorld(nextRoot(), d)
-            }),
-            ArbiterKillPoints.undecided({ d ->
-                takeHostWorld(nextRoot(), d)
-            }),
+            ArbiterKillPoints.decided(hostTake()),
+            ArbiterKillPoints.undecided(hostTake()),
             // D12 step 5 (task 6.1 of add-decision-arbiter): the advisory note, posted live after a
             // roll-forward and re-posted by the pickup of an Answered tip, once, before the next round.
-            ArbiterNoteKillPoints.lostNote({ d ->
-                takeHostWorld(nextRoot(), d)
-            }),
+            ArbiterNoteKillPoints.lostNote(hostTake()),
             // Step 1 of D12 (container only: the host takes no snapshot of an asking round): the
             // in-box snapshot carrying the request, resumed with the stage's arbiter, or with none.
             ArbiterSnapshotKillPoints.consulted({ Path root, d ->
@@ -194,12 +172,26 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
             }, { nextRoot() }),
             // The host's recovery runs a real round; the container's ends at the preparation, which
             // settles the parked round's kept box (see ResumedKillPoints).
-            ResumedKillPoints.transition('host', { d ->
-                takeHostWorld(nextRoot(), d)
-            }),
-            ResumedKillPoints.keptBox({ d ->
-                takeContainerWorld(nextRoot(), d)
-            }),
+            ResumedKillPoints.transition('host', hostTake()),
+            ResumedKillPoints.keptBox(containerTake()),
+            // The transitions by a signal (NFR-R1, NFR-R2, M3 of add-signal-transitions, design D7): the
+            // numbers are the rows of that change's state table. The pickup is a take that dies as the
+            // target's round opens, so the second pass is a whole recovery that writes nothing.
+            *[
+                host: hostTake(),
+                container: containerTake()
+            ].collectMany { medium, take ->
+                [
+                    SignalKillPoints.stageSignal(medium, take),
+                    RefusedRoundKillPoints.refusedStageSignal(medium, take),
+                    RefusedRoundKillPoints.refusedForNoProgress(medium, take),
+                    GateSignalKillPoints.pendingSignal(medium, take),
+                    SignalKillPoints.arbiterSignal(medium, take),
+                    SignalKillPoints.refusedArbiterSignal(medium, take),
+                    HumanSignalKillPoints.atEscalation(medium, take),
+                    HumanSignalKillPoints.atGate(medium, take)
+                ]
+            },
         ]
     }
 }

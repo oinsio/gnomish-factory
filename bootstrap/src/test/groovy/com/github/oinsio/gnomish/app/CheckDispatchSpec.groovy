@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.ResultLevel
@@ -60,7 +61,7 @@ class CheckDispatchSpec extends Specification {
     private static StageExecutor.Request request(VerifyCheck.Executor check = FILES) {
         new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         new StageDefinition('build', 'p', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
-        'i.md', [], new AutonomyLimits(3), AdvancementMode.AUTO), new com.github.oinsio.gnomish.domain.engine.port.Workspace() {}, 2, [],
+        'i.md', [], new AutonomyLimits(3), AdvancementMode.AUTO), new com.github.oinsio.gnomish.domain.engine.port.Workspace() {}, 2, [], new EntryExplanation.NoReason(),
         check, CheckRef.of(0, check))
     }
 
@@ -127,7 +128,7 @@ class CheckDispatchSpec extends Specification {
         sent.role() == Role.VERDICT
         sent.policy() instanceof Policy.ReadOnly
         (result.answer() as ExecutionResult.VerdictReply).answer() == new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('red', null, 'tail'))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('red', null, 'tail'), Optional.empty())
         ], null)
 
         where:

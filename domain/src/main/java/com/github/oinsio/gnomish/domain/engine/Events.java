@@ -12,8 +12,8 @@ import org.slf4j.LoggerFactory;
  * point that emits an event — {@link Engine} (the run bookends), {@link RoundExecution} (the
  * per-round {@code ExecutionFinished}), {@link VerifyOrchestrator} (the per-check events), {@link PendingPoll} (a pending check's polls
  * and timeout),
- * {@link AttemptJournal} (the attempt events) and {@link DecisionTransition} (an arbiter
- * consult) — routes through this one helper rather than
+ * {@link AttemptJournal} (the attempt events), {@link VerdictTransition} (a transition a round's
+ * signal took) and {@link DecisionTransition} (an arbiter consult, a transition a decision took) — routes through this one helper rather than
  * duplicating the swallow-and-log plumbing, mirroring {@link StackTraces}.
  *
  * <p>A stateless, package-private static-only utility with no instances (NFR-R1); the WARN

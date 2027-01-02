@@ -8,6 +8,8 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.status.StatusLawReading;
 import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.status.StatusTextRenderer;
 import java.nio.file.Path;
@@ -31,7 +33,7 @@ import org.jspecify.annotations.Nullable;
  * task differently.
  *
  * <p>Implements FR4 of fix-terminal-receipt-convergence; FR8, UX2 of add-git-workflow; FR9 of
- * make-run-headless; UX2 of model-task-run-aggregate.
+ * make-run-headless; UX2 of model-task-run-aggregate; FR16 of add-signal-transitions.
  */
 final class CompletedResume {
 
@@ -66,7 +68,7 @@ final class CompletedResume {
                         throw new BranchShapeRefusedException(taskId, shape);
                     }
                 };
-        ResumeDecisionGuard.requireEscalatedFor(
+        ResumeDecisionGuard.requireReplyAdmitted(
                 delivered.context().taskId(),
                 new RecordedOutcome.Completed(),
                 delivered.finalState().position(),
@@ -80,11 +82,14 @@ final class CompletedResume {
      * text), exactly as a live run's stop renders (UX2).
      *
      * @param assembly the run's assembly, whose console owner prints; never null
+     * @param definition the pipeline of the run's order, which the summary's limits are read against;
+     *     never null
      * @param context the task's recorded context; never null
      * @param finalState the task's last recorded state; never null
      */
-    static void print(RunAssembly assembly, TaskContext context, TaskState finalState) {
-        var report = StatusReport.build(context, finalState, null, null, List.of());
+    static void print(RunAssembly assembly, PipelineDefinition definition, TaskContext context, TaskState finalState) {
+        var report =
+                StatusReport.build(context, finalState, new StatusLawReading.OfRun(definition), null, null, List.of());
         assembly.dialogConsole().print(new StatusTextRenderer().renderFull(report) + ConsoleIO.LINE_END);
     }
 }

@@ -2,6 +2,8 @@ package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
+import com.github.oinsio.gnomish.domain.engine.AttemptKey;
+import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -21,7 +23,8 @@ import java.util.Optional;
  * throws.
  *
  * <p>Implements FR12 of add-git-workflow; FR13 of harden-logging-observability; FR13 of
- * tighten-spec-contract; FR19 of migrate-verify-to-executor-contract; FR12 of fix-torn-pair-read.
+ * tighten-spec-contract; FR19 of migrate-verify-to-executor-contract; FR12 of fix-torn-pair-read;
+ * FR5 of add-signal-transitions.
  */
 final class HostRoundBoundary {
 
@@ -46,15 +49,17 @@ final class HostRoundBoundary {
 
     /**
      * The committed half: {@code HEAD} on the task branch, then {@code base..HEAD} under the host
-     * round's rule — no history rewrite, no second parent, no service subject, no change under the
-     * state directory.
+     * round's rule: no history rewrite, no second parent, no service subject, and no change under the
+     * state directory but the round's own answer file ({@link AdmissionRule#hostRound}).
      *
      * @param base the commit the round's range starts above
+     * @param key the round's key; with {@code token}, names its answer file
+     * @param token the round's token
      * @return clean, the first violation, or cannot-verify
      */
-    RangeVerdict committed(String base) {
+    RangeVerdict committed(String base, AttemptKey key, RoundToken token) {
         return switch (probe.headPosition()) {
-            case HeadPosition.OnBranch ignored -> range(base);
+            case HeadPosition.OnBranch ignored -> range(base, AdmissionRule.hostRound(key, token));
             case HeadPosition.OffBranch ignored ->
                 new RangeVerdict.Violated(UntrustedText.factory("HEAD is not on the task branch \"" + branch + "\""));
             case HeadPosition.Unread unread ->
@@ -62,14 +67,14 @@ final class HostRoundBoundary {
         };
     }
 
-    private RangeVerdict range(String base) {
+    private RangeVerdict range(String base, AdmissionRule rule) {
         String head;
         try {
             head = probe.readHead();
         } catch (BranchTipUnavailableException unread) {
             return unverified(String.valueOf(unread.getMessage()));
         }
-        return inspection.inspect(base, head, AdmissionRule.hostRound());
+        return inspection.inspect(base, head, rule);
     }
 
     private RangeVerdict unverified(String why) {
@@ -77,9 +82,12 @@ final class HostRoundBoundary {
                 UntrustedText.factory("the boundary could not be verified in " + worktree + ": " + why));
     }
 
-    /** The uncommitted half: the working tree's edits under the state directory. */
-    RangeVerdict uncommitted() {
-        return envelope.uncommittedEdits();
+    /**
+     * The uncommitted half: the working tree's edits under the state directory, the round's own answer
+     * file permitted by the same rule as in {@link #committed}.
+     */
+    RangeVerdict uncommitted(AttemptKey key, RoundToken token) {
+        return envelope.uncommittedEdits(AdmissionRule.hostRound(key, token).gnome());
     }
 
     /** Restores the factory-owned paths from the registered commit; see {@link EnvelopeRestore#restore}. */

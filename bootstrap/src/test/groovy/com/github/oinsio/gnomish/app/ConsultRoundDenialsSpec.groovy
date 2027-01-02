@@ -119,7 +119,7 @@ class ConsultRoundDenialsSpec extends ConsultRoundSpecBase {
         ]
 
         and: "the second try's answer stands, with the first try's denial"
-        (outcome as ConsultOutcome.Decided).chosen().forLog() == 'keep it'
+        (outcome as ConsultOutcome.Decided).chosen().wording().forLog() == 'keep it'
         outcome.denials() == [REFUSED]
         recorded(outcome).denials() == [REFUSED]
     }
@@ -149,7 +149,7 @@ class ConsultRoundDenialsSpec extends ConsultRoundSpecBase {
         })
 
         then:
-        (outcome as ConsultOutcome.Decided).chosen().forLog() == 'keep it'
+        (outcome as ConsultOutcome.Decided).chosen().wording().forLog() == 'keep it'
         events == ['read', 'released']
         outcome.denials().isEmpty()
         recorded(outcome).denials().isEmpty()

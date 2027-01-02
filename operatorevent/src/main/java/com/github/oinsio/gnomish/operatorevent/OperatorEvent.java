@@ -520,7 +520,25 @@ public enum OperatorEvent {
     // git adapter (fix-torn-pair-read, FR12, design D11): the best-effort push of a host round was
     // skipped because git could not say what HEAD of the worktree names, so nothing is known about
     // the branch; one WARN per push, naming the task, the stage and the round, with git's reason.
-    PUSH_SKIPPED_HEAD_UNREAD("GF225");
+    PUSH_SKIPPED_HEAD_UNREAD("GF225"),
+    // engine timeline (add-signal-transitions, NFR-O1): a signalled transition was refused because one
+    // more would exceed its rule limit or the task limit, or because the rule fired three times in a row
+    // with the same blocking finding (FR14, limit=no-progress), so the task stops for a human; one WARN
+    // per refusal, written by the logging listener from the engine's TransitionRefused event, naming the
+    // task, the rule, the source, the limit and its value.
+    TRANSITION_REFUSED_BY_LIMIT("GF226"),
+    // resume (add-signal-transitions, FR10, NFR-S2): a human's reply opens with a line beginning with
+    // `signal` (letter case ignored) that gives no signal: it is not `Signal: <name>`, or no rule of
+    // the task's stage takes that signal from a human. The reply is recorded as an ordinary decision;
+    // one WARN naming the task and the line (untrusted text, through the log exit), so a mistyped
+    // signal is seen.
+    SIGNAL_LINE_UNHONOURED("GF227"),
+    // resume (add-signal-transitions, FR10, NFR-S2): a human's reply at a manual checkpoint opens with a
+    // line beginning with `signal` (letter case ignored) that gives no signal, so the checkpoint was not
+    // approved and nothing was written; one WARN naming the task and the line (untrusted text, through
+    // the log exit). An event of its own beside GF227: there the reply is recorded and the task moves on,
+    // here the task waits for a corrected reply, so an alert on this code finds a task that stands still.
+    GATE_REPLY_REFUSED("GF228");
 
     private final String code;
     private final String head;

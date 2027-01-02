@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.agent.TerminalClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -67,7 +68,7 @@ class SandboxRoundStopSpec extends Specification implements BareGitRepoFixture {
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]), 'instructions.md', [],
         new AutonomyLimits(3), AdvancementMode.AUTO)
         new StageExecutor.Request(new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-        stage, new DirectoryWorkspace(tempDir), 0, [])
+        stage, new DirectoryWorkspace(tempDir), 0, [], new EntryExplanation.NoReason())
     }
 
     private static LocalBoxEnvironment boxOf(round) {

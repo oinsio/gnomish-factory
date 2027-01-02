@@ -75,8 +75,8 @@ class FilesExistExecutorVerdictContractSpec extends CheckRunnerContract {
 
         expect:
         answer(check) == new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('missing file: missing.txt', 'missing.txt', null)),
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('missing file: gone.txt', 'gone.txt', null))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('missing file: missing.txt', 'missing.txt', null), Optional.empty()),
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('missing file: gone.txt', 'gone.txt', null), Optional.empty())
         ], null)
     }
 
@@ -96,7 +96,7 @@ class FilesExistExecutorVerdictContractSpec extends CheckRunnerContract {
             new Finding("missing file: ${it}".toString(), it, null)
         }
         answer.results().last() == new VerdictAnswer.Result(
-                ResultLevel.ERROR, new Finding('and 2 more missing files not listed', null, null))
+                ResultLevel.ERROR, new Finding('and 2 more missing files not listed', null, null), Optional.empty())
     }
 
     // FR1: an unanswerable probe reaches the engine as failed/infrastructure with no details

@@ -1,9 +1,8 @@
 package com.github.oinsio.gnomish.status;
 
 import com.github.oinsio.gnomish.app.port.git.RecordedRounds;
-import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
-import com.github.oinsio.gnomish.domain.engine.UsageSnapshot;
+import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.status.TrackerCommentFit.Part;
 import com.github.oinsio.gnomish.status.TrackerCommentFit.Shortening;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -30,7 +29,8 @@ import java.util.Set;
  * stage table (design D8 of fix-untruthful-operator-reports), then the round listing collapses
  * ({@link RoundListing#fitted} is its short form), then the repeat of the last decision keeps its
  * head line, then the decision list keeps its newest records, then its newest text is cut; the head
- * lines, the usage's totals lines, the trailer and a park's delivery note are never shortened here.
+ * lines (the visit, the transition counts and the pending signal of a gate among them), the usage's
+ * totals lines, the trailer and a park's delivery note are never shortened here.
  * The text is rendered on the {@link ReportPlane#COMMENT} plane: the factory's prose is published as
  * it stands, and the untrusted fields it quotes take the comment exit's inline shape inside it.
  *
@@ -61,14 +61,13 @@ public final class TrackerReport {
      * The report of a task over the rounds its branch records.
      *
      * @param context the task's identity and decisions; never null
-     * @param position the task's position at the report; never null
-     * @param totals the usage snapshot of the whole task; never null
+     * @param state the task's state at the report; its own round list is never shown; never null
+     * @param law the reading of the task's law the head's limits are shown from; never null
      * @param rounds the rounds the task branch records, as the store read them; never null
      * @return the report; never null
      */
-    public static TrackerReport of(
-            TaskContext context, Position position, UsageSnapshot totals, RecordedRounds rounds) {
-        return new TrackerReport(StatusReport.withoutRounds(context, position, totals), rounds);
+    public static TrackerReport of(TaskContext context, TaskState state, StatusLawReading law, RecordedRounds rounds) {
+        return new TrackerReport(StatusReport.withoutRounds(context, state, law), rounds);
     }
 
     /**

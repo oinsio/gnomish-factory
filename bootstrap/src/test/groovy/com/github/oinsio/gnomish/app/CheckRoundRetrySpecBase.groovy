@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.check.BoundCheck
 import com.github.oinsio.gnomish.app.port.check.PendingAdoption
 import com.github.oinsio.gnomish.app.port.check.TryDenials
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.BudgetedVirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -46,7 +47,7 @@ abstract class CheckRoundRetrySpecBase extends Specification {
     static StageExecutor.Request request() {
         new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         new StageDefinition('build', 'p', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
-        'i.md', [], new AutonomyLimits(3), AdvancementMode.AUTO), new com.github.oinsio.gnomish.domain.engine.port.Workspace() {}, 2, [],
+        'i.md', [], new AutonomyLimits(3), AdvancementMode.AUTO), new com.github.oinsio.gnomish.domain.engine.port.Workspace() {}, 2, [], new EntryExplanation.NoReason(),
         CHECK, CheckRef.of(0, CHECK))
     }
 

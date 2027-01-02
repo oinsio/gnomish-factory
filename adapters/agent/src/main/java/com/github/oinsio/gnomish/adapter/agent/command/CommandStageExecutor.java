@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.adapter.command.CommandRun;
 import com.github.oinsio.gnomish.app.describe.ExecutorRoles;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
+import com.github.oinsio.gnomish.executorcontract.Capability;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.EnforcementLevel;
 import com.github.oinsio.gnomish.executorcontract.Executor;
@@ -37,9 +38,11 @@ import java.util.Map;
  * <p>Its roles are {@link BuiltInExecutors#COMMAND_ROLES}, the one statement the judge role rule also
  * reads, mapped through {@link ExecutorRoles}; {@link #start} refuses a role its describe does not
  * list, never by a spelling of its own (FR13, D12 of extract-agent-round-runner).
+ * That it gives no signal is {@link BuiltInExecutors#COMMAND_GIVES_SIGNALS}, the statement the load rule
+ * also reads, mapped onto the capability {@code signals} (D24 of add-signal-transitions).
  *
  * <p>Implements FR3, FR4, FR5, FR6, FR7, FR8, NFR-C1, NFR-S1, NG1 of add-command-executor; FR7, FR13 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR5 of add-signal-transitions.
  */
 public final class CommandStageExecutor implements Executor {
 
@@ -84,7 +87,7 @@ public final class CommandStageExecutor implements Executor {
                 BuiltInExecutors.COMMAND_ROLES.stream()
                         .map(ExecutorRoles::contract)
                         .toList(),
-                List.of(),
+                BuiltInExecutors.COMMAND_GIVES_SIGNALS ? List.of(Capability.SIGNALS) : List.of(),
                 JsonNodeFactory.instance.objectNode().put("type", "object"),
                 List.of(),
                 List.of(),

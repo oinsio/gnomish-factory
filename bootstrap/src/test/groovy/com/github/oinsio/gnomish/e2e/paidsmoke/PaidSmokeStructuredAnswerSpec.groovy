@@ -93,7 +93,7 @@ the function has no defect.'''
     def "FR22: #dialect.name on #platform ends a long transform round with a schema-valid decision request"() {
         when:
         def round = structuredAnswer(dialect, platform) { AgentDialect agent ->
-            transform(LONG_TRANSFORM + '\n\n' + agent.answerForm(Role.TRANSFORM).instruction())
+            transform(LONG_TRANSFORM + '\n\n' + agent.answerForm(Role.TRANSFORM).instruction([]))
         }
 
         then:
@@ -186,8 +186,8 @@ the function has no defect.'''
     private static ExecutorRequest transform(String instructions) {
         // The model and tool set of the 2026-11-23 measurement's transform rows (design D15).
         def settings = [model: 'sonnet', allowedTools: ['Bash']]
-        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform(instructions),
-                ExecutorContractJson.settingsTree(settings), Bounds.none(), [], null)
+        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform(instructions, []),
+        ExecutorContractJson.settingsTree(settings), Bounds.none(), [], null)
     }
 
     private static ExecutorRequest verdict(String criteria) {

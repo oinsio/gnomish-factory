@@ -23,12 +23,13 @@ import spock.lang.Specification
 
 /**
  * GithubDecisions (FR12, UX3 of add-tracker-port; design D9, D13):
- * {@code collectDecisions} finds the latest ACK-kind structural marker and
- * returns every non-marker comment after it, in posting order;
+ * {@code collectDecisions} returns every non-marker comment after the first
+ * PARK-kind structural marker that follows the latest ACK-kind one, in posting
+ * order (design D26 of add-signal-transitions);
  * {@code acknowledgeDecision} posts an ACK-kind structural comment naming
  * the decision text, anchoring future collection past it.
  *
- * Implements FR12 of add-tracker-port.
+ * Implements FR12 of add-tracker-port; FR10, FR11 of add-signal-transitions.
  */
 class GithubDecisionsSpec extends Specification {
 
@@ -76,11 +77,12 @@ class GithubDecisionsSpec extends Specification {
                 .willReturn(aResponse().withStatus(200).withBody(commentsJsonArray)))
     }
 
-    def "no ack yet: every non-marker comment on the issue counts as a human reply"() {
+    def "no ack yet: every non-marker comment after the first park counts as a human reply"() {
         given:
         stubComments(wireMock, 30, '''
                 [
                   {"id":1,"created_at":"2026-07-20T09:00:00Z","body":"<!-- gnomish {\\"kind\\":\\"claim\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T09:00:00Z\\",\\"version\\":1} -->\\n🤖 claimed"},
+                  {"id":5,"created_at":"2026-07-20T09:01:00Z","body":"<!-- gnomish {\\"kind\\":\\"park\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T09:01:00Z\\",\\"version\\":1,\\"reason\\":\\"escalation\\"} -->\\n🤖 which approach?"},
                   {"id":2,"created_at":"2026-07-20T09:05:00Z","body":"Please use approach B instead."},
                   {"id":3,"created_at":"2026-07-20T09:06:00Z","body":"<!-- gnomish {\\"kind\\":\\"finish\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T09:06:00Z\\",\\"version\\":1} -->\\n🤖 finished"},
                   {"id":4,"created_at":"2026-07-20T09:07:00Z","body":"Actually go with C."}
@@ -91,7 +93,7 @@ class GithubDecisionsSpec extends Specification {
         when:
         def replies = decisions.collectDecisions(refFor(30))
 
-        then: 'both plain-text replies count, structural markers (claim/finish) are skipped, order preserved'
+        then: 'both plain-text replies count, structural markers (claim/park/finish) are skipped, order preserved'
         replies == [
             new HumanReply('Please use approach B instead.', Instant.parse('2026-07-20T09:05:00Z')),
             new HumanReply('Actually go with C.', Instant.parse('2026-07-20T09:07:00Z')),
@@ -99,12 +101,14 @@ class GithubDecisionsSpec extends Specification {
     }
 
     // Scenario: tracker/github-tracker / Decisions are collected only after the last ack
-    def "ack consumes decisions: only replies after the latest ack are returned"() {
+    def "ack consumes decisions: only replies to the park after the latest ack are returned"() {
         given:
         stubComments(wireMock, 31, '''
                 [
+                  {"id":9,"created_at":"2026-07-20T08:55:00Z","body":"<!-- gnomish {\\"kind\\":\\"park\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T08:55:00Z\\",\\"version\\":1,\\"reason\\":\\"escalation\\"} -->\\n🤖 which approach?"},
                   {"id":1,"created_at":"2026-07-20T09:00:00Z","body":"Old reply, already acted on."},
                   {"id":2,"created_at":"2026-07-20T09:01:00Z","body":"<!-- gnomish {\\"kind\\":\\"ack\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T09:01:00Z\\",\\"version\\":1} -->\\n🤖 acting on decision: Old reply, already acted on."},
+                  {"id":4,"created_at":"2026-07-20T09:01:30Z","body":"<!-- gnomish {\\"kind\\":\\"park\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T09:01:30Z\\",\\"version\\":1,\\"reason\\":\\"escalation\\"} -->\\n🤖 which approach?"},
                   {"id":3,"created_at":"2026-07-20T09:02:00Z","body":"New reply after the ack."}
                 ]
                 ''')
@@ -119,10 +123,34 @@ class GithubDecisionsSpec extends Specification {
         ]
     }
 
+    // D26 of add-signal-transitions: the anchor is a place in the thread, and only a marker the codec
+    //     reads as a park holds it, the rule an ack follows too
+    def "a comment is a reply only once the factory's own park marker stands before it: #shape"() {
+        given:
+        def rendered = GithubMarker.render(GithubMarkerKind.PARK, 'gnomish-factory-a', Instant.parse('2026-07-20T09:00:00Z'), 'which approach?', 'escalation')
+        stubComments(wireMock, 37, '[' + [
+            commentJson(1, 'an old remark'),
+            commentJson(2, anchor.call(rendered)),
+            commentJson(3, 'approach B')
+        ].join(',') + ']')
+
+        expect:
+        newDecisions().collectDecisions(refFor(37))*.body() == collected
+
+        where:
+        shape | anchor || collected
+        'the marker' | { String park -> park } || ['approach B']
+        'a quoted marker' | { String park -> '> ' + park } || []
+        'an unknown kind' | { String park ->
+            park.replace('"park"', '"parked"')
+        } || []
+    }
+
     def "stale replies never resurface: nothing before the latest ack reappears, even past a later marker"() {
         given: 'an old decision was acked, then a new escalation posted a park marker with no new human reply'
         stubComments(wireMock, 32, '''
                 [
+                  {"id":9,"created_at":"2026-07-20T08:55:00Z","body":"<!-- gnomish {\\"kind\\":\\"park\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T08:55:00Z\\",\\"version\\":1,\\"reason\\":\\"escalation\\"} -->\\n🤖 which approach?"},
                   {"id":1,"created_at":"2026-07-20T09:00:00Z","body":"Old decision."},
                   {"id":2,"created_at":"2026-07-20T09:01:00Z","body":"<!-- gnomish {\\"kind\\":\\"ack\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T09:01:00Z\\",\\"version\\":1} -->\\n🤖 acting on decision: Old decision."},
                   {"id":3,"created_at":"2026-07-20T10:00:00Z","body":"<!-- gnomish {\\"kind\\":\\"park\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T10:00:00Z\\",\\"version\\":1,\\"reason\\":\\"escalation\\"} -->\\n🤖 new escalation report"}
@@ -141,6 +169,7 @@ class GithubDecisionsSpec extends Specification {
         given:
         stubComments(wireMock, 33, '''
                 [
+                  {"id":9,"created_at":"2026-07-20T08:55:00Z","body":"<!-- gnomish {\\"kind\\":\\"park\\",\\"instance\\":\\"gnomish-factory-a\\",\\"at\\":\\"2026-07-20T08:55:00Z\\",\\"version\\":1,\\"reason\\":\\"escalation\\"} -->\\n🤖 which approach?"},
                   {"id":1,"created_at":"2026-07-20T09:00:00Z","body":"Use approach B."},
                   {"id":2,"created_at":"2026-07-20T09:05:00Z","body":"<!-- gnomish {\\"kind\\":\\"ack\\",\\"instance\\":\\"gnomish-factory-x7k2q1\\",\\"at\\":\\"2026-07-20T09:05:00Z\\",\\"version\\":1} -->\\n🤖 gnomish: acting on decision: Use approach B."}
                 ]

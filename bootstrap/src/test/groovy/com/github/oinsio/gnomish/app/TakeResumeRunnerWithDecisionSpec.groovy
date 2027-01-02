@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
@@ -18,6 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -44,10 +46,10 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def afterRound = StartStates.at('build')
         def burned = new TaskState(afterRound.position(), StageVisit.first(), 1, [], afterRound.totals(), ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, burned)
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         def escalatedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
@@ -55,7 +57,7 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 
         when:
-        def decided = (runner.appendDecision(bootstrap, escalatedState, 'go ahead') as RunChange.Applied).run()
+        def decided = (runner.appendDecision(bootstrap, escalatedState, 'go ahead', RuleFreeLaw.DEFINITION) as RunChange.Applied).run()
         runner.resumeDecided(
                 resumeOrder(pipeline(), taskId), bootstrap, decided.context(), decided.state())
 
@@ -98,7 +100,7 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def limitOnePipeline = new PipelineDefinition('1', new AutonomyLimits(1), [stage()])
 
         when:
-        def decided = (runner.appendDecision(bootstrap, exhaustedState, 'try again') as RunChange.Applied).run()
+        def decided = (runner.appendDecision(bootstrap, exhaustedState, 'try again', RuleFreeLaw.DEFINITION) as RunChange.Applied).run()
         def result = runner.resumeDecided(
                 resumeOrder(limitOnePipeline, taskId), bootstrap, decided.context(), decided.state())
 
@@ -116,17 +118,17 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def burned = new TaskState(afterRound.position(), StageVisit.first(), 1, [], afterRound.totals(), ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, burned)
         def escalatedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 
         when:
-        def decided = (runner.appendDecision(bootstrap, escalatedState, 'go ahead') as RunChange.Applied).run()
+        def decided = (runner.appendDecision(bootstrap, escalatedState, 'go ahead', RuleFreeLaw.DEFINITION) as RunChange.Applied).run()
         def result = runner.resumeDecided(
                 resumeOrder(pipeline(), taskId), bootstrap, decided.context(), decided.state())
 

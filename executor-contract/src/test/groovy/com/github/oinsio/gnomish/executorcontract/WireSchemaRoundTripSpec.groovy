@@ -91,7 +91,7 @@ class WireSchemaRoundTripSpec extends Specification {
     // Scenario: executor/wire-contract / Role selects the inputs, not the shape
     def "FR1: a verdict and a transform request validate against one schema and differ only in role and role inputs"() {
         given:
-        def transform = written(WireSamples.request(Role.TRANSFORM, RoleInputs.transform('Implement it.')))
+        def transform = written(WireSamples.request(Role.TRANSFORM, RoleInputs.transform('Implement it.', [])))
         def verdict = written(WireSamples.request(Role.VERDICT, RoleInputs.verdict('Every method has a javadoc.')))
 
         expect:
@@ -107,7 +107,7 @@ class WireSchemaRoundTripSpec extends Specification {
         !WireSchemas.judge(WireDocument.RESULT, '{"status":"done","usage":{"provenance":"ABSENT"}}').isEmpty()
     }
 
-    def "FR3: a decision request with one option and a non-SARIF verdict are refused by the schema as by the reader"() {
+    def "FR3: the malformed answer #json is refused by the schema as by the reader"() {
         expect:
         !WireSchemas.judge(WireDocument.ANSWER, json).isEmpty()
         WireJson.answer(WireJson.readTree(json)) instanceof AnswerReading.Malformed
@@ -115,7 +115,10 @@ class WireSchemaRoundTripSpec extends Specification {
         where:
         json << [
             '{"kind":"decision-request","question":"q?","options":["only"]}',
-            '{"kind":"verdict","sarif":{"version":"2.0.0","runs":[]}}'
+            '{"kind":"verdict","sarif":{"version":"2.0.0","runs":[]}}',
+            '{"kind":"signal"}',
+            '{"kind":"signal","name":""}',
+            '{"kind":"signal","name":"n","findings":{"version":"2.0.0","runs":[]}}'
         ]
     }
 

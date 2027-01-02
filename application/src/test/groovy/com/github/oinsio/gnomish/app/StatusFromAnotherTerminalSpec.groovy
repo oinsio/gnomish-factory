@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -31,7 +32,7 @@ class StatusFromAnotherTerminalSpec extends Specification implements SeededClone
 
     private String status(String... args) {
         captureStdout {
-            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole())
+            new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), liveConsole(), TrackerValidatorStub.plainSource())
             .run(new DefaultApplicationArguments((['status', '--dir=' + cloneDir] + args.toList()) as String[]))
         }
     }

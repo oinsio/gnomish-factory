@@ -233,6 +233,7 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
         def result = loadedRoutes().route(resumeOrder(pipeline(AdvancementMode.MANUAL), taskId))
 
         then:
+        1 * tracker.collectDecisions(REF) >> []
         result instanceof TakeResult.Delivered
 
         and: 'one approval commit, past the gate with the outcome cleared, before the completion'

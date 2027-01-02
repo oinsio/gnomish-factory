@@ -6,7 +6,9 @@ import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -87,23 +89,28 @@ public interface ResumeMechanics<B extends ResumedBranch> {
     /**
      * Opens the gate the branch tip is held at — the <em>approval</em>, the pivot write a returned
      * checkpoint is continued through (FR3, design D2, D6 of make-checkpoint-gate-durable). Applies
-     * the approval of the gate the loaded branch records, with the order's pinned
-     * definition, through {@link CheckpointApproval#approve}. The task run decides the state past
+     * the approval of the gate the loaded branch records, with the human's reply when one is pending and
+     * the order's pinned definition, through {@link CheckpointApproval#approve}. The task run decides the state past
      * the gate inside the write (design D17 of model-task-run-aggregate). That is one commit,
      * landed before any environment is materialized. In container mode the kept box survives the
      * write and the continuation settles it after the commit (design D20 of model-task-run-aggregate),
      * as for {@link #appendDecision}.
      *
-     * <p>Implements FR3, FR4 of make-checkpoint-gate-durable.
+     * <p>Implements FR3, FR4 of make-checkpoint-gate-durable; FR10, FR11 of add-signal-transitions.
      *
-     * @return the state of the applied run, which the continuation runs from; never null, never at
-     *     a gate
-     * @throws IllegalStateException when the tip is not at a gate the definition declares; nothing
-     *     was written
+     * @param reply the last tracker reply since the last acknowledge, recorded as a decision by the
+     *     same commit; empty for a bare return
+     * @return {@link RunChange.Applied} with the run whose context holds the decision and whose state the
+     *     continuation runs from; or {@link RunChange.Mismatched}, with nothing written and a reply
+     *     unrecorded, when the law lost the rule of the gate's pending signal or its stage; no other
+     *     answer ({@link CheckpointApproval#approve})
+     * @throws GateReplyRefusedException when the reply's signal line gives no signal; nothing was
+     *     written
+     * @throws IllegalStateException when the tip is not at a gate; nothing was written
      * @throws com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException when the
      *     repository refuses on the tip; nothing was written
      */
-    TaskState approveCheckpoint(TakeOrder order, B branch);
+    RunChange approveCheckpoint(TakeOrder order, B branch, Optional<String> reply);
 
     /**
      * Returns the task with no reply — the <em>resumed write</em> (FR7, design D4, D6 of
@@ -133,13 +140,16 @@ public interface ResumeMechanics<B extends ResumedBranch> {
      *
      * @param finalState the state the tip records; the decision is scoped to the stage its
      *     position names
+     * @param definition the task's pinned pipeline, whose rule a reply's signal follows (design D7
+     *     of add-signal-transitions)
      * @return the answer of the write; never null, never {@code Refused}
      */
-    RunChange appendDecision(Path cloneDir, B branch, TaskState finalState, String decisionText);
+    RunChange appendDecision(
+            Path cloneDir, B branch, TaskState finalState, String decisionText, PipelineDefinition definition);
 
     /**
-     * Resumes an {@code ESCALATION} park from a context and state that already reflect the human's
-     * answer — or from the branch's own context when the return itself was the answer: runs the
+     * Resumes an {@code ESCALATION} park, or a gate opened with a reply ({@link
+     * TakeCheckpointReturn}), from a context and state that already reflect the human's answer — or from the branch's own context when the return itself was the answer: runs the
      * engine once, appending nothing.
      */
     TakeResult resumeDecided(TakeOrder order, B branch, TaskContext context, TaskState resetState);

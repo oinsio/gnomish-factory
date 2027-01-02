@@ -16,7 +16,7 @@ import java.nio.file.Path;
  * RESUMED, and the state past a gate at APPROVED (FR3 of make-checkpoint-gate-durable). Every other write of that file is {@link GitAttemptPersistence}'s — the one-writer rule
  * of the state directory holds, with this narrow lifecycle exception named here.
  *
- * <p>The file is written but not committed: the {@code git add -A} of the lifecycle commit that
+ * <p>The file is written but not committed: the staging of the lifecycle commit ({@link RoundStaging}) that
  * follows picks it up, which is what makes the two envelopes one transition rather than two. The
  * write itself goes through the shared {@link AtomicFileWriter}, so a kill mid-write leaves the
  * complete previous content behind — but that atomicity covers this one file, not the transition.

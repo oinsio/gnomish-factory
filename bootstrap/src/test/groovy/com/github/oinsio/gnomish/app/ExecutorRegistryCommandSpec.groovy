@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -117,7 +118,7 @@ class ExecutorRegistryCommandSpec extends Specification {
 
     private static StageExecutor.Request request(StageDefinition stage) {
         new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        stage, new Workspace() {}, 0, [])
+        stage, new Workspace() {}, 0, [], new EntryExplanation.NoReason())
     }
 
     def "FR8: the dispatch resolves the built-in name to the command built-in, which runs the stage's declared command in the round the run's round source opens"() {

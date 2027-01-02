@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
@@ -40,7 +41,7 @@ class CheckRoundRouteSpec extends Specification {
 
     def "FR1, FR2: a check request is a check round of the dispatch, and the stage chain is never asked"() {
         when:
-        def result = route.execute(new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [],
+        def result = route.execute(new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [], new EntryExplanation.NoReason(),
         check, CheckRef.of(0, check)))
 
         then:
@@ -51,7 +52,7 @@ class CheckRoundRouteSpec extends Specification {
 
     def "FR1: a stage request goes to the stage chain"() {
         given:
-        def request = new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [])
+        def request = new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [], new EntryExplanation.NoReason())
         def done = ExecutionResult.completed(com.github.oinsio.gnomish.domain.engine.ExecutorUsage.none(),
                 new com.github.oinsio.gnomish.domain.engine.ToolTrace(
                         new com.github.oinsio.gnomish.domain.engine.AttemptKey('TASK-1', 'build', 0), []), [])
@@ -66,7 +67,7 @@ class CheckRoundRouteSpec extends Specification {
 
     def "D19: a stage request's record question is the stage chain's answer"() {
         given:
-        def request = new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [])
+        def request = new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [], new EntryExplanation.NoReason())
 
         when:
         def answer = route.answersFromRecord(request)
@@ -81,7 +82,7 @@ class CheckRoundRouteSpec extends Specification {
 
     def "D19: a check request is never answered from the record, and the stage chain is not asked"() {
         when:
-        def answer = route.answersFromRecord(new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [],
+        def answer = route.answersFromRecord(new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [], new EntryExplanation.NoReason(),
         check, CheckRef.of(0, check)))
 
         then:

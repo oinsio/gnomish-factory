@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
  * that {@code HEAD} is precisely the interrupted round's unsalvaged work.
  *
  * <p>Default (salvage, {@link #salvage}): the leftovers are committed as-is with {@link
- * ServiceCommitMessages#salvage()} — {@code git add -A}, then a closing commit landed with its
+ * ServiceCommitMessages#salvage()} — staged by {@link RoundStaging}, then a closing commit landed with its
  * register in one ref transaction ({@link WorktreeClosingCommit}), deliberately never routed
  * through {@link GitAttemptPersistence#persist}, since a salvage commit is not a round and must not
  * be counted in {@code state.json}'s attempts (FR10).
@@ -45,7 +45,9 @@ import org.slf4j.LoggerFactory;
  * commit; there from the {@code HEAD} of the kept box's working copy, with the import refusing a box
  * range that changed an owned path and a merge that would — and, past the guard that tolerates a
  * base with no state directory, FAIL the salvage when that restore fails, rather than letting the
- * working copy's factory files ride into the commit. The discard is this end's alone: the container
+ * working copy's factory files ride into the commit. Both take the staging and the question about leftovers
+ * from {@link RoundStaging}, here as calls and there as its script, so an ignore rule hides nothing under
+ * the state directory from either. The discard is this end's alone: the container
  * end disposes its boxes unsalvaged instead (design D13 of harden-verification-integrity, which
  * removed its in-box discard). And the salvage commit is a closing commit
  * in both media, landed with its register in one ref transaction (design D13 of
@@ -73,16 +75,18 @@ public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSou
 
     private static final Logger log = LoggerFactory.getLogger(WorktreeSalvage.class);
 
-    private static final String RESET = "reset --hard HEAD";
-    private static final String CLEAN = "clean -fd";
+    private static final String RESET = "git reset --hard HEAD";
 
     /**
      * True iff the worktree has any uncommitted change (staged, unstaged, or untracked) relative
-     * to its current {@code HEAD} — {@code git status --porcelain}, scoped to this worktree.
+     * to its current {@code HEAD}: everything the salvage would stage ({@link RoundStaging#hasLeftovers}).
      */
     public boolean hasLeftovers() {
-        GitCommandResult status = runner.run(worktreeRoot, "status", "--porcelain");
-        return !status.stdout().isBlank();
+        return staging().hasLeftovers();
+    }
+
+    private RoundStaging staging() {
+        return new RoundStaging(runner, worktreeRoot);
     }
 
     /**
@@ -111,10 +115,10 @@ public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSou
         if (!hasLeftovers()) {
             return;
         }
-        GitCommandResult add = runner.run(worktreeRoot, "add", "-A");
-        if (add.exitCode() != 0) {
-            throw new GitSalvageFailedException(taskId, "git add -A", add.stderr());
-        }
+        staging().stage().ifPresent(refused -> {
+            throw new GitSalvageFailedException(
+                    taskId, refused.command(), refused.result().stderr());
+        });
         String message = ClaimEpochTrailer.stamp(
                 ServiceCommitMessages.salvage(), epochs.epochFor(taskId).orElse(null));
         if (new WorktreeClosingCommit(runner)
@@ -127,7 +131,7 @@ public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSou
     /**
      * Resets the worktree to its current {@code HEAD} (the last recorded round's commit),
      * discarding any uncommitted leftovers — tracked changes via {@code reset --hard} and
-     * untracked files via {@code clean -fd}. A no-op when {@link #hasLeftovers()} is false.
+     * untracked files via {@link RoundStaging#dropUntracked}. A no-op when {@link #hasLeftovers()} is false.
      *
      * <p>{@code HEAD} is read first, by {@link RefLookup#head}. When it names no commit, or git could not
      * say, neither step runs and one WARN gives the reason: the reset would write whatever else is called
@@ -140,21 +144,21 @@ public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSou
         try {
             VerifiedTip.checkedOut(new RefLookup(runner).head(worktreeRoot));
         } catch (BranchTipUnavailableException unread) {
-            stepFailed(RESET, "was not run, and neither was 'git " + CLEAN + "'", String.valueOf(unread.getMessage()));
+            stepFailed(RESET, "was not run, and neither was 'git clean -fd'", String.valueOf(unread.getMessage()));
             return;
         }
         if (!hasLeftovers()) {
             return;
         }
-        discardStep(RESET, runner.run(worktreeRoot, "reset", "--hard", "HEAD"));
-        discardStep(CLEAN, runner.run(worktreeRoot, "clean", "-fd"));
+        GitCommandResult reset = runner.run(worktreeRoot, "reset", "--hard", "HEAD");
+        if (reset.exitCode() != 0) {
+            discardStepFailed(RESET, reset);
+        }
+        staging().dropUntracked().ifPresent(refused -> discardStepFailed(refused.command(), refused.result()));
     }
 
-    /** One discard step's outcome. */
-    private static void discardStep(String step, GitCommandResult result) {
-        if (result.exitCode() != 0) {
-            stepFailed(step, "exited " + result.exitCode(), result.stderr().forLog());
-        }
+    private static void discardStepFailed(String step, GitCommandResult result) {
+        stepFailed(step, "exited " + result.exitCode(), result.stderr().forLog());
     }
 
     /**
@@ -166,7 +170,7 @@ public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSou
         // throwable-not-subject: git reported a status, or the refusal whose message is the evidence.
         log.warn(
                 OperatorEvent.WORKTREE_DISCARD_STEP_FAILED.head()
-                        + "discard step 'git {}' {}; any uncommitted leftovers stay in the worktree: {}",
+                        + "discard step '{}' {}; any uncommitted leftovers stay in the worktree: {}",
                 step,
                 what,
                 evidence);

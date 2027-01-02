@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
@@ -46,10 +47,10 @@ class HostConsultDenialsPersistSpec extends Specification implements HostSnapsho
 
     /** The asking round as the transition records it: its stop carries the consult (D12 of add-decision-arbiter). */
     static AttemptRecord asking(String task, RoundToken token, int round) {
-        def stop = new Stop.DecisionNeeded(UntrustedText.agent('Ship it?'), [
+        def stop = new Stop.DecisionNeeded(UntrustedText.agent('Ship it?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ]).consulted(CONSULT)
+        ])).consulted(CONSULT)
         AttemptRecords.identified(task, 'implement', token, round, AttemptRecord.Result.DECISION_NEEDED,
                 Instant.parse('2026-12-13T09:00:00Z'), [], ExecutorUsage.none(), [ROUND_DENIAL], stop)
     }

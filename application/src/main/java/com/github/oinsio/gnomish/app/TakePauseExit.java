@@ -11,7 +11,10 @@ import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.status.ReportPlane;
+import com.github.oinsio.gnomish.status.StatusLawReading;
 import com.github.oinsio.gnomish.status.TrackerReport;
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,19 +33,24 @@ import org.slf4j.LoggerFactory;
  * <p>The report is {@link TrackerReport}'s text — the task's head block and the rounds the task
  * branch records, every stage up to the gate (FR24, design D5 as amended 2026-12-05 of
  * harden-verification-integrity) — plus a line naming the stage that passed and triggered the
- * checkpoint, and a return-path sentence — a checkpoint resumes on the human returning the task to
- * ready (no reply is expected or consumed, unlike an {@code ESCALATION} park). The rounds are read
+ * checkpoint, the {@code Signal:} lines a human may give there, and a return-path sentence. A
+ * checkpoint resumes on the human returning the task to ready; a reply is optional, and one that is
+ * given is recorded with the approval ({@link TakeCheckpointReturn}). The rounds are read
  * through {@link RecordedRoundsRead}, a field of this exit, never from the paused state, which holds
  * the gate stage's rounds only — the same read {@link TakeFinishReport} makes for a completion.
+ * The head block shows the visit, the transition counts and the gate's pending signal against the
+ * law of this run (design D21 of add-signal-transitions).
  *
- * <p>Implements FR13, FR18, D12 of add-tracker-port; FR24 of harden-verification-integrity.
+ * <p>Implements FR13, FR18, D12 of add-tracker-port; FR24 of harden-verification-integrity; FR16 of
+ * add-signal-transitions.
  */
 final class TakePauseExit {
 
     private static final Logger log = LoggerFactory.getLogger(TakePauseExit.class);
 
     private static final String CHECKPOINT_RETURN_PATH =
-            "Review the work, then move the task back to ready to continue.";
+            "Review the work, then move the task back to ready to continue. A reply in the tracker is optional and is"
+                    + " recorded as a decision.";
 
     private final RecordedRoundsRead rounds;
 
@@ -121,9 +129,17 @@ final class TakePauseExit {
         // already carries its record (design D5 as amended 2026-12-05).
         var state = paused.finalState();
         var recorded = rounds.read(order.run().cloneDir(), order.taskId());
-        String checkpoint = TerminalOutcomeRender.checkpointLine(paused.passedStage());
-        var report = TrackerReport.of(paused.finalContext(), state.position(), state.totals(), recorded);
-        String trailer = "\nBranch: " + branchName + "\n\n" + checkpoint + "\n" + CHECKPOINT_RETURN_PATH;
+        String checkpoint = TerminalOutcomeRender.checkpointLine(
+                // The stage name is read back from the task branch, and this sentence goes to the tracker.
+                ReportPlane.COMMENT.field(UntrustedText.branchDocument(paused.passedStage())));
+        var report = TrackerReport.of(
+                paused.finalContext(),
+                state,
+                new StatusLawReading.OfRun(order.run().definition()),
+                recorded);
+        String signals = TransitionStoppedRender.signalLines(order.run().definition(), paused.passedStage());
+        String trailer = "\nBranch: " + branchName + "\n\n" + checkpoint + "\n"
+                + (signals.isEmpty() ? "" : signals + "\n") + CHECKPOINT_RETURN_PATH;
         // The delivery note is a part of the fit, after the return path (D16 as amended 2026-12-07 of
         // add-decision-arbiter).
         String reportText = GuardedPark.attempt(

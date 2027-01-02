@@ -1,0 +1,77 @@
+{
+  "version" : 1,
+  "task" : {
+    "id" : "manual-20260716-143502-x7",
+    "title" : "Fix flaky OrderServiceSpec"
+  },
+  "position" : {
+    "type" : "awaitingApproval",
+    "stage" : "release"
+  },
+  "outcome" : null,
+  "currentStage" : {
+    "visit" : {
+      "number" : 9,
+      "opening" : "advanced"
+    },
+    "attemptsUsed" : 0,
+    "attempts" : [ ]
+  },
+  "law" : {
+    "type" : "atCommit",
+    "commit" : "7c3f0e9d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d"
+  },
+  "transitions" : {
+    "rules" : [ {
+      "stage" : "review",
+      "signal" : "needs-revision",
+      "count" : 2,
+      "limit" : {
+        "type" : "known",
+        "value" : 5
+      }
+    } ],
+    "task" : {
+      "count" : 2,
+      "limit" : {
+        "type" : "known",
+        "value" : 15
+      }
+    },
+    "lifetime" : 3
+  },
+  "pendingSignal" : {
+    "signal" : "changes-needed",
+    "source" : "stage",
+    "approvalLeadsTo" : {
+      "type" : "atStage",
+      "stage" : "implement"
+    }
+  },
+  "totals" : {
+    "byRole" : {
+      "transform" : {
+        "claude-sonnet-5" : {
+          "input" : 1450,
+          "output" : 6100,
+          "cacheCreation" : 30000,
+          "cacheRead" : 512000
+        }
+      }
+    },
+    "cost" : {
+      "priced" : 0.1922,
+      "unpricedTokens" : { },
+      "complete" : true
+    },
+    "rounds" : 2,
+    "through" : "9f1c2b7a4e6d8c0b1a2f3e4d5c6b7a8f9e0d1c2b"
+  },
+  "lastEscalation" : null,
+  "lastDecision" : {
+    "text" : "patch in place",
+    "author" : "operator",
+    "stage" : "plan",
+    "at" : "2026-07-16T14:21:30Z"
+  }
+}

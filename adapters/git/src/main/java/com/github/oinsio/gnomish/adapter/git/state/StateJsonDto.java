@@ -40,9 +40,20 @@ import org.jspecify.annotations.Nullable;
  * it is refused while it is bound, with a {@link MalformedStateFileException} naming the document and
  * the field, never read as a state that records none (FR4 of model-task-run-aggregate).
  *
+ * <p>{@code transitions} is the task's transition counts ({@link StateTransitionsDto}) and {@code
+ * pendingSignal} the signal recorded at a gate ({@link StatePendingSignalDto}; design D7, D12 of
+ * add-signal-transitions). Both additive and written only when present: absent in every document
+ * written before the fields existed, in every task that took no signalled transition and in every
+ * state with no pending signal, so such a state writes the bytes it wrote before (NFR-R3); an absent
+ * {@code transitions} reads as zero counts, an absent {@code pendingSignal} as none. {@code
+ * refusedTransition} is additive in the same way ({@link StateRefusedSignalDto}): the commit that records
+ * a signal, a round's or a decision's, writes it when the signal's transition was refused, so a pickup
+ * before the park raises the same stop (design D11, FR7 of add-signal-transitions).
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract; FR2, FR20 of
  * migrate-verify-to-executor-contract; FR6, NFR-C1 of add-decision-arbiter; FR10 of
- * fix-egress-denial-channel; FR1, FR4 of model-task-run-aggregate.
+ * fix-egress-denial-channel; FR1, FR4 of model-task-run-aggregate; FR6, FR11, NFR-R3 of
+ * add-signal-transitions.
  *
  * @param version the task branch format's version, {@code 2} (design D3 of model-task-run-aggregate)
  * @param position where the task sits in its pipeline
@@ -57,6 +68,11 @@ import org.jspecify.annotations.Nullable;
  * @param pendingPolls the open round's pending polls; {@code null} (omitted) when there is none
  * @param consultsUsed the current stage's recorded arbiter consults; omitted when zero
  * @param visit the current stage visit; required
+ * @param transitions the task's transition counts; {@code null} (omitted) when the task took no
+ *     signalled transition in its life
+ * @param pendingSignal the signal recorded at the gate; {@code null} (omitted) when none is
+ * @param refusedTransition the signal whose transition was refused, with its findings, until the
+ *     next recorded round or the next visit; {@code null} (omitted) when there is none
  */
 public record StateJsonDto(
         int version,
@@ -67,7 +83,10 @@ public record StateJsonDto(
         @Nullable Map<String, String> executorVersions,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<StatePendingPollDto> pendingPolls,
         @JsonInclude(JsonInclude.Include.NON_DEFAULT) int consultsUsed,
-        StateVisitDto visit) {
+        StateVisitDto visit,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StateTransitionsDto transitions,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StatePendingSignalDto pendingSignal,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StateRefusedSignalDto refusedTransition) {
 
     /**
      * Refuses a document with no visit: the binder hands the absent field over as {@code null},

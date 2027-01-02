@@ -54,6 +54,12 @@ import java.time.Instant
 // Scenario: tracker/github-tracker / Decline comment is derivation-neutral
 // Scenario: tracker/github-tracker / Abort facts read back on any instance
 // Scenario: tracker/github-tracker / Ready issue with a live claim is visible to the sweep
+// Scenario: tracker/tracker-port / Ack consumes decisions
+// Scenario: tracker/tracker-port / Stale replies never resurface
+// Scenario: tracker/tracker-port / A comment posted before the first park is no reply
+// Scenario: tracker/tracker-port / A task that was never parked has no reply
+// Scenario: tracker/tracker-port / A reply survives a second park
+// Scenario: tracker/tracker-port / A comment between an ack and the next park is no reply
 // Scenario: tracker/tracker-port / Suite passes on both adapters
 // Scenario: tracker/tracker-port / Returned-fact suite passes on both adapters
 // Scenario: tracker/tracker-port / The suite covers the open listing and its facts

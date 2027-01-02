@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
     @JsonSubTypes.Type(value = PositionDto.AwaitingApproval.class, name = "awaitingApproval"),
     @JsonSubTypes.Type(value = PositionDto.PipelineEnd.class, name = "pipelineEnd")
 })
-public sealed interface PositionDto {
+public sealed interface PositionDto extends ApprovalTargetDto {
 
     /**
      * The task is positioned at the named stage.

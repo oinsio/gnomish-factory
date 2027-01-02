@@ -143,7 +143,8 @@ final class PendingRound {
      * @return the request; never null
      */
     StageExecutor.Request request(VerifyCheck.Executor check, CheckRef ref) {
-        return new StageExecutor.Request(context, stage, workspace, key.attempt(), List.of(), check, ref);
+        return new StageExecutor.Request(
+                context, stage, workspace, key.attempt(), List.of(), new EntryExplanation.NoReason(), check, ref);
     }
 
     private boolean ours(PendingPollRecord entry) {

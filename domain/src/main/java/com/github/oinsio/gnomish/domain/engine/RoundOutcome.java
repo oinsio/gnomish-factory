@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import java.util.Optional;
+
 /**
  * One round shaped for the {@link StageAttemptLoop} to route, from the {@link AttemptAccounting}
  * the {@link ExecutorOutcomeClassifier} gave its result (FR7 of define-executor-contract): {@link
@@ -13,7 +15,7 @@ package com.github.oinsio.gnomish.domain.engine;
  * loop records, persists, events and routes each round without re-deriving any of it.
  *
  * <p>Implements FR4, FR6, FR10, FR13 of add-stage-engine; FR7 of define-executor-contract; FR10 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR5 of add-signal-transitions.
  */
 sealed interface RoundOutcome permits RoundOutcome.Judged, RoundOutcome.Stopped, RoundOutcome.Unrecorded {
 
@@ -35,8 +37,13 @@ sealed interface RoundOutcome permits RoundOutcome.Judged, RoundOutcome.Stopped,
      * @param record the round's recorded metrics and check results; never null
      * @param verdict the round's overall verdict; never null
      * @param trace the executor's raw tool trace for the round; never null
+     * @param signal the signal the round gave and the law lets its stage give, whatever the verdict
+     *     (design D5 of add-signal-transitions), with its findings, which the pass transition
+     *     records with what the signal leads to. What the task follows is {@link AttemptRecord#signal}, which a pass alone carries.
+     *     Empty when the round gave none
      */
-    record Judged(AttemptKey key, AttemptRecord record, Verdict verdict, ToolTrace trace) implements RoundOutcome {}
+    record Judged(AttemptKey key, AttemptRecord record, Verdict verdict, ToolTrace trace, Optional<RoundSignal> signal)
+            implements RoundOutcome {}
 
     /**
      * A round recorded without burning an attempt whose stop ends the stage ({@link

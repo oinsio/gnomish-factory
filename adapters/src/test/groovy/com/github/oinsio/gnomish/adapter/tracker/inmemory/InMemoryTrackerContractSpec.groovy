@@ -27,6 +27,10 @@ import com.github.oinsio.gnomish.app.port.tracker.contract.TrackerConditionContr
 // Scenario: tracker/tracker-port / Closed task is Gone
 // Scenario: tracker/tracker-port / Ack consumes decisions
 // Scenario: tracker/tracker-port / Stale replies never resurface
+// Scenario: tracker/tracker-port / A comment posted before the first park is no reply
+// Scenario: tracker/tracker-port / A task that was never parked has no reply
+// Scenario: tracker/tracker-port / A reply survives a second park
+// Scenario: tracker/tracker-port / A comment between an ack and the next park is no reply
 // Scenario: tracker/tracker-port / Fresh instance sees abort history
 // Scenario: tracker/tracker-port / Progress reset round-trips across instances
 // Scenario: tracker/tracker-port / Abort facts carry no adapter policy

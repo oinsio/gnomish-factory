@@ -69,8 +69,8 @@ class ProgramPollConcurrencySpec extends Specification {
     }
 
     private static ExecutorRequest deferred() {
-        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform('build it'),
-                ExecutorContractJson.settingsTree([defer: true]), ProgramBounds.DEFAULTS.hints(), [], null)
+        new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(), RoleInputs.transform('build it', []),
+        ExecutorContractJson.settingsTree([defer: true]), ProgramBounds.DEFAULTS.hints(), [], null)
     }
 
     // FR23: a poll claims its pending run before it spawns, so a concurrent poll of the same key is unknown

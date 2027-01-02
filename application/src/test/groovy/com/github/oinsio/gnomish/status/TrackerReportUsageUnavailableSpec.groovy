@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.status
 import static com.github.oinsio.gnomish.status.TrackerReportFixtures.finish
 
 import com.github.oinsio.gnomish.app.port.git.RecordedRounds
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -43,7 +42,7 @@ class TrackerReportUsageUnavailableSpec extends Specification {
         def other = UsageFold.foldAll(rounds.take(1))
 
         when:
-        def text = TrackerReport.of(TrackerReportFixtures.CONTEXT, new Position.PipelineEnd(), other,
+        def text = TrackerReport.of(TrackerReportFixtures.CONTEXT, TrackerReportFixtures.atEnd(other), LawReadings.NOT_READ,
                 RecordedRounds.found(rounds)).renderFinish('\nBranch: gnomish/T-1')
         def lines = text.readLines()
 

@@ -3,11 +3,11 @@ package com.github.oinsio.gnomish.app;
 import java.io.Serial;
 
 /**
- * An engine-internal error the runner cannot recover from in-process: currently raised only for
- * {@link com.github.oinsio.gnomish.domain.engine.EscalationReport.PipelineMismatch}, which the
- * spec calls "unreachable in-process" — it can only happen if {@code .gnomish/} changes between
- * load and run in a way the loop never re-validates against (FR9). The message carries the
- * already-rendered escalation text so the eventual CLI boundary can print it verbatim.
+ * The task's own record is in a state no path of the factory writes, so the run cannot continue: a
+ * file of the record is absent at a commit this run made ({@link AbsentEnvelope}), or the recorded
+ * outcome is {@code escalated} and no escalation is recorded with it ({@link GitResumeContinuation},
+ * {@link ContainerResumeOutcomes}). A law that changed under a recorded task is not such a state: it
+ * is an escalation and parks the task (D25 of add-signal-transitions).
  *
  * <p>Unchecked: {@link RunExitCodeMapper} maps this type to the internal-error exit code (1)
  * (design D10).
@@ -20,7 +20,7 @@ public final class InternalErrorException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     /**
-     * @param message the rendered escalation text describing the internal error
+     * @param message the operator's line: the task, and what its record lacks
      */
     public InternalErrorException(String message) {
         super(message);

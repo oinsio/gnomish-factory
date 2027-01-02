@@ -20,7 +20,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
 
     private static VerdictAnswer warningAnswer() {
         new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.WARNING, WARNING)
+            new VerdictAnswer.Result(ResultLevel.WARNING, WARNING, Optional.empty())
         ], null)
     }
 
@@ -60,7 +60,7 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
         def finding = new Finding("result at ${level}", 'src/A.java:3', null)
         def executor = new ScriptedCheckRounds([
             new VerdictAnswer.Sarif([
-                new VerdictAnswer.Result(level, finding)
+                new VerdictAnswer.Result(level, finding, Optional.empty())
             ], null)
         ])
         def check = withThreshold(builtin('files_exist'), threshold)

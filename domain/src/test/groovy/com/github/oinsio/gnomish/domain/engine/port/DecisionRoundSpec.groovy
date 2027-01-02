@@ -1,10 +1,13 @@
 package com.github.oinsio.gnomish.domain.engine.port
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors
 import com.github.oinsio.gnomish.domain.engine.EnginePorts
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.Stop
@@ -16,6 +19,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -29,17 +33,17 @@ import spock.lang.Specification
 class DecisionRoundSpec extends Specification {
 
     static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(
-    UntrustedText.agent('Which base?'), [
+    UntrustedText.agent('Which base?'), ConsultOptions.ofGnome([
         UntrustedText.agent('main'),
         UntrustedText.agent('dev')
-    ])
+    ]))
 
     private static StageExecutor.Request round() {
         def stage = new StageDefinition('build', 'purpose', [], [],
         new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
         'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
         new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        stage, new Workspace() {}, 0, [])
+        stage, new Workspace() {}, 0, [], new EntryExplanation.NoReason())
     }
 
     // FR4, NFR-R2, D2: with no arbiter bound, a consult is cannot-consult naming it, and no executor was asked
@@ -57,7 +61,7 @@ class DecisionRoundSpec extends Specification {
     // FR5, D7: the no-arbiter port decides nothing, so recording a decision on it is a wiring fault
     def "FR5: the no-arbiter port refuses to record a decision"() {
         when:
-        DecisionRound.none().record('TASK-1', new Decision('keep it', 'build', 'claude', null, DecisionScope.TASK))
+        DecisionRound.none().record('TASK-1', new Decision('keep it', 'build', 'claude', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION)
 
         then:
         def e = thrown(IllegalStateException)
@@ -76,7 +80,7 @@ class DecisionRoundSpec extends Specification {
         where:
         variant | component | build
         'Decided' | 'chosen' | {
-            new ConsultOutcome.Decided(UntrustedText.agent(' '), null, ExecutorUsage.none(), [])
+            new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent(' ')), null, ExecutorUsage.none(), [])
         }
         'CannotDecide' | 'reason' | {
             new ConsultOutcome.CannotDecide(UntrustedText.agent(''), ExecutorUsage.none(), [])
@@ -93,7 +97,7 @@ class DecisionRoundSpec extends Specification {
         def rationale = UntrustedText.subprocess('why')
 
         expect:
-        new ConsultOutcome.Decided(chosen, rationale, ExecutorUsage.none(), []).chosen().is(chosen)
+        new ConsultOutcome.Decided(new ConsultOption.Gnome(chosen), rationale, ExecutorUsage.none(), []).chosen().wording().is(chosen)
         new ConsultOutcome.CannotDecide(rationale, ExecutorUsage.none(), []).reason().is(rationale)
         new ConsultOutcome.CannotConsult(rationale, ExecutorUsage.none(), []).reason().is(rationale)
     }

@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.app.killpoint
 
+import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.CorrespondenceEntry
+import com.github.oinsio.gnomish.app.KillPointTakeRoutes
 import com.github.oinsio.gnomish.app.RunKills
 import com.github.oinsio.gnomish.app.TakeOrder
 import com.github.oinsio.gnomish.app.TaskGitFixture
@@ -19,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -28,6 +31,7 @@ import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -63,6 +67,14 @@ class TrackerReportRecordIdentitySpec extends Specification implements TakeKillP
     private static StageDefinition stage(String name) {
         new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
         'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO)
+    }
+
+    /** Both runs stand at one instant, so the durations their reports list do not follow the machine's load. */
+    @Override
+    KillPointTakeRoutes takeRoutes() {
+        new KillPointTakeRoutes({
+            VirtualTimeEquipment.standing(Instant.EPOCH)
+        })
     }
 
     /** The tracker of one take that dies at the finish write, after the outcome commit: the kill. */
@@ -144,7 +156,8 @@ class TrackerReportRecordIdentitySpec extends Specification implements TakeKillP
      */
     private static void containerRun(TakeKillPointWorld world, Path root, boolean killed) {
         def objects = GitObjects.open(world.repoDir.resolve('.git'), Files.createDirectories(root.resolve('index-run')))
-        def writer = new ContainerRoundWriter(world, root, objects)
+        def writer = new ContainerRoundWriter(world, root, objects,
+                VirtualTimeEquipment.standing(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)))
         def completed = writer.run() as TaskOutcome.Completed
         world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(completed), TrackerWrite.OWED))
         if (killed) {

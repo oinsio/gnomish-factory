@@ -70,7 +70,7 @@ class DecisionTransitionResumeEscalationSpec extends DecisionTransitionSpecBase 
     // re-raises the bare request, as before the arbiter
     def "NFR-R1: a request recorded with no consult and budget left re-raises the bare request"() {
         given:
-        def asked = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [UntrustedText.agent('pg')])
+        def asked = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), ConsultOptions.ofGnome([UntrustedText.agent('pg')]))
         def frozen = StartStates.at('plan').recordUnburnedRound(
                 AttemptRecords.identified('TASK-1', 'plan', null, 0, AttemptRecord.Result.DECISION_NEEDED, Instant.EPOCH, [],
                 ExecutorUsage.none(), [], asked),

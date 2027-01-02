@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
 import com.github.oinsio.gnomish.app.port.check.PendingAdoption
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -104,7 +105,7 @@ class PendingTurnRunSpec extends Specification {
                     }
                 }
         def start = ProgramFixtures.round(Path.of('.'))
-        def request = new StageExecutor.Request(start.context(), start.stage(), start.workspace(), 0, [])
+        def request = new StageExecutor.Request(start.context(), start.stage(), start.workspace(), 0, [], new EntryExplanation.NoReason())
 
         when:
         def result = new ProgramStageExecutor(factory, rounds).poll(request, new PendingTurn(KEY, PendingTurn.Origin.ISSUED))

@@ -62,8 +62,8 @@ class ProgramResultAnswerMappingSpec extends Specification {
         then:
         mapped.status() instanceof ExecutionResult.Completed
         (mapped.answer() as ExecutionResult.VerdictReply).answer() == new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('build red', 'src/A.java:3', 'last 40 lines')),
-            new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('fyi', null, null))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('build red', 'src/A.java:3', 'last 40 lines'), Optional.empty()),
+            new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('fyi', null, null), Optional.empty())
         ], null)
     }
 
@@ -77,6 +77,7 @@ class ProgramResultAnswerMappingSpec extends Specification {
         reply.reason().contains("only 2.1.0 is read")
     }
 
+    // Scenario: executor/wire-contract / A signal answer on a verdict or decision request is malformed
     // FR6, D18: a verdict round takes a verdict only; another kind, or no answer, is failed/infrastructure
     def "FR6: a verdict round that completed with #what is failed/infrastructure naming it"() {
         when:
@@ -92,7 +93,38 @@ class ProgramResultAnswerMappingSpec extends Specification {
         where:
         what | answer || says
         'a decision request' | [kind: 'decision-request', question: 'Which?', options: ['a', 'b']] || 'an answer of a kind a verdict run does not take'
+        'a signal' | [kind: 'signal', name: 'needs-revision'] || 'an answer of a kind a verdict run does not take'
+        'a choice' | [kind: 'select', chosen: 'a'] || 'an answer of a kind a verdict run does not take'
         'no answer' | null || 'no answer'
+    }
+
+    // Scenario: executor/wire-contract / A signal answer of a transform round is read
+    // FR5, FR13 of add-signal-transitions: the name stays the executor's text; the engine asks the law about it
+    def "FR5: a transform round's signal answer crosses the port with its name and every run's findings, in order"() {
+        when:
+        def mapped = map(result(Status.COMPLETED, null, null, [kind: 'signal', name: 'needs-revision', findings: [version: '2.1.0', runs: [
+                    [tool: [driver: [name: 'claude']], results: [
+                            [level: 'error', message: [text: 'no test'], properties: [details: 'FR3'], locations: [
+                                    [physicalLocation: [artifactLocation: [uri: 'src/A.java'], region: [startLine: 3]]]
+                                ]]
+                        ]],
+                    [tool: [driver: [name: 'lint']], results: [
+                            [level: 'note', message: [text: 'fyi']]
+                        ]]
+                ]]]))
+
+        then:
+        mapped.status() instanceof ExecutionResult.Completed
+        mapped.answer() == new ExecutionResult.SignalReply(UntrustedText.subprocess('needs-revision'), [
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('no test', 'src/A.java:3', 'FR3'), Optional.empty()),
+            new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('fyi', null, null), Optional.empty())
+        ])
+    }
+
+    def "FR5: a signal answer with no findings crosses with none"() {
+        expect:
+        map(result(Status.COMPLETED, null, null, [kind: 'signal', name: 'approved'])).answer() ==
+        new ExecutionResult.SignalReply(UntrustedText.subprocess('approved'), [])
     }
 
     // D18: a stage round never takes a verdict reply; its verdict answer is refused as a kind it does not take
@@ -108,6 +140,7 @@ class ProgramResultAnswerMappingSpec extends Specification {
     }
 
     // Scenario: executor/wire-contract / Decision request with one option is malformed
+    // Scenario: executor/wire-contract / A signal answer with a blank name is malformed
     // FR3, FR6: a decision request is a decision; a malformed answer or another kind is failed/infrastructure, never a pass
     def "FR3, FR6: a #what answer of a transform run maps to #expected"() {
         when:
@@ -122,6 +155,7 @@ class ProgramResultAnswerMappingSpec extends Specification {
         what | answer || expected | says
         'decision-request' | [kind: 'decision-request', question: 'Which?', options: ['a', 'b']] || 'decision' | ''
         'one-option decision' | [kind: 'decision-request', question: 'Which?', options: ['a']] || 'failed/infrastructure' | 'a malformed answer: decision-request.options holds 1 items; at least 2 are required, 1 missing'
+        'blank signal' | [kind: 'signal', name: ' '] || 'failed/infrastructure' | 'a malformed answer: signal.name must not be blank'
         'select' | [kind: 'select', chosen: 'a'] || 'failed/infrastructure' | 'a transform run does not take'
     }
 }

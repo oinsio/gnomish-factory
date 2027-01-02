@@ -8,13 +8,16 @@ import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.StageVisit;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.domain.engine.VisitOpening;
+import com.github.oinsio.gnomish.domain.engine.TransitionCounts;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
 import com.github.oinsio.gnomish.usage.wire.UsageSnapshotWire;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,16 +39,25 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract (the version pin,
  * through {@link StateExecutorVersionsMapper}); FR6, NFR-C1 of add-decision-arbiter (the stage's
  * consult count); FR1, FR2, FR4 of model-task-run-aggregate (the stage visit and the visit of each
- * round).
+ * round); FR5, FR6, FR11, NFR-R3 of add-signal-transitions (the signal of a round, the transition
+ * counts, the entry reason of the visit and the pending signal at a gate).
  *
- * <p>The visit's {@code openedBy} words have one writer and one reader, both here ({@link
- * #toVisit}, {@link #fromVisit}; design D11 of model-task-run-aggregate): a persisted format, so a
- * word is never renamed with its constant. Version 2 of the format records the visit in every
+ * <p>The transition counts, the entry reason and the pending signal are written only when present
+ * ({@link #toTransitions}, {@link StateVisitMapper#toDto}, {@link StatePendingSignalMapper#toDto};
+ * design D7, D12 of add-signal-transitions): a state that took no signalled transition and holds no pending signal
+ * writes exactly the bytes it wrote before them (NFR-R3), and a document without them reads as zero
+ * counts and no pending signal. The counts are rebuilt from the recorded visits through {@link
+ * TransitionCounts#recorded}, this class being its one caller; the per-rule and task counts written
+ * beside the visits are checked against them, and a mismatch is a malformed state file.
+ *
+ * <p>A visit is written and read through {@link StateVisitMapper}, which owns its {@code openedBy}
+ * words (design D11 of model-task-run-aggregate) and which {@code task.json}'s stopped-transition
+ * report shares, so a visit has one wire form on the branch. Version 2 of the format records the visit in every
  * document and on every round (design D3): every state records a visit, since no {@link StageVisit}
  * without one exists, and a document without the field is refused on read by the DTO itself. No rule here reads a document of an earlier format: the version gate refuses it
  * (design D3, D15; G6 of model-task-run-aggregate).
  *
- * <p>Kept in sync with {@link com.github.oinsio.gnomish.status.json.StatusReportJsonMapper}: both
+ * <p>Kept in sync with {@link com.github.oinsio.gnomish.status.json.PositionMapper}: both
  * write the one {@code type} word per {@link Position} variant by hand — {@code atStage} and
  * {@code awaitingApproval} with the stage, {@code pipelineEnd} with none ({@link #toPosition}; design
  * D11 of model-task-run-aggregate). Neither document's word moves with the other's, and a new
@@ -95,7 +107,10 @@ public final class StateJsonMapper {
                 StateExecutorVersionsMapper.toDto(state.executorVersions()),
                 StatePendingPollMapper.toDtos(state.pendingPolls()),
                 state.consultsUsed(),
-                toVisit(state.visit()));
+                StateVisitMapper.toDto(state.visit()),
+                toTransitions(state.transitions()),
+                StatePendingSignalMapper.toDto(state.pendingSignal()),
+                StateRefusedSignalMapper.toDto(state.refusedTransition()));
     }
 
     /**
@@ -104,12 +119,14 @@ public final class StateJsonMapper {
      *
      * @param dto the DTO tree to map; never null
      * @return the equivalent domain task state
-     * @throws MalformedStateFileException if the {@code visit} field is not a recorded visit
+     * @throws MalformedStateFileException if the {@code visit} field is not a recorded visit, the
+     *     {@code transitions} field not recorded counts or the {@code pendingSignal} field not a
+     *     recorded signal
      */
     public static TaskState fromDto(StateJsonDto dto) {
         return new TaskState(
                         fromPosition(dto.position()),
-                        fromVisit(dto.visit()),
+                        StateVisitMapper.fromDto(dto.visit(), EnvelopePaths.STATE_FILE, "visit"),
                         dto.attemptsUsed(),
                         dto.attempts().stream()
                                 .map(StateJsonMapper::fromAttempt)
@@ -117,7 +134,10 @@ public final class StateJsonMapper {
                         UsageSnapshotWire.fromDto(dto.totals()),
                         StateExecutorVersionsMapper.fromDto(dto.executorVersions()),
                         List.of(),
-                        dto.consultsUsed())
+                        dto.consultsUsed(),
+                        fromTransitions(dto.transitions()),
+                        StatePendingSignalMapper.fromDto(dto.pendingSignal()),
+                        StateRefusedSignalMapper.fromDto(dto.refusedTransition()))
                 .withPendingPolls(StatePendingPollMapper.fromDtos(dto.pendingPolls()));
     }
 
@@ -160,7 +180,8 @@ public final class StateJsonMapper {
                 StateDenialMapper.toDtos(record.denials()),
                 ParticipantUsageWire.toDtos(record.usage()),
                 StateStopMapper.toDto(record.stop()),
-                record.visit());
+                record.visit(),
+                record.signal().map(Signal::name).orElse(null));
     }
 
     /**
@@ -178,7 +199,8 @@ public final class StateJsonMapper {
      * @param dto the per-attempt DTO to map; never null
      * @return the equivalent domain attempt record
      * @throws IllegalArgumentException if the attempt carries no usage entry, or names a negative
-     *     visit, which the record refuses
+     *     visit, or a signal on a round that did not pass, which the record refuses
+     * @throws MalformedStateFileException if the attempt's signal is not a signal name
      */
     public static AttemptRecord fromAttempt(StateAttemptDto dto) {
         if (dto.usage().isEmpty()) {
@@ -196,59 +218,76 @@ public final class StateJsonMapper {
                 ParticipantUsageWire.fromDtos(dto.usage()),
                 StateDenialMapper.fromDtos(dto.denials()),
                 StateStopMapper.fromDto(dto.stop()),
-                dto.visit());
+                dto.visit(),
+                Optional.ofNullable(dto.signal())
+                        .map(name -> StateVisitMapper.signal(name, EnvelopePaths.STATE_FILE, "attempts[].signal")));
     }
 
     /**
-     * The wire visit of {@code visit}. Version 2 records a visit in every document, and every state
-     * has one to record (FR4 of model-task-run-aggregate).
+     * The wire counts of {@code counts}: none for a task that took no signalled transition in its
+     * life, so its document carries no {@code transitions} (NFR-R3). A task whose working counts a
+     * human act reset still writes its lifetime total.
      */
-    private static StateVisitDto toVisit(StageVisit visit) {
-        return new StateVisitDto(visit.number(), word(visit.opening()));
+    private static @Nullable StateTransitionsDto toTransitions(TransitionCounts counts) {
+        if (counts.lifetime() == 0) {
+            return null;
+        }
+        return new StateTransitionsDto(
+                toRuleCounts(counts),
+                counts.task(),
+                counts.lifetime(),
+                counts.sinceHumanAct().stream().map(StateVisitMapper::toDto).toList());
+    }
+
+    private static List<StateTransitionsDto.RuleCount> toRuleCounts(TransitionCounts counts) {
+        return counts.perRule().entrySet().stream()
+                .map(entry -> new StateTransitionsDto.RuleCount(
+                        entry.getKey().stage(), entry.getKey().signal().name(), entry.getValue()))
+                .toList();
     }
 
     /**
-     * The domain visit {@code dto} names: its number and the opening its word names, refused when
-     * either is not a recorded visit's.
+     * The domain counts {@code dto} records: zero counts when the document carries none (NFR-R3),
+     * otherwise rebuilt from the recorded visits and the lifetime total, with the per-rule and task
+     * counts written beside them checked against the visits.
      *
-     * @param dto the wire visit; never null, since {@link StateJsonDto} refuses a document without it
-     * @return the domain visit; never null
-     * @throws MalformedStateFileException if {@code dto} is not a recorded visit
+     * @throws MalformedStateFileException if a field is missing, a visit is not a recorded transition,
+     *     or a written count is not the count of the visits
      */
-    private static StageVisit fromVisit(StateVisitDto dto) {
-        VisitOpening opening = opening(dto.openedBy());
+    private static TransitionCounts fromTransitions(@Nullable StateTransitionsDto dto) {
+        if (dto == null) {
+            return TransitionCounts.none();
+        }
+        var recordedVisits = present(dto.sinceHumanAct(), "transitions.sinceHumanAct");
+        var visits = new ArrayList<StageVisit>();
+        for (int i = 0; i < recordedVisits.size(); i++) {
+            visits.add(StateVisitMapper.fromDto(
+                    recordedVisits.get(i), EnvelopePaths.STATE_FILE, "transitions.sinceHumanAct[" + i + "]"));
+        }
+        TransitionCounts counts;
         try {
-            return new StageVisit(dto.number(), opening);
+            counts = TransitionCounts.recorded(visits, dto.lifetime());
         } catch (IllegalArgumentException e) {
-            throw new MalformedStateFileException(
-                    EnvelopePaths.STATE_FILE, "visit is not a recorded visit: " + e.getMessage());
+            throw malformed("transitions are not recorded counts: " + e.getMessage());
         }
+        if (dto.task() != counts.task()) {
+            throw malformed("transitions.task is not the number of transitions.sinceHumanAct");
+        }
+        if (!toRuleCounts(counts).equals(present(dto.perRule(), "transitions.perRule"))) {
+            throw malformed("transitions.perRule is not the count of each rule in transitions.sinceHumanAct");
+        }
+        return counts;
     }
 
-    /**
-     * The one writer of the opening words: one word for each opening.
-     */
-    private static String word(VisitOpening opening) {
-        return switch (opening) {
-            case STARTED -> "started";
-            case ADVANCED -> "advanced";
-            case APPROVED -> "approved";
-            case DECIDED -> "decided";
-            case RESUMED -> "resumed";
-        };
+    private static <T> T present(@Nullable T value, String field) {
+        if (value == null) {
+            throw malformed(field + " is missing");
+        }
+        return value;
     }
 
-    /**
-     * The one reader of the opening words: the opening {@link #word} spells as {@code token},
-     * compared exactly. The word is not carried into the refusal: it is branch content.
-     */
-    private static VisitOpening opening(@Nullable String token) {
-        for (VisitOpening opening : VisitOpening.values()) {
-            if (word(opening).equals(token)) {
-                return opening;
-            }
-        }
-        throw new MalformedStateFileException(EnvelopePaths.STATE_FILE, "visit.openedBy names no visit opening");
+    private static MalformedStateFileException malformed(String detail) {
+        return new MalformedStateFileException(EnvelopePaths.STATE_FILE, detail);
     }
 
     private static AttemptRecord.Result fromResult(String result) {

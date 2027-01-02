@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.agent.RoundHold;
 import com.github.oinsio.gnomish.app.port.agent.TerminalClose;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
+import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
@@ -37,6 +38,12 @@ import java.util.Map;
  * environment at the worktree, which stands at the registered commit, with no mint — or is refused.
  * {@code goPending}, the close and the discard pass through to the host round.
  *
+ * <p>The round's answer file is this decoration's too. Host git mode is a branch mode, so the file is
+ * the one the box's round names, {@link BranchDecisionFile}: a path under the envelope, relative to the
+ * worktree, named by the round's stage, attempt and token. It rides the round's snapshot and commits,
+ * so a resuming instance reads the round's signal or question from the branch. The scratch file the
+ * host source names serves the in-place run only (design D16, D22 of add-signal-transitions).
+ *
  * <p>The {@code Workspace} cast mirrors the identical cast in {@code
  * com.github.oinsio.gnomish.adapter.agent.HostRoundEnvironmentSource}: host-mode requests carry
  * a {@link DirectoryWorkspace} by construction, and any future workspace generalization has to
@@ -50,7 +57,8 @@ import java.util.Map;
  * this source opens is the round the snapshot closes and the persistence bases its boundary on.
  *
  * <p>Implements FR1, FR2, NFR-O1, NFR-P1 of wire-host-mid-round-push; FR21 of
- * define-executor-contract; M1, FR10 of extract-agent-round-runner.
+ * define-executor-contract; M1, FR9, FR10 of extract-agent-round-runner; FR5, NFR-R1 of
+ * add-signal-transitions.
  */
 public final class MidRoundPushRounds implements RoundEnvironmentSource {
 
@@ -100,7 +108,7 @@ public final class MidRoundPushRounds implements RoundEnvironmentSource {
         // the round opens — a failed resolution fails the round's open rather than recording a round
         // under nothing.
         RoundToken openedOn = mint.openOnHead(workspace.root());
-        return hold.hold(new PushRound(host.openRound(request), listener(request, openedOn)));
+        return hold.hold(round(host.openRound(request), request, openedOn));
     }
 
     /**
@@ -116,7 +124,13 @@ public final class MidRoundPushRounds implements RoundEnvironmentSource {
         }
         RoundToken restored = RestoredPendingRound.token(hold, rounds)
                 .orElseThrow(() -> new NoOpenRoundException(request.stage().name(), request.attempt()));
-        return hold.hold(new PushRound(host.openRound(request), listener(request, restored)));
+        return hold.hold(round(host.openRound(request), request, restored));
+    }
+
+    /** {@code opened} as the round of {@code token}, live or restored: both name the same answer file. */
+    private PushRound round(Round opened, StageExecutor.Request request, RoundToken token) {
+        var key = new AttemptKey(request.context().taskId(), request.stage().name(), request.attempt());
+        return new PushRound(opened, BranchDecisionFile.open(key, token), listener(request, token));
     }
 
     private MidRoundPushListener listener(StageExecutor.Request request, RoundToken openedOn) {
@@ -138,16 +152,18 @@ public final class MidRoundPushRounds implements RoundEnvironmentSource {
     }
 
     /**
-     * The host round with only {@code roundListener()} overridden; everything else delegates, and the
-     * close and the discard let the decoration's hold go.
+     * The host round with its push listener and its answer file in the envelope; everything else
+     * delegates, and the close and the discard let the decoration's hold go.
      */
     private final class PushRound implements Round {
 
         private final Round host;
+        private final BranchDecisionFile.Handle answerFile;
         private final MidRoundPushListener listener;
 
-        private PushRound(Round host, MidRoundPushListener listener) {
+        private PushRound(Round host, BranchDecisionFile.Handle answerFile, MidRoundPushListener listener) {
             this.host = host;
+            this.answerFile = answerFile;
             this.listener = listener;
         }
 
@@ -158,12 +174,12 @@ public final class MidRoundPushRounds implements RoundEnvironmentSource {
 
         @Override
         public Path answerFilePath() {
-            return host.answerFilePath();
+            return Path.of(answerFile.relativePath());
         }
 
         @Override
         public Map<String, String> answerEnvFragment() {
-            return host.answerEnvFragment();
+            return answerFile.envFragment();
         }
 
         @Override

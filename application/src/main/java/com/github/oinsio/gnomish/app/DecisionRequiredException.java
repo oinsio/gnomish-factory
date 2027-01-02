@@ -43,6 +43,6 @@ public final class DecisionRequiredException extends RuntimeException {
      * @return one line; never blank
      */
     public String stopRecord() {
-        return "task " + returnPath.taskId() + " still needs a decision; " + returnPath.line(true);
+        return "task " + returnPath.taskId() + " still needs a decision; " + returnPath.line();
     }
 }

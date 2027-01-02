@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionCapReached
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
@@ -30,7 +32,7 @@ class TaskEscalationConsultWireSpec extends Specification {
 
     /** Each outcome kind with its texts, as the branch document carries them. */
     private static final Map<Class, RecordedConsult.Outcome> SAMPLES = [
-        (RecordedConsult.Decided) : new RecordedConsult.Decided(UntrustedText.branchDocument('yes'),
+        (RecordedConsult.Decided) : new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.branchDocument('yes')),
         UntrustedText.branchDocument('rule 2 says ship')),
         (RecordedConsult.CannotDecide) : new RecordedConsult.CannotDecide(UntrustedText.branchDocument('no rule covers it')),
         (RecordedConsult.CannotConsult): new RecordedConsult.CannotConsult(UntrustedText.branchDocument('environment: box not created')),
@@ -54,7 +56,7 @@ class TaskEscalationConsultWireSpec extends Specification {
     AT.plusSeconds(60), null, DecisionScope.TASK, 2)
 
     private static EscalationReport.DecisionNeeded capped(List<Decision> decided) {
-        new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [], new DecisionCapReached(2, decided))
+        new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [], new DecisionCapReached(2, decided))
     }
 
     def "NFR-O1: the samples cover every recorded consult outcome kind"() {
@@ -65,7 +67,7 @@ class TaskEscalationConsultWireSpec extends Specification {
     // Scenario: git/git-task-persistence / A parked decision request keeps its consult
     def "NFR-O1, UX2: a decision request with a #kind.simpleName consult scoped #scope round-trips through task.json"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [consult(SAMPLES[kind], scope)])
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [consult(SAMPLES[kind], scope)])
 
         expect:
         read(write(report)) == report
@@ -80,7 +82,7 @@ class TaskEscalationConsultWireSpec extends Specification {
     def "NFR-O1: every consult of a request is kept, oldest first"() {
         given:
         def consults = SAMPLES.values().collect { consult(it) }
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, consults)
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), consults)
 
         expect:
         (read(write(report)) as EscalationReport.DecisionNeeded).consults() == consults
@@ -160,7 +162,7 @@ class TaskEscalationConsultWireSpec extends Specification {
         def mapper = TaskStateJson.mapper()
 
         when:
-        def node = mapper.readTree(write(new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [recorded])))
+        def node = mapper.readTree(write(new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [recorded])))
 
         then:
         node.get('consults').size() == 1
@@ -169,7 +171,7 @@ class TaskEscalationConsultWireSpec extends Specification {
 
     def "NFR-O1: a request no arbiter was asked about writes neither member, keeping its bytes"() {
         when:
-        def json = write(new EscalationReport.DecisionNeeded(QUESTION, OPTIONS))
+        def json = write(new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS)))
 
         then:
         json.endsWith('"question":"Ship it?","options":["yes","no"]}')
@@ -183,7 +185,7 @@ class TaskEscalationConsultWireSpec extends Specification {
         def report = read('{"type":"decisionNeeded","question":"Ship it?","options":["yes","no"]}') as EscalationReport.DecisionNeeded
 
         then:
-        report == new EscalationReport.DecisionNeeded(QUESTION, OPTIONS)
+        report == new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS))
         report.consults().isEmpty()
         report.capReached() == null
     }
@@ -191,6 +193,6 @@ class TaskEscalationConsultWireSpec extends Specification {
     def "NFR-C1: a spent cap whose decision list is absent reads as a cap with no decision"() {
         expect:
         read('{"type":"decisionNeeded","question":"Ship it?","options":["yes"],"capReached":{"maxDecisions":3}}') ==
-                new EscalationReport.DecisionNeeded(QUESTION, [OPTIONS[0]], [], new DecisionCapReached(3, []))
+                new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome([OPTIONS[0]]), [], new DecisionCapReached(3, []))
     }
 }

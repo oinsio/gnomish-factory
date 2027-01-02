@@ -25,13 +25,16 @@ class SalvagePolicyParitySpec extends Specification implements BareGitRepoFixtur
     private final GitProcessRunner runner = new GitProcessRunner()
 
     /** A repository whose tip carries a factory state file and a gnome source file. */
-    private Path tipRepo(String name) {
+    private Path tipRepo(String name, boolean ignored) {
         def repo = initWorkingRepo(tempDir, name)
         Files.createDirectories(repo.resolve('.gnomish-task'))
         Files.writeString(repo.resolve('.gnomish-task/state.json'), '{"recorded":true}')
         Files.createDirectories(repo.resolve('src'))
         Files.writeString(repo.resolve('src/main.txt'), 'main')
         commitAll(repo, 'tip')
+        if (ignored) {
+            commit(repo, '.gitignore', '.gnomish-task/\n')
+        }
         repo
     }
 
@@ -46,8 +49,8 @@ class SalvagePolicyParitySpec extends Specification implements BareGitRepoFixtur
         gitExitCode(workingCopy, 'cat-file', '-e', "HEAD:${path}") == 0 && gitOutput(workingCopy, 'show', "HEAD:${path}") == content
     }
 
-    private boolean hostCarries(String path) {
-        def repo = tipRepo('host-' + System.nanoTime())
+    private boolean hostCarries(String path, boolean ignored) {
+        def repo = tipRepo('host-' + System.nanoTime(), ignored)
         gitOutput(repo, 'checkout', '-q', '-b', BRANCH)
         gitOutput(repo, 'update-ref', 'refs/gnomish-factory/' + TASK, 'HEAD')
         dirty(repo, path)
@@ -56,8 +59,8 @@ class SalvagePolicyParitySpec extends Specification implements BareGitRepoFixtur
         carried(repo, path)
     }
 
-    private boolean containerCarries(String path) {
-        def clone = tipRepo('clone-' + System.nanoTime())
+    private boolean containerCarries(String path, boolean ignored) {
+        def clone = tipRepo('clone-' + System.nanoTime(), ignored)
         gitOutput(clone, 'branch', BRANCH)
         // The branch starts at a registered closing commit, as STARTED leaves it (design D13).
         gitOutput(clone, 'update-ref', 'refs/gnomish-factory/' + BRANCH.substring('gnomish/'.length()), 'refs/heads/' + BRANCH)
@@ -70,17 +73,46 @@ class SalvagePolicyParitySpec extends Specification implements BareGitRepoFixtur
     }
 
     // Scenario: sandbox/execution-environment / Both adapters classify a path identically
-    def "FR5: #path is #owner in both media — salvaged: #salvaged"() {
+    def "FR5: #path is #owner in both media, with an ignore rule over the state directory: #ignored — salvaged: #salvaged"() {
         expect:
-        hostCarries(path) == salvaged
-        containerCarries(path) == salvaged
+        hostCarries(path, ignored) == salvaged
+        containerCarries(path, ignored) == salvaged
 
         where:
-        path | owner || salvaged
-        '.gnomish-task/state.json' | 'factory-owned' || false
-        '.gnomish-task/trace/build-a0.json' | 'factory-owned' || false
-        '.gnomish-task/decisions/q-a0.json' | 'gnome-owned' || true
-        'src/main.txt' | 'gnome-owned' || true
-        'notes/new.txt' | 'gnome-owned' || true
+        [
+            path,
+            owner,
+            salvaged,
+            ignored
+        ] << [
+            [
+                [
+                    '.gnomish-task/state.json',
+                    'factory-owned',
+                    false
+                ],
+                [
+                    '.gnomish-task/trace/build-a0.json',
+                    'factory-owned',
+                    false
+                ],
+                [
+                    '.gnomish-task/decisions/q-a0.json',
+                    'gnome-owned',
+                    true
+                ],
+                [
+                    'src/main.txt',
+                    'gnome-owned',
+                    true
+                ],
+                [
+                    'notes/new.txt',
+                    'gnome-owned',
+                    true
+                ]
+            ],
+            [false, true]
+        ].combinations().collect { row, ignored -> row + [ignored] }
     }
 }

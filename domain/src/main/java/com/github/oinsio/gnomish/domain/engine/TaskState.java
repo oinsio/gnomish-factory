@@ -1,9 +1,12 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The immutable per-round state of a task: its sealed {@link Position}, the {@code attemptsUsed}
@@ -42,9 +45,29 @@ import java.util.List;
  * visit it closes. Every state records a visit: no constructor fills one in, so a visit number is
  * always positive and every state has the wire form the state mapper writes (design D3; FR4, G6).
  *
+ * <p>{@code transitions} is the task's {@link TransitionCounts} (design D6, D7 of
+ * add-signal-transitions), owned here: the transitions that open a {@code signalled} visit — {@link
+ * #recordPassAndAdvance} of a round that gave a signal (row 13 of add-signal-transitions) and {@link #signalled} (rows 17, 19 and
+ * 22) — raise them in the same value as the position and the visit, so one write records all three
+ * (FR6). The transitions of a human act — {@link #humanDecided} (a reply, row 9), {@link #resumed}
+ * (a bare return, row 10), {@link #approved} (row 21) and a {@link #signalled} transition a human's
+ * signal gives (rows 19, 22) — reset the working counts first; an arbiter's {@link #decided} and
+ * every other transition carry them (FR8). The lifetime total is never reset.
+ *
+ * <p>{@code pendingSignal} is the signal a passing round of a {@code manual} stage gave, held at the
+ * stage's gate until the approval follows it (design D12 of add-signal-transitions; FR11). Absent in
+ * every other state. {@link #recordPassAndAdvance} records it with the pass (row 15); every other
+ * transition carries it but {@link #approved}, whose commit removes it.
+ *
+ * <p>{@code refusedTransition} is the signal whose transition was refused, recorded by {@link
+ * #refusing} in the commit that records the signal, with the position held: the round's own (row 14 of
+ * add-signal-transitions) or the decision's (row 18; FR7). {@link RefusedTransition} reads it, so a
+ * pickup raises the park again, and no round and no decision is made twice. The next recorded round and
+ * every transition that opens a visit remove it.
+ *
  * <p>Implements FR8, FR13, FR14, NFR-C1 of add-stage-engine; FR13, FR17 of define-executor-contract;
  * FR2, FR20 of migrate-verify-to-executor-contract; FR6, NFR-C1, NFR-R2 of add-decision-arbiter;
- * FR1, FR2, FR7 of model-task-run-aggregate.
+ * FR1, FR2, FR7 of model-task-run-aggregate; FR6, FR7, FR8, FR11 of add-signal-transitions.
  *
  * @param position     where the task sits in its pipeline; never null
  * @param visit        the current stage visit; never null
@@ -55,6 +78,11 @@ import java.util.List;
  * @param executorVersions the executor version pin; never null (FR13 of define-executor-contract)
  * @param pendingPolls the open round's pending polls; copied, unmodifiable, possibly empty (D21)
  * @param consultsUsed the current stage's recorded arbiter consults that answered; never negative
+ * @param transitions the task's transition counts; never null
+ * @param pendingSignal the signal recorded at the gate, applied by the approval; empty when none is
+ *     recorded
+ * @param refusedTransition the rule, the source and the findings of the signal whose transition was
+ *     refused; empty when none is recorded
  */
 public record TaskState(
         Position position,
@@ -64,7 +92,10 @@ public record TaskState(
         UsageSnapshot totals,
         ExecutorVersions executorVersions,
         List<PendingPollRecord> pendingPolls,
-        int consultsUsed) {
+        int consultsUsed,
+        TransitionCounts transitions,
+        Optional<PendingSignal> pendingSignal,
+        Optional<RefusedSignal> refusedTransition) {
 
     public TaskState {
         attemptsUsed = requireNonNegative(attemptsUsed, "attemptsUsed");
@@ -74,13 +105,80 @@ public record TaskState(
     }
 
     /**
+     * A state of a task that took no signalled transition, for the specs that build one by hand.
+     * Package-private, so no production code outside the engine builds a state that drops its
+     * counts: the state mapper, the one other builder, names them (design D16 of
+     * add-signal-transitions).
+     */
+    TaskState(
+            Position position,
+            StageVisit visit,
+            int attemptsUsed,
+            List<AttemptRecord> attempts,
+            UsageSnapshot totals,
+            ExecutorVersions executorVersions,
+            List<PendingPollRecord> pendingPolls,
+            int consultsUsed) {
+        this(
+                position,
+                visit,
+                attemptsUsed,
+                attempts,
+                totals,
+                executorVersions,
+                pendingPolls,
+                consultsUsed,
+                TransitionCounts.none());
+    }
+
+    /**
+     * A state that records no pending signal, for the specs that build one by hand. Package-private,
+     * so no production code outside the engine builds a state that drops its pending signal: the
+     * state mapper, the one other builder, names it (design D12, D16 of add-signal-transitions).
+     */
+    TaskState(
+            Position position,
+            StageVisit visit,
+            int attemptsUsed,
+            List<AttemptRecord> attempts,
+            UsageSnapshot totals,
+            ExecutorVersions executorVersions,
+            List<PendingPollRecord> pendingPolls,
+            int consultsUsed,
+            TransitionCounts transitions) {
+        this(
+                position,
+                visit,
+                attemptsUsed,
+                attempts,
+                totals,
+                executorVersions,
+                pendingPolls,
+                consultsUsed,
+                transitions,
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    /**
      * This state with the open round's pending polls replaced by {@code polls}, nothing else changed,
      * so a pending commit's state names no outcome (D21). Called by the pending-poll owner, by the
      * state-file reader, and by the engine's resume, which carries the entries it read across {@link
      * #startOfStage} (D22); an entry is judged live by its round token, never by the list's presence.
      */
     public TaskState withPendingPolls(List<PendingPollRecord> polls) {
-        return new TaskState(position, visit, attemptsUsed, attempts, totals, executorVersions, polls, consultsUsed);
+        return new TaskState(
+                position,
+                visit,
+                attemptsUsed,
+                attempts,
+                totals,
+                executorVersions,
+                polls,
+                consultsUsed,
+                transitions,
+                pendingSignal,
+                refusedTransition);
     }
 
     /**
@@ -109,7 +207,17 @@ public record TaskState(
 
     private static TaskState started(Position.AtStage start) {
         return new TaskState(
-                start, StageVisit.first(), 0, List.of(), UsageSnapshot.EMPTY, ExecutorVersions.none(), List.of(), 0);
+                start,
+                StageVisit.first(),
+                0,
+                List.of(),
+                UsageSnapshot.EMPTY,
+                ExecutorVersions.none(),
+                List.of(),
+                0,
+                TransitionCounts.none(),
+                Optional.empty(),
+                Optional.empty());
     }
 
     /**
@@ -121,7 +229,7 @@ public record TaskState(
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
     public TaskState recordUnburnedRound(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, visit, attemptsUsed, round, ran, consultsUsed);
+        return recorded(position, visit, attemptsUsed, round, ran, consultsUsed, transitions);
     }
 
     /**
@@ -131,7 +239,7 @@ public record TaskState(
      * {@link #recordUnburnedRound} instead (NFR-R2, D14).
      */
     public TaskState recordConsultedRound(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, visit, attemptsUsed, round, ran, consultsUsed + 1);
+        return recorded(position, visit, attemptsUsed, round, ran, consultsUsed + 1, transitions);
     }
 
     /**
@@ -141,7 +249,7 @@ public record TaskState(
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
     public TaskState recordQualityFailure(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, visit, attemptsUsed + 1, round, ran, consultsUsed);
+        return recorded(position, visit, attemptsUsed + 1, round, ran, consultsUsed, transitions);
     }
 
     /**
@@ -160,7 +268,7 @@ public record TaskState(
         if (!(position instanceof Position.PipelineEnd)) {
             throw new IllegalStateException("TaskState.completed: the position is not the pipeline end");
         }
-        return rewrite(position, visit, 0, List.of(), 0);
+        return rewrite(position, visit, 0, List.of(), 0, transitions);
     }
 
     /**
@@ -180,16 +288,155 @@ public record TaskState(
      * {@code advanced} (row 2 of model-task-run-aggregate's state table); a pass to the pipeline end
      * or to the stage's gate opens none (rows 3 and 4), the approval opens the gate's.
      *
+     * <p>A round's signal ({@link AttemptRecord#signal}), never the caller, decides, and its findings go
+     * with it: an {@code auto} stage is led by its rule ({@link #signalledPass}, rows 13 and 14), a
+     * {@code manual} stage's is held at the gate as the {@link PendingSignal} the approval follows, the
+     * visit and counts unchanged (row 15; design D5, D7; FR5, FR6, FR7, FR11, FR12, FR13 of
+     * add-signal-transitions).
+     *
      * @param round the passing round to record; never null
+     * @param findings the findings the round gave with its signal; never null, empty when it gave none
      * @param stage the stage that passed; never null
-     * @param definition the pipeline the stage is resolved against; never null
+     * @param definition the pipeline the stage, its rules and the limits are read from; never null
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
+     * @throws IllegalArgumentException when the round's signal leads an {@code auto} stage by no rule
      */
     public TaskState recordPassAndAdvance(
-            AttemptRecord round, StageDefinition stage, PipelineDefinition definition, ExecutorVersions ran) {
+            AttemptRecord round,
+            List<VerdictAnswer.Result> findings,
+            StageDefinition stage,
+            PipelineDefinition definition,
+            ExecutorVersions ran) {
+        var signal = round.signal();
+        if (signal.isPresent() && stage.advancement() == AdvancementMode.AUTO) {
+            return signalledPass(
+                    round,
+                    findings,
+                    ran,
+                    Advancement.positionOn(
+                            definition, stage.name(), signal.get(), SignalSource.STAGE, transitions, findings));
+        }
         var next = Advancement.positionAfter(definition, stage);
         var opened = next instanceof Position.AtStage ? visit.next(VisitOpening.ADVANCED) : visit;
-        return recorded(next, opened, 0, round, ran, 0);
+        var passed = recorded(next, opened, 0, round, ran, 0, transitions);
+        return signal.isPresent()
+                ? passed.holding(new PendingSignal(signal.get(), SignalSource.STAGE, findings))
+                : passed;
+    }
+
+    /**
+     * A pass whose round gave no findings, for the specs that record one by hand. Package-private, so no
+     * production code outside the engine records a signal without saying what was found.
+     */
+    TaskState recordPassAndAdvance(
+            AttemptRecord round, StageDefinition stage, PipelineDefinition definition, ExecutorVersions ran) {
+        return recordPassAndAdvance(round, List.of(), stage, definition, ran);
+    }
+
+    /**
+     * Rows 13 and 14 of add-signal-transitions: a <em>passing</em> {@code round} of an {@code auto}
+     * stage that gave a signal, recorded with {@code choice}, what {@link Advancement#positionOn}
+     * answered for the signal, in one value (design D6, D7; FR6, FR7).
+     *
+     * <ul>
+     *   <li>{@link PositionChoice.Chosen} (row 13): the position at the rule's target, a visit opened
+     *       {@code signalled} naming the rule, the source {@code stage} and the findings, and the counts
+     *       raised by one. The round is stamped with the visit it closes, as every pass is; the attempt counter
+     *       and the consult count start over at the target.
+     *   <li>{@link PositionChoice.Refused} (row 14): the round is recorded as {@link
+     *       #recordUnburnedRound} records it, its signal with it, and the position, the visit and the
+     *       counts are held. The same value records the refusal with the findings ({@link #refusing}),
+     *       and the engine reads it back and raises the transition-stopped escalation that parks the
+     *       task ({@link RefusedTransition}).
+     *   <li>{@link PositionChoice.NoRule}: a broken invariant, since an answer whose signal the law
+     *       does not let the stage give is refused as malformed before it reaches a writer.
+     * </ul>
+     */
+    private TaskState signalledPass(
+            AttemptRecord round, List<VerdictAnswer.Result> findings, ExecutorVersions ran, PositionChoice choice) {
+        return switch (choice) {
+            case PositionChoice.Chosen chosen -> {
+                var opened = visit.signalled(chosen.reason(), findings);
+                yield recorded(chosen.position(), opened, 0, round, ran, 0, transitions.raised(opened));
+            }
+            case PositionChoice.Refused refused ->
+                recordUnburnedRound(round, ran)
+                        .refusing(new RefusedSignal(new EntryReason(refused.rule(), SignalSource.STAGE), findings));
+            case PositionChoice.NoRule ignored ->
+                throw new IllegalArgumentException(
+                        "TaskState.recordPassAndAdvance: no rule of the stage allows the stage to give the signal");
+        };
+    }
+
+    /**
+     * This state with the refusal of a signal's transition recorded and nothing else changed (rows 14
+     * and 18 of add-signal-transitions' state table; design D6, D7, D11; FR7): the position, the visit,
+     * the rounds and the counts are held. Two callers record the cause in the same value: {@link
+     * #signalledPass} the round, {@link TaskRun#handle} the decision.
+     *
+     * @param refused the rule, the source and the findings of the refused signal; never null
+     * @return the held state; never null
+     */
+    TaskState refusing(RefusedSignal refused) {
+        return new TaskState(
+                position,
+                visit,
+                attemptsUsed,
+                attempts,
+                totals,
+                executorVersions,
+                pendingPolls,
+                consultsUsed,
+                transitions,
+                pendingSignal,
+                Optional.of(refused));
+    }
+
+    /** This state at a gate, holding {@code pending} until the approval follows it, nothing else changed. */
+    private TaskState holding(PendingSignal pending) {
+        return rewrite(position, visit, attemptsUsed, attempts, consultsUsed, transitions, Optional.of(pending));
+    }
+
+    /**
+     * The transition counts a signal of {@code source} is judged against and raised from: after the
+     * reset of a human act for a human's signal (rows 19, 22 of add-signal-transitions; FR8), as they
+     * stand for any other source. {@link TaskRun#handle} hands them to {@link Advancement#positionOn}
+     * and {@link #signalled} raises them, so the reset is decided once.
+     *
+     * @param source who gives the signal; never null
+     * @return the working counts for the signal; never null
+     */
+    TransitionCounts countsFor(SignalSource source) {
+        return source == SignalSource.HUMAN ? transitions.reset() : transitions;
+    }
+
+    /**
+     * The signalled transition of a decision (rows 17, 19 and 22 of add-signal-transitions' state
+     * table; design D7): the state moves to the position {@code chosen} names, which {@link
+     * Advancement#positionOn} chose, in the next visit, opened {@code signalled} with its {@link
+     * EntryReason} and the number of the decision, the attempt counter, the history and the consult count started over, and the
+     * counts of {@link #countsFor} the reason's source raised by one: a human's signal resets the
+     * working counts before the raise, an arbiter's resets nothing (FR8).
+     *
+     * <p>Package-private: {@link TaskRun#handle} is the one caller (design D7, D17 of
+     * model-task-run-aggregate). It rides the decision's own commit.
+     *
+     * @param chosen the position and the reason {@link Advancement#positionOn} chose; never null
+     * @param decision the number of the decision that gave the signal, counted from one in the task's
+     *     decision list
+     * @return the state at the rule's target in a signalled visit; never null
+     */
+    TaskState signalled(PositionChoice.Chosen chosen, int decision) {
+        var reason = chosen.reason();
+        var opened = visit.signalled(reason, decision);
+        return rewrite(
+                chosen.position(),
+                opened,
+                0,
+                List.of(),
+                0,
+                countsFor(reason.source()).raised(opened),
+                Optional.empty());
     }
 
     /**
@@ -220,51 +467,95 @@ public record TaskState(
         if (current.size() == attempts.size()) {
             return this;
         }
-        return rewrite(position, visit, 0, current, 0);
+        var opened = rewrite(position, visit, 0, current, 0, transitions);
+        return refusedTransition.map(opened::refusing).orElse(opened);
     }
 
     /**
-     * The decision transition: the state a recorded decision — the arbiter's or a human's — continues
+     * The decision transition: the state a recorded decision — the arbiter's or, through {@link
+     * #humanDecided}, a human's — continues
      * the stage from (rows 7 and 9 of model-task-run-aggregate's state table; D1, D6). The same
      * position, {@code attemptsUsed} back to zero and the attempt history emptied, with the
      * cumulative {@code totals} preserved — the answered stage starts its budget over, it does not
      * restart the task (FR4 of harden-task-branch-contract) — in the next visit, opened {@code
      * decided}. The stage's consult count is carried, not reset, so the decision cap still bounds
-     * the restarts (D12 of add-decision-arbiter).
+     * the restarts (D12 of add-decision-arbiter). The transition counts are carried: an arbiter's
+     * decision resets nothing (design D6 of add-signal-transitions).
      *
      * <p>Package-private: {@link TaskRun#handle} is the one caller (design D12, D17 of
      * model-task-run-aggregate). The state rides the decision's own commit, so the decision and the
      * visit it opens land together.
      *
-     * <p>Implements FR1, FR6 of model-task-run-aggregate.
+     * <p>Implements FR1, FR6 of model-task-run-aggregate; FR8 of add-signal-transitions.
      *
      * @return the reset state in a new visit; never null
      */
     TaskState decided() {
-        return rewrite(position, visit.next(VisitOpening.DECIDED), 0, List.of(), consultsUsed);
+        return rewrite(position, visit.next(VisitOpening.DECIDED), 0, List.of(), consultsUsed, transitions);
     }
 
     /**
-     * Whether a decision opened the current visit and no round of it has run: the visit's opening is
-     * {@code decided} and no recorded round carries the visit's number (design D4 of
-     * model-task-run-aggregate). The opening is read from the visit record alone, so a visit a bare
-     * return opened ({@code resumed}) answers {@code false} whatever decisions the task records: no
-     * rule here infers an opening from the decisions.
+     * The decision transition of a human's reply (row 9 of model-task-run-aggregate's state table):
+     * {@link #decided}, with the working transition counts reset, since a reply is a human act; the
+     * lifetime total is kept (design D6; FR8 of add-signal-transitions).
      *
-     * <p>Implements FR3 of model-task-run-aggregate.
+     * <p>Package-private: {@link TaskRun#handle} is the one caller.
      *
-     * @return {@code true} only for a visit opened {@code decided} with no round of it recorded
+     * @return the reset state in a new visit opened {@code decided}; never null
+     */
+    TaskState humanDecided() {
+        return rewrite(position, visit.next(VisitOpening.DECIDED), 0, List.of(), consultsUsed, transitions.reset());
+    }
+
+    /**
+     * Whether the task waits at a gate for an approval: the one test of the position that asks for no
+     * more than that. {@link TaskRun#runState} answers from it; a reader that needs the gate's stage
+     * matches the position itself.
+     *
+     * <p>Implements FR15 of model-task-run-aggregate.
+     *
+     * @return {@code true} only at {@link Position.AwaitingApproval}
+     */
+    public boolean atGate() {
+        return position instanceof Position.AwaitingApproval;
+    }
+
+    /**
+     * Whether a decision opened the current visit: the visit's opening is {@code decided}, or it is
+     * {@code signalled} by a signal a decision gave, the arbiter's or a human's. A signal the round
+     * gave itself, approved at a gate or not, is no decision. The visit record alone
+     * answers, through {@link StageVisit#openedBySignal}, so a visit a bare return opened ({@code
+     * resumed}) answers {@code false} whatever decisions the task records, and also when it keeps the
+     * reason of a decision's signal.
+     *
+     * <p>Implements FR3, FR15 of model-task-run-aggregate; FR9 of add-signal-transitions.
+     *
+     * @return {@code true} only for a visit a decision opened
+     */
+    boolean visitOpenedByDecision() {
+        return visit.opening() == VisitOpening.DECIDED
+                || visit.openedBySignal()
+                        .filter(reason -> reason.source().givenByDecision())
+                        .isPresent();
+    }
+
+    /**
+     * Whether a decision opened the current visit ({@link #visitOpenedByDecision}) and no recorded
+     * round carries the visit's number (design D4 of model-task-run-aggregate).
+     *
+     * <p>Implements FR3 of model-task-run-aggregate; FR9 of add-signal-transitions.
+     *
+     * @return {@code true} only for a visit a decision opened with no round of it recorded
      */
     public boolean decisionOpenedVisitWithNoRound() {
-        return visit.opening() == VisitOpening.DECIDED
-                && attempts.stream().noneMatch(round -> round.visit() == visit.number());
+        return visitOpenedByDecision() && attempts.stream().noneMatch(round -> round.visit() == visit.number());
     }
 
     /**
      * Whether the stage's attempt limit is exhausted: the quality failures burned in the current
      * stage have reached {@code limit}, the limit the stage resolves. The one rule of exhaustion,
      * asked on entry to a stage by {@code EnginePreflight} and after a failed round by {@code
-     * StageAttemptLoop}, so both raise the same escalation (design D7 of model-task-run-aggregate).
+     * VerdictTransition}, so both raise the same escalation (design D7 of model-task-run-aggregate).
      * The consult cap is another budget and is not judged here.
      *
      * <p>Implements FR5 of add-stage-engine; FR7 of model-task-run-aggregate.
@@ -281,52 +572,96 @@ public record TaskState(
      * from (row 10 of model-task-run-aggregate's state table; D1, D6) — as {@link #decided}, the
      * attempts reset and the consult count carried, in the next visit, opened {@code resumed}. A
      * return of an outcome that is no escalation (an abort retried, a legacy pause past its stage)
-     * opens no visit and does not call it (row 14).
+     * opens no visit and does not call it (row 14). A bare return is a human act: the working
+     * transition counts are reset, the lifetime total kept (design D6; FR8 of add-signal-transitions).
      *
      * <p>Package-private: {@link TaskRun#handle} is the one caller (design D12, D17).
      *
-     * <p>Implements FR1, FR6 of model-task-run-aggregate.
+     * <p>Implements FR1, FR6 of model-task-run-aggregate; FR8 of add-signal-transitions.
      *
      * @return the reset state in a new visit; never null
      */
     TaskState resumed() {
-        return rewrite(position, visit.next(VisitOpening.RESUMED), 0, List.of(), consultsUsed);
+        return rewrite(position, visit.next(VisitOpening.RESUMED), 0, List.of(), consultsUsed, transitions.reset());
     }
 
     /**
-     * The approval transition: the state the approval of this gate writes, the position after the {@code manual} stage, via
-     * {@link Advancement#afterGate} (the one owner of "what follows a stage"), attempt history
-     * untouched — a checkpoint resets nothing (FR3 of make-checkpoint-gate-durable, D2, D7) — in the
-     * next visit, opened {@code approved}, at the next stage or at the pipeline end alike (row 11 of
-     * model-task-run-aggregate's state table; D1, D6). No caller hands it a position.
-     *
-     * <p>Package-private: {@link TaskRun#handle} is the one caller (design D12, D17).
-     *
-     * <p>Implements FR1, FR6 of model-task-run-aggregate.
-     *
-     * @param definition the pinned pipeline the gate's stage is resolved against; never null
-     * @return this state moved past the gate; never null and never itself a gate
-     * @throws IllegalStateException when not at a gate, or the gate's stage is not declared
+     * The approval transition: this gate's state at the position {@link Advancement#afterApproval}
+     * answers, attempt history untouched (FR3 of make-checkpoint-gate-durable, D2, D7); the visit, the
+     * counts and the pending signal are {@link #pastGate}'s. Its one caller, {@link TaskRun#handle} (D12,
+     * D17), first answers a gate whose pending rule left the law as {@link RunChange.Mismatched} (FR15),
+     * so that rule, a position not at a gate or an undeclared stage throws {@link IllegalStateException}.
+     * Implements FR1, FR6 of model-task-run-aggregate; FR8, FR11, FR12, FR15 of add-signal-transitions.
      */
     TaskState approved(PipelineDefinition definition) {
         if (!(position instanceof Position.AwaitingApproval(var gate))) {
             throw new IllegalStateException("TaskState.approved: the position is not a gate");
         }
-        var stage = definition.findStage(gate);
-        if (stage == null) {
-            throw new IllegalStateException("TaskState.approved: the gate's stage is not declared");
-        }
-        return rewrite(
-                Advancement.afterGate(definition, stage),
-                visit.next(VisitOpening.APPROVED),
-                attemptsUsed,
-                attempts,
-                consultsUsed);
+        return switch (Advancement.afterApproval(definition, gate, pendingSignal)) {
+            case ApprovalTarget.RuleGone(var rule) ->
+                throw new IllegalStateException("TaskState.approved: the law holds no rule for the pending signal '"
+                        + rule.signal().name() + "' of the stage '" + rule.stage() + "'");
+            case ApprovalTarget.Leads(var target) -> pastGate(gate, target);
+        };
     }
 
-    /** A lifecycle rewrite: both carried fields, {@code totals} and the version pin, pass unchanged. */
-    private TaskState rewrite(Position next, StageVisit in, int used, List<AttemptRecord> history, int consults) {
-        return new TaskState(next, in, used, history, totals, executorVersions, List.of(), consults);
+    /**
+     * This gate's state moved to {@code target}. With no pending signal the next visit is opened
+     * {@code approved} (row 11 of model-task-run-aggregate; D1, D6). A pending signal is removed and
+     * followed: a {@code signalled} visit with its findings (row 21 of add-signal-transitions; D12,
+     * FR11, FR12). An approval is a human act, so the working counts are reset, the lifetime total
+     * kept, and a followed signal raises them after the reset (D6, FR8).
+     */
+    private TaskState pastGate(String gate, Position target) {
+        var next = pendingSignal
+                .map(pending -> visit.signalled(Advancement.reasonAt(gate, pending), pending.findings()))
+                .orElseGet(() -> visit.next(VisitOpening.APPROVED));
+        var reset = transitions.reset();
+        return rewrite(
+                target,
+                next,
+                attemptsUsed,
+                attempts,
+                consultsUsed,
+                pendingSignal.isPresent() ? reset.raised(next) : reset,
+                Optional.empty());
+    }
+
+    /**
+     * A lifecycle rewrite: the carried fields, {@code totals}, the version pin and the pending
+     * signal, pass unchanged.
+     */
+    private TaskState rewrite(
+            Position next,
+            StageVisit in,
+            int used,
+            List<AttemptRecord> history,
+            int consults,
+            TransitionCounts counts) {
+        return rewrite(next, in, used, history, consults, counts, pendingSignal);
+    }
+
+    /** A lifecycle rewrite that sets the pending signal to {@code pending}, the rest as {@link #rewrite}. */
+    private TaskState rewrite(
+            Position next,
+            StageVisit in,
+            int used,
+            List<AttemptRecord> history,
+            int consults,
+            TransitionCounts counts,
+            Optional<PendingSignal> pending) {
+        return new TaskState(
+                next,
+                in,
+                used,
+                history,
+                totals,
+                executorVersions,
+                List.of(),
+                consults,
+                counts,
+                pending,
+                Optional.empty());
     }
 
     /**
@@ -335,11 +670,28 @@ public record TaskState(
      * per executor; {@code in} is the visit of the state it writes.
      */
     private TaskState recorded(
-            Position next, StageVisit in, int used, AttemptRecord round, ExecutorVersions ran, int consults) {
+            Position next,
+            StageVisit in,
+            int used,
+            AttemptRecord round,
+            ExecutorVersions ran,
+            int consults,
+            TransitionCounts counts) {
         var history = new ArrayList<>(attempts);
         history.add(round.inVisit(visit.number()));
         var folded = UsageFold.fold(totals, round);
-        return new TaskState(next, in, used, history, folded, executorVersions.pinFirstUse(ran), List.of(), consults);
+        return new TaskState(
+                next,
+                in,
+                used,
+                history,
+                folded,
+                executorVersions.pinFirstUse(ran),
+                List.of(),
+                consults,
+                counts,
+                pendingSignal,
+                Optional.empty());
     }
 
     /**

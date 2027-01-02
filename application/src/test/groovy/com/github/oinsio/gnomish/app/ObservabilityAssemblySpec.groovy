@@ -190,6 +190,9 @@ class ObservabilityAssemblySpec extends Specification implements RunChainFakes {
         and: 'the started ledger line landed too'
         def ledgerFile = ObservabilityPaths.ledgerFile(serveDir(), LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC))
         Files.readString(ledgerFile).contains('"event":"started"')
+
+        cleanup: 'the writer has ended before its directory is deleted: this returns once its thread is gone'
+        observability?.finalizeStopped('sigterm')
     }
 
     def "the taskOutcomeLedgerWriter is wired over the SAME slotLedger passed in"() {

@@ -11,7 +11,7 @@ import spock.lang.Specification
 /**
  * {@code TaskState.approved(definition)}: the state the approval of a gate writes — the
  * position following the gate's stage in the pinned pipeline, computed through {@code
- * Advancement.afterGate}, with the attempt history, the burn count and the totals untouched (a
+ * Advancement.afterApproval}, with the attempt history, the burn count and the totals untouched (a
  * checkpoint resets nothing). Refuses a state that is not at a gate, and a gate whose stage the
  * pipeline does not declare.
  *
@@ -76,7 +76,7 @@ class TaskStateApproveGateSpec extends Specification {
 
         then: 'the approval is refused'
         def failure = thrown(IllegalStateException)
-        failure.message.contains('not declared')
+        failure.message.contains("declares no stage named 'deploy'")
     }
 
     // FR1, FR12: at a gate the passing round belongs to the stage the position names, so a pickup's

@@ -33,11 +33,15 @@ import org.jspecify.annotations.Nullable;
  * @param question the question of the decision request this decision answers, or {@code null}
  *     when it answers none
  * @param options that request's options, or {@code null} when it answers none
+ * @param lawOptions the options the law added to that request, or {@code null} when it added none and in
+ *     an entry written before the field existed
  * @param scope the decision scope's wire token, or {@code null} for a task-scoped decision and in an
  *     entry written before the field existed; a token the reader does not know reads as task
  * @param supersedes the number of the earlier record this decision overrules, counted from one, or
  *     {@code null} when it overrules none and in an entry written before the field existed; a number
  *     naming no earlier record reads as none
+ * @param signal the signal the decision gave, or {@code null} when it gave none and in an entry written
+ *     before the field existed (FR9, FR10 of add-signal-transitions)
  */
 public record TaskDecisionDto(
         String body,
@@ -46,5 +50,7 @@ public record TaskDecisionDto(
         @Nullable String at,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String question,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<String> options,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<StateLawOptionDto> lawOptions,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String scope,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer supersedes) {}
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer supersedes,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String signal) {}

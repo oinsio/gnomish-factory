@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.RoundToken
@@ -177,7 +178,7 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
         new StageExecutor.Request(new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         new StageDefinition(stage, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
         'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO),
-        new FakeWorkspace(), attempt, [])
+        new FakeWorkspace(), attempt, [], new EntryExplanation.NoReason())
     }
 
     // FR3, design D3/Risks: sandbox pieces win by construction — a run carrying both seams
@@ -229,7 +230,7 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
         def rounds = ExecutorAdapterSelector.stageRounds(newAssembly().withSandbox(pieces()), childEnv, this.law, described,
                 law, HttpRunContext.none(), PINS)
         def request = new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'),
-                UntrustedText.tracker('b'), []), law.stages()[0], new DirectoryWorkspace(workingCopy), 0, [], check, CheckRef.of(0, check))
+                UntrustedText.tracker('b'), []), law.stages()[0], new DirectoryWorkspace(workingCopy), 0, [], new EntryExplanation.NoReason(), check, CheckRef.of(0, check))
 
         when:
         def result = rounds.port().execute(request)

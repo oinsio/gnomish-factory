@@ -5,13 +5,12 @@ import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DecisionBuilder;
-import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.HumanAuthor;
 import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
-import com.github.oinsio.gnomish.status.ReportPlane;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.InstantSource;
 import org.jspecify.annotations.Nullable;
@@ -25,12 +24,14 @@ import org.jspecify.annotations.Nullable;
  * (FR3, FR4; FR6 of model-task-run-aggregate). The task run decides what the return changes, inside
  * the write (design D8, D17 as amended, of model-task-run-aggregate): an applied return lands the
  * decision commit or the resumed commit before the engine runs, never a reset held in memory (FR7
- * of make-checkpoint-gate-durable). A return the run answers {@code StillAsked} — a question
- * returned without a decision — lands nothing: the question is restated on the console after the
- * task's decisions (D17 of add-decision-arbiter) with its return-path line, and {@link
- * DecisionRequiredException} leaves the process at exit 10, no attempt burned (FR4). A {@code
- * PipelineMismatch} cannot be resumed at all and is an {@link InternalErrorException}, as the
- * in-process loop treats it; that test is the rule of {@code run} and stays here.
+ * of make-checkpoint-gate-durable). A return the run answers {@code StillAsked} — a question or a
+ * stopped transition returned without a decision — lands nothing: the report is restated on the
+ * console after the task's decisions (D17 of add-decision-arbiter), a stopped transition's with the
+ * {@code Signal:} lines a human may give at its stage (D11 of add-signal-transitions), then its
+ * return-path line, and {@link
+ * DecisionRequiredException} leaves the process at exit 10, no attempt burned (FR4). No kind of
+ * escalation is told apart here: a {@code PipelineMismatch} is returned as any escalation that asks
+ * no question, and the engine then judges the law again (D25 of add-signal-transitions).
  *
  * <p>There is no console to ask: the decision is a parameter, which is what keeps this the single
  * owner — the console is held for the restatement only. The consumers are the two resume
@@ -40,7 +41,8 @@ import org.jspecify.annotations.Nullable;
  * decision arrives as a tracker reply under an acknowledge protocol, not as a flag.
  *
  * <p>Implements FR3, FR4 of make-run-headless; FR7 of make-checkpoint-gate-durable; FR8 of
- * add-decision-arbiter; FR9, FR14 of model-task-run-aggregate.
+ * add-decision-arbiter; FR9, FR14 of model-task-run-aggregate; FR7, FR10, FR15 of
+ * add-signal-transitions.
  */
 public final class EscalationResume {
 
@@ -73,34 +75,41 @@ public final class EscalationResume {
      * @param escalated the recorded escalated outcome, carrying the task context it was produced
      *     from (the branch's, on this resume path; D15 of add-decision-arbiter); never null
      * @param decision the operator's {@code --decision}, or {@code null} when none was given
+     * @param definition the task's pinned pipeline, whose rule a reply's signal follows (design D7
+     *     of add-signal-transitions); never null
      * @return the context — decision appended when one was given — and the state of the applied run
      * @throws DecisionRequiredException when the run still asks its question, after the question
      *     has been restated on the console; nothing was written
-     * @throws InternalErrorException for a {@code PipelineMismatch}, which no decision can resume;
-     *     nothing was written
      * @throws com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException when the tip no
      *     longer records the outcome; nothing was written
      */
     RunnerOutcomeLoop.Resumption resume(
-            TaskRepository repository, TaskOutcome.Escalated escalated, @Nullable String decision) {
+            TaskRepository repository,
+            TaskOutcome.Escalated escalated,
+            @Nullable String decision,
+            PipelineDefinition definition) {
         var context = escalated.finalContext();
-        EscalationReport report = escalated.report();
-        if (report instanceof EscalationReport.PipelineMismatch) {
-            throw new InternalErrorException(TerminalOutcomeRender.renderEscalation(report, ReportPlane.CONSOLE));
-        }
         RunCommand command = decision == null
                 ? new RunCommand.ReturnWithoutReply()
-                : new RunCommand.ReturnWithReply(decisionOf(context, escalated, decision));
+                : new RunCommand.ReturnWithReply(answerOf(context, escalated, decision, definition), definition);
         return switch (repository.apply(context.taskId(), command)) {
-            case RunChange.Applied(var run) -> new RunnerOutcomeLoop.Resumption(run.context(), run.state());
-            case RunChange.StillAsked(var question) -> {
+            case RunChange.Applied(var run) -> {
+                HumanTransition.announce(escalated.finalState(), run);
+                yield new RunnerOutcomeLoop.Resumption(run.context(), run.state());
+            }
+            case RunChange.StillAsked(var asking) -> {
                 console.print(TerminalOutcomeRender.withDecisions(
-                                context.decisions(), TerminalOutcomeRender.escalated(question, returnPath))
+                                context.decisions(),
+                                TerminalOutcomeRender.escalated(
+                                        asking, escalated.finalState().position(), definition, returnPath))
                         + ConsoleIO.LINE_END);
                 throw new DecisionRequiredException(escalated, returnPath);
             }
             case RunChange.Unchanged ignored ->
                 throw new IllegalStateException("a return of task " + context.taskId() + " changed nothing");
+            case RunChange.Mismatched ignored ->
+                throw new IllegalStateException(
+                        "the return of task " + context.taskId() + " met a gate, which this return never opens");
             case RunChange.Refused(var refusal) ->
                 throw new IllegalStateException("the repository returned the refusal " + refusal + " of task "
                         + context.taskId() + " instead of throwing it");
@@ -108,19 +117,22 @@ public final class EscalationResume {
     }
 
     /**
-     * The {@link Decision} the one builder, {@link DecisionBuilder#answering}, makes of
+     * The answer, a {@link Decision} and what is reported of the reply's first line, the one builder, {@link DecisionBuilder#answering}, makes of
      * {@code decision} — authored {@link HumanAuthor#OPERATOR}, {@code time} from {@link #clock}, scoped to the
      * stage the parked position names, and recording the question and options of the consumed
      * report when it is a decision request (design D4 as amended, D8 of extract-agent-round-runner).
      * The builder is handed {@code context}'s decisions — the ones the branch records, which the
-     * write appends the decision to — so a {@code Supersedes: #<n>} line is judged against them, and a
-     * mistyped line is reported, minted as operator text, under {@code context}'s task (D8 of
-     * add-decision-arbiter).
+     * write appends the decision to — so a {@code Supersedes: #<n>} line is judged against them, and
+     * {@code definition}, whose rules say which signals a {@code Signal: <name>} line may give. A line
+     * the decision does not honour is reported, minted as operator text, under {@code context}'s task
+     * (D8 of add-decision-arbiter; D7 of add-signal-transitions).
      */
-    private Decision decisionOf(TaskContext context, TaskOutcome.Escalated escalated, String decision) {
+    private DecisionBuilder.Answer answerOf(
+            TaskContext context, TaskOutcome.Escalated escalated, String decision, PipelineDefinition definition) {
         return ResumeDecisionCommit.reported(
                 context.taskId(),
                 DecisionBuilder.answering(
+                        definition,
                         escalated.finalState().position(),
                         escalated.report(),
                         context.decisions(),

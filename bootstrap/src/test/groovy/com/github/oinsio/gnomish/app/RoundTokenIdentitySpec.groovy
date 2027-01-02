@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -28,10 +29,12 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
@@ -107,8 +110,8 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
         when: 'the operator answers — the stage restarts at attempt 0, the asking round\'s key'
         def repository = repositoryOver(clone)
         repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('build'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options()))), TrackerWrite.OWED))
-        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('refactor', null, null, null, DecisionScope.TASK)))
+                new EscalationReport.DecisionNeeded(result.answer().question(), ConsultOptions.ofGnome(result.answer().options())))), TrackerWrite.OWED))
+        repository.apply(TASK, Replies.returned(new Decision('refactor', null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         push(clone)
         String answered = tip(origin)
         def next = source.openRound(request)

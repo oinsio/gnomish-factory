@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.killpoint
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.CorrespondenceEntry
 import com.github.oinsio.gnomish.app.take.TrackerAdvisoryNote
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.DecisionBuilder
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.Stop
@@ -33,7 +34,7 @@ final class ArbiterNoteKillPoints {
                 ],
                 world: { noted(worldFor, pickup) },
                 step: { TakeKillPointWorld w, int index ->
-                    def asking = ArbiterKillPoints.asked(w.taskId, new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1')))
+                    def asking = ArbiterKillPoints.asked(w.taskId, new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1')))
                     if (index == 0) {
                         w.roundCommit(asking)
                     } else {

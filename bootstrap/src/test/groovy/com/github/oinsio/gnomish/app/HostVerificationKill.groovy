@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingPollRecord
@@ -84,7 +85,7 @@ final class HostVerificationKill {
         def definition = pipeline(stage).stages().first()
         git.midRoundPush().snapshotting(gnome, cell).execute(new StageExecutor.Request(
                         new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                        definition, new DirectoryWorkspace(worktree), round, []))
+                        definition, new DirectoryWorkspace(worktree), round, [], new EntryExplanation.NoReason()))
         Files.writeString(worktree.resolve(RESIDUE), 'what the killed check wrote')
         cell
     }

@@ -37,7 +37,8 @@ import org.jspecify.annotations.Nullable;
  * value data compared by content.
  *
  * <p>Implements FR7 of define-executor-contract; FR6, FR13 of add-stage-engine; FR3 of
- * fix-denial-report-attachment; FR1, FR2 of migrate-verify-to-executor-contract.
+ * fix-denial-report-attachment; FR1, FR2 of migrate-verify-to-executor-contract; FR5 of
+ * add-signal-transitions.
  *
  * @param status the round's status; never null
  * @param answer the round's structured answer, or {@code null} when it gave none
@@ -164,11 +165,31 @@ public record ExecutionResult(
         LIMIT
     }
 
-    /** A round's answer: a {@link DecisionRequest} (the stage engine's) or a {@link VerdictReply}. */
-    public sealed interface Answer permits DecisionRequest, VerdictReply {}
+    /**
+     * A round's answer: a stage round's {@link DecisionRequest} or {@link SignalReply}, or a check
+     * round's {@link VerdictReply}. A reader switches over the variants with no {@code default}, so a
+     * further one is a compile error rather than a round read as one with no answer.
+     */
+    public sealed interface Answer permits DecisionRequest, SignalReply, VerdictReply {}
 
     /** A check round's verdict answer (D18 of migrate-verify-to-executor-contract); built by one mapping. */
     public record VerdictReply(VerdictAnswer answer) implements Answer {}
+
+    /**
+     * The executor says how the stage ended, by a name (design D5 of add-signal-transitions). The name
+     * is the executor's text and no signal yet: {@link SignalAdmission} asks the law whether the stage
+     * may give it.
+     *
+     * @param name the signal's name as the executor wrote it; never blank
+     * @param findings the results of the SARIF log written with the signal, in the order written;
+     *     defensively copied, unmodifiable, possibly empty
+     */
+    public record SignalReply(UntrustedText name, List<VerdictAnswer.Result> findings) implements Answer {
+
+        public SignalReply {
+            findings = List.copyOf(findings);
+        }
+    }
 
     /**
      * The executor asks a human (design D6 of add-stage-engine). The {@code options} are free text

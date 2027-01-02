@@ -75,7 +75,7 @@ class HostHeadPositionSpec extends Specification implements RefStoreDamageFixtur
 
         expect:
         position() instanceof HeadPosition.OnBranch
-        new HostRoundBoundary(runner, worktree, TASK).committed(opened) instanceof RangeVerdict.Clean
+        new HostRoundBoundary(runner, worktree, TASK).committed(opened, new AttemptKey(TASK, 'implement', 0), RoundToken.of(opened)) instanceof RangeVerdict.Clean
     }
 
     def "FR12: a worktree is off its branch, and its round a violation, when HEAD #kind"() {
@@ -86,7 +86,7 @@ class HostHeadPositionSpec extends Specification implements RefStoreDamageFixtur
         position() instanceof HeadPosition.OffBranch
 
         and:
-        def verdict = new HostRoundBoundary(runner, worktree, TASK).committed(opened)
+        def verdict = new HostRoundBoundary(runner, worktree, TASK).committed(opened, new AttemptKey(TASK, 'implement', 0), RoundToken.of(opened))
         verdict instanceof RangeVerdict.Violated
         (verdict as RangeVerdict.Violated).reason().contains('HEAD is not on the task branch "gnomish/PROJ-1"')
 
@@ -133,7 +133,7 @@ class HostHeadPositionSpec extends Specification implements RefStoreDamageFixtur
         asked.exitCode() == 128
 
         and:
-        def verdict = boundary.committed(opened)
+        def verdict = boundary.committed(opened, new AttemptKey(TASK, 'implement', 0), RoundToken.of(opened))
         verdict instanceof RangeVerdict.CannotVerify
         def evidence = (verdict as RangeVerdict.CannotVerify).evidence()
         evidence.contains('the boundary could not be verified in ' + worktree + ': could not read HEAD: git symbolic-ref exited 128 ')
@@ -170,7 +170,7 @@ class HostHeadPositionSpec extends Specification implements RefStoreDamageFixtur
         asked.stderr().forLog().empty
 
         and:
-        def verdict = new HostRoundBoundary(runner, worktree, TASK).committed(opened)
+        def verdict = new HostRoundBoundary(runner, worktree, TASK).committed(opened, new AttemptKey(TASK, 'implement', 0), RoundToken.of(opened))
         verdict instanceof RangeVerdict.CannotVerify
         def evidence = (verdict as RangeVerdict.CannotVerify).evidence()
         evidence.contains('could not read HEAD: git show-ref exited 128 ')
@@ -197,7 +197,7 @@ class HostHeadPositionSpec extends Specification implements RefStoreDamageFixtur
         expect:
         runner.run(worktree, 'symbolic-ref', '--quiet', 'HEAD').exitCode() == 1
         position() instanceof HeadPosition.Unread
-        new HostRoundBoundary(runner, worktree, TASK).committed(opened) instanceof RangeVerdict.CannotVerify
+        new HostRoundBoundary(runner, worktree, TASK).committed(opened, new AttemptKey(TASK, 'implement', 0), RoundToken.of(opened)) instanceof RangeVerdict.CannotVerify
     }
 
     def "FR12: a confirmation of a detached HEAD that was cut off (#ended) is unread, and names how it ended"() {

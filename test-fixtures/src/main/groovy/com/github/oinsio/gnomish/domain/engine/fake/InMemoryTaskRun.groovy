@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 
 /**
  * The task run a spec double of {@code DecisionRound} answers an arbiter's decision from (design
@@ -41,15 +42,16 @@ final class InMemoryTaskRun {
      *
      * @param taskId the task the decision belongs to
      * @param decision the arbiter's decision
+     * @param definition the pipeline the run drives, whose rule a decision's signal follows
      * @return the applied run: the decision in its context, the state in a visit opened by it
      */
-    TaskRun record(String taskId, Decision decision) {
+    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
         TaskState state = persistence.lastState ?: initialState
         if (state == null) {
             throw new IllegalStateException("no state recorded for task ${taskId}: a decision follows a committed round")
         }
         def run = new TaskRun(context, state, null, null, false)
-        TaskRun applied = (run.handle(new RunCommand.ArbiterDecided(decision)) as RunChange.Applied).run()
+        TaskRun applied = (run.handle(new RunCommand.ArbiterDecided(decision, definition)) as RunChange.Applied).run()
         context = applied.context()
         persistence.recorded(applied.state())
         applied

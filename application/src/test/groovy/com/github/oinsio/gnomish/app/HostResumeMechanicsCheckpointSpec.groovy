@@ -63,9 +63,10 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
     // FR3: the approval opens the gate the tip records. One Approve names that gate and the pinned
     //      definition, the task run decides the state past it inside the write (D17 of
     //      model-task-run-aggregate), and the continuation gets the state of the applied run
-    def "FR3: approveCheckpoint writes the approval once and returns the approved state"() {
+    def "FR3: approveCheckpoint writes the approval once and returns the applied run"() {
         when:
-        def approved = mechanics().approveCheckpoint(order(), branch())
+        def answer = mechanics().approveCheckpoint(order(), branch(), Optional.empty())
+        TaskRun approved = (answer as RunChange.Applied).run()
 
         then: 'one approval names the gate read off the tip and the pinned definition'
         1 * repository.apply('PROJ-1', new RunCommand.Approve(new Position.AwaitingApproval('build'),
@@ -75,8 +76,27 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
         0 * repository._
 
         and: 'the continuation runs from the next stage, attempt history untouched'
-        approved.position() == new Position.AtStage('test')
-        approved.attempts() == recorded.attempts()
+        approved.state().position() == new Position.AtStage('test')
+        approved.state().attempts() == recorded.attempts()
+    }
+
+    // FR10, FR11 of add-signal-transitions: the tracker's reply reaches the one approval as a decision of its human
+    def "FR10: approveCheckpoint with a reply records the reply in the write that opens the gate"() {
+        when:
+        def answer = mechanics().approveCheckpoint(order(), branch(), Optional.of('Looks good.'))
+        TaskRun approved = (answer as RunChange.Applied).run()
+
+        then:
+        1 * repository.apply('PROJ-1', _ as RunCommand.ReturnWithReply) >> { String id, RunCommand command ->
+            RunRepositoryDouble.answer(gatedRun(), id, command)
+        }
+        0 * repository._
+        approved.state().position() == new Position.AtStage('test')
+        with(approved.context().decisions().last()) {
+            body() == 'Looks good.'
+            author() == 'tracker'
+            stage() == 'build'
+        }
     }
 
     /** The run the tip records at the gate: its park recorded, as a returned checkpoint has it. */
@@ -93,7 +113,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
         repository.apply(*_) >> { throw refusal }
 
         when:
-        mechanics().approveCheckpoint(order(), branch())
+        mechanics().approveCheckpoint(order(), branch(), Optional.empty())
 
         then:
         def thrown = thrown(CheckpointApprovalRefusedException)
@@ -106,7 +126,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
         recorded = StartStates.at('test')
 
         when:
-        mechanics().approveCheckpoint(order(), branch())
+        mechanics().approveCheckpoint(order(), branch(), Optional.empty())
 
         then:
         thrown(IllegalStateException)

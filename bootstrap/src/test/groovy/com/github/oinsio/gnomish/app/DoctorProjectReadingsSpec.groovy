@@ -8,6 +8,7 @@ import static com.github.oinsio.gnomish.app.doctor.DoctorSpecSupport.readings
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import spock.lang.Specification
@@ -78,5 +79,12 @@ class DoctorProjectReadingsSpec extends Specification {
         expect:
         readings([PATH: '/r/bin']).childPath(definition()) == '/r/bin'
         readings().childPath(definition()) == null
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so the doctor reads its binding too
+    def "FR2: the binding of a side stage is one the pipeline binds"() {
+        expect:
+        readings([:], [bindings: new BindingProperties('host', [plan: 'container'])])
+        .bindings(SideStageLaw.aside(definition(false, ['plan']))) == new DoctorProjectReadings.StageBindings(true, true)
     }
 }

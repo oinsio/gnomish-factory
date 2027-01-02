@@ -54,6 +54,6 @@ final class ClaudeStages {
     /** The answer instruction the Claude dialect declares for a {@code transform} round's prompt (FR19). */
     static String answerInstruction() {
         ClaudeDialect.of('claude', UntrustedText.factory('built-in'), ChildEnvAllowlist.none())
-                .answerForm(Role.TRANSFORM).instruction()
+                .answerForm(Role.TRANSFORM).instruction([])
     }
 }

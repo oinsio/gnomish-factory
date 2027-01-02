@@ -94,6 +94,19 @@ record ParsedTree(Result<ConfigDto> config, Result<PipelineDto> pipeline, Map<St
         return List.of();
     }
 
+    /**
+     * The {@code side} stage names in declaration order (FR2 of add-signal-transitions).
+     *
+     * @return the names, or an empty list when {@code pipeline.yaml} did not parse cleanly or
+     *     declares no {@code side} key
+     */
+    List<String> sideStageNames() {
+        if (pipeline instanceof Ok<PipelineDto>(PipelineDto value) && value.side() != null) {
+            return value.side();
+        }
+        return List.of();
+    }
+
     /** Parses each discovered manifest (skipping null-text ones), keyed by name in discovery order. */
     private static Map<String, StageDto> parseStages(List<RawStage> discovered, List<ConfigError> errors) {
         Map<String, StageDto> parsed = new LinkedHashMap<>();

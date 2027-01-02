@@ -53,7 +53,7 @@ public final class RunParkedException extends RuntimeException {
         if (returnPath == null) {
             return "run stopped " + kind(outcome) + " in in-place mode; there is no branch to resume from";
         }
-        return "task " + returnPath.taskId() + " stopped " + kind(outcome) + "; " + returnPath.line(!checkpoint());
+        return "task " + returnPath.taskId() + " stopped " + kind(outcome) + "; " + returnPath.line();
     }
 
     private static String kind(TaskOutcome outcome) {

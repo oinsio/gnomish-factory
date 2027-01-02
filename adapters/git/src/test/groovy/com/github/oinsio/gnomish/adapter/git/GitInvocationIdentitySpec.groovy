@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchStateResult
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import java.nio.file.Files
@@ -131,7 +132,7 @@ class GitInvocationIdentitySpec extends Specification implements BareGitRepoFixt
         def result = new BranchStateReader(runner, VirtualTimeGitRetries.gitInfrastructure()).read(clone, TASK)
 
         then: 'the factory read the original content'
-        (result as BranchStateResult.Found).report().currentStage() == 'verify'
+        (result as BranchStateResult.Found).state().position() == new Position.AtStage('verify')
     }
 
     // Scenario: git/git-invocation-policy / A planted pre-push hook does not run on a factory push

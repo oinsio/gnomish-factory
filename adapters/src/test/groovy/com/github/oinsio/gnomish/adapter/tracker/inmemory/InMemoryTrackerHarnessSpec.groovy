@@ -76,6 +76,26 @@ class InMemoryTrackerHarnessSpec extends AbstractInMemoryTrackerSpec {
         lockIsFreeFromAnotherThread(tracker)
     }
 
+    // D26 of add-signal-transitions: a task seeded as awaiting a human was parked, as on GitHub
+    def "a reply to a task seeded in #state counts as one: #counts"() {
+        given:
+        def tracker = new InMemoryTracker()
+        def harness = new InMemoryTrackerHarness(tracker)
+        def ref = new TaskRef('fixture:seeded-parked')
+        harness.seed(ref, new TaskSnapshot(ref.id(), UntrustedText.tracker('t'), UntrustedText.tracker('b')), state, AbortFacts.none())
+
+        when:
+        harness.reply(ref, 'go ahead', Instant.parse('2026-01-01T00:00:00Z'))
+
+        then:
+        tracker.collectDecisions(ref)*.body() == (counts ? ['go ahead'] : [])
+
+        where:
+        state || counts
+        new TrackerTaskState.AwaitingHuman(ParkReason.ESCALATION) || true
+        new TrackerTaskState.Ready() || false
+    }
+
     def "returnToReady moves an AwaitingHuman task back to Ready and fully releases the store lock"() {
         given: 'a tracker and harness with one seeded parked task'
         def tracker = new InMemoryTracker()

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
@@ -26,9 +27,11 @@ import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageCostDto
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageSnapshotDto
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.Outcome
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.status.StatusReportReferenceFixture
+import com.github.oinsio.gnomish.status.StatusTransitionsFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import com.github.oinsio.gnomish.usage.wire.UsageSnapshotWire
 import java.time.Duration
@@ -62,6 +65,15 @@ class StatusReportJsonMapperSpec extends Specification {
 
         expect:
         mapper.serialize(referenceReport()) == referenceText
+    }
+
+    // FR16 of add-signal-transitions: the canonical document is at a stage, where no signal can be
+    //     pending, so a second whole document pins a gate with one
+    // Scenario: observability/status-report / The gate document pins the pending signal
+    def "reference anchor: a gate with a pending signal is byte-identical to status-report-v1.gate.reference.json"() {
+        expect:
+        mapper.serialize(StatusTransitionsFixture.referenceGateReport()) ==
+                getClass().getResourceAsStream('/status-report-v1.gate.reference.json').getText('UTF-8')
     }
 
     // FR2, M3 of fix-denial-attribution-durability: the canonical document's single
@@ -132,8 +144,8 @@ class StatusReportJsonMapperSpec extends Specification {
     }
 
     // FR6 of make-run-headless: the live-only fields are withdrawn from contract v1 — no
-    //     document carries an activity section, and currentStage carries attemptsUsed and
-    //     attempts alone (the "Withdrawn live fields are absent" scenario)
+    //     document carries an activity section, and currentStage carries the visit,
+    //     attemptsUsed and attempts alone (the "Withdrawn live fields are absent" scenario)
     // Scenario: observability/status-report / Withdrawn live fields are absent
     def "FR6: no document carries an activity key or a currentStage attemptLimit"() {
         given:
@@ -141,7 +153,11 @@ class StatusReportJsonMapperSpec extends Specification {
 
         expect:
         !tree.has("activity")
-        tree.get("currentStage").isNull() || tree.get("currentStage").fieldNames().toList() == ["attemptsUsed", "attempts"]
+        tree.get("currentStage").isNull() || tree.get("currentStage").fieldNames().toList() == [
+            "visit",
+            "attemptsUsed",
+            "attempts"
+        ]
 
         where:
         report << [
@@ -250,11 +266,11 @@ class StatusReportJsonMapperSpec extends Specification {
     // Scenario: observability/status-report / The last escalation and the last decision
     def "escalation decisionNeeded renders question and options"() {
         expect:
-        EscalationMapper.toDto(new EscalationReport.DecisionNeeded(UntrustedText.agent("Refactor or patch?"), [
+        EscalationMapper.toDto(new EscalationReport.DecisionNeeded(UntrustedText.agent("Refactor or patch?"), ConsultOptions.ofGnome([
             UntrustedText.agent("refactor"),
             UntrustedText.agent("patch")
-        ])) ==
-        new EscalationDto.DecisionNeeded("decisionNeeded", null, null, "Refactor or patch?", ["refactor", "patch"])
+        ]))) ==
+        new EscalationDto.DecisionNeeded("decisionNeeded", null, null, "Refactor or patch?", ["refactor", "patch"], null)
     }
 
     def "escalation cannotVerify renders check label, reason, details"() {
@@ -269,7 +285,7 @@ class StatusReportJsonMapperSpec extends Specification {
     def "escalation pipelineMismatch renders staleStage"() {
         expect:
         EscalationMapper.toDto(new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument("removed-stage")))) ==
-                new EscalationDto.PipelineMismatch("pipelineMismatch", null, null, "removed-stage", null)
+                new EscalationDto.PipelineMismatch("pipelineMismatch", null, null, "removed-stage", null, null)
     }
 
     def "escalation cannotExecute renders cause"() {
@@ -346,14 +362,14 @@ class StatusReportJsonMapperSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 0, [], snapshot, ExecutorVersions.none())
 
         expect:
-        mapper.toDto(StatusReport.build(context, state, null, null, [])).totals() == UsageSnapshotWire.toDto(snapshot)
-        UsageSnapshotWire.fromDto(mapper.toDto(StatusReport.build(context, state, null, null, [])).totals()) == snapshot
+        mapper.toDto(StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])).totals() == UsageSnapshotWire.toDto(snapshot)
+        UsageSnapshotWire.fromDto(mapper.toDto(StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])).totals()) == snapshot
     }
 
     private static StatusReport idleReport(Position position) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
         def state = StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        return StatusReport.build(context, state, null, null, [])
+        return StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])
     }
 
     // FR4, NFR-O1, NFR-S1, M1 of fix-denial-report-attachment: the whole point of the change —
@@ -398,13 +414,13 @@ class StatusReportJsonMapperSpec extends Specification {
     private static StatusReport reportOf(AttemptRecord attempt) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
         def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        return StatusReport.build(context, state, null, null, [])
+        return StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])
     }
 
     private static StatusReport outcomeReport(Outcome outcome) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
         def state = StartStates.at('implement')
-        return StatusReport.build(context, state, null, outcome, [])
+        return StatusReport.build(context, state, LawReadings.NOT_READ, null, outcome, [])
     }
 
     private static String[] corpusLines() {

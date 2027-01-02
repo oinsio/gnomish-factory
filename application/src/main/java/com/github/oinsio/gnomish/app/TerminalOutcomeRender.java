@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
+import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.status.DecisionLines;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import java.nio.file.Path;
@@ -33,34 +35,79 @@ public final class TerminalOutcomeRender {
     private TerminalOutcomeRender() {}
 
     /**
-     * The stop render of an {@code Escalated} outcome: the report on the console plane, then — when
-     * the task can be resumed — the return-path line with {@code --decision} as an optional suffix.
+     * The stop render of an escalation, fresh or restated to a returned task that still has no answer:
+     * the report on the console plane, for a stopped transition the {@code Signal:} lines a human may
+     * give at its stage, read from {@code definition} (design D11 of add-signal-transitions), then,
+     * when the task can be resumed, the return-path line with {@code --decision} as an optional suffix.
      *
-     * <p>Implements FR1, FR8 of make-run-headless.
+     * <p>Implements FR1, FR8 of make-run-headless; FR7 of add-signal-transitions.
      *
      * @param report the escalation to render; never null
+     * @param position where the task stopped, whose stage a question was asked at; never null
+     * @param definition the task's pipeline, whose rules name the signals; never null
      * @param returnPath where the task resumes from, or {@code null} in in-place mode, which has no
      *     branch to resume from
      * @return the rendered block; never blank
      */
-    public static String escalated(EscalationReport report, @Nullable ReturnPath returnPath) {
-        String rendered = renderEscalation(report, ReportPlane.CONSOLE);
-        return returnPath == null ? rendered : rendered + "\n" + returnPath.line(true);
+    public static String escalated(
+            EscalationReport report,
+            Position position,
+            PipelineDefinition definition,
+            @Nullable ReturnPath returnPath) {
+        String rendered = renderEscalation(report, ReportPlane.CONSOLE) + humanSignals(report, position, definition);
+        return returnPath == null ? rendered : rendered + "\n" + returnPath.line();
     }
 
     /**
-     * The stop render of a {@code Paused} outcome: the checkpoint sentence, then — when the task can
-     * be resumed — the return-path line.
+     * The {@code Signal:} lines a human may give where {@code report} stopped, opened by a line
+     * break: {@link TransitionStoppedRender#signals} for a stopped transition; for a question the gnome
+     * asked, the same lines at the stage it was asked at ({@link TransitionStoppedRender#signalLines}),
+     * and nothing where no rule of the stage takes a human's signal; for a pipeline mismatch at a gate,
+     * the same lines at the gate's stage, since a reply that gives one opens the gate while the law
+     * still lacks what the gate rests on (design D25). Nothing for any other report: a mismatch at a
+     * stage and the other kinds ask for no signal (FR9, FR15, UX3 of add-signal-transitions).
      *
-     * <p>Implements FR2, FR8 of make-run-headless.
+     * @param report the escalation; never null
+     * @param position where the task stopped: the stage a question was asked at, or the gate; never null
+     * @param definition the task's pipeline; never null
+     * @return the lines, or the empty string; never null
+     */
+    static String humanSignals(EscalationReport report, Position position, PipelineDefinition definition) {
+        return switch (report) {
+            case EscalationReport.TransitionStopped stopped ->
+                "\n" + TransitionStoppedRender.signals(stopped, definition);
+            case EscalationReport.DecisionNeeded ignored
+            when position instanceof Position.AtStage(var stage) -> signalsAt(stage, definition);
+            case EscalationReport.PipelineMismatch ignored
+            when position instanceof Position.AwaitingApproval(var gate) -> signalsAt(gate, definition);
+            default -> "";
+        };
+    }
+
+    private static String signalsAt(String stage, PipelineDefinition definition) {
+        String lines = TransitionStoppedRender.signalLines(definition, stage);
+        return lines.isEmpty() ? "" : "\n" + lines;
+    }
+
+    /**
+     * The stop render of a {@code Paused} outcome: the checkpoint sentence, the {@code Signal:} lines a
+     * human may give at the stage, then, when the task can be resumed, the return-path line. In
+     * in-place mode no reply is ever read, so the signals are left out with the line.
+     *
+     * <p>Implements FR2, FR8 of make-run-headless; FR10 of add-signal-transitions.
      *
      * @param passedStage the stage whose pass reached the checkpoint; never null
+     * @param definition the task's pipeline, whose rules name the signals; never null
      * @param returnPath where the task resumes from, or {@code null} in in-place mode
      * @return the rendered block; never blank
      */
-    public static String paused(String passedStage, @Nullable ReturnPath returnPath) {
+    public static String paused(String passedStage, PipelineDefinition definition, @Nullable ReturnPath returnPath) {
         String checkpoint = checkpointLine(passedStage);
-        return returnPath == null ? checkpoint : checkpoint + "\n" + returnPath.line(false);
+        if (returnPath == null) {
+            return checkpoint;
+        }
+        String signals = TransitionStoppedRender.signalLines(definition, passedStage);
+        return checkpoint + "\n" + (signals.isEmpty() ? "" : signals + "\n") + returnPath.line();
     }
 
     /**
@@ -112,7 +159,9 @@ public final class TerminalOutcomeRender {
      * type-untrusted-text, revised 2026-09-19). A question the gnome asked renders through {@link
      * DecisionNeededRender}: the question, its options and what the stage's arbiter made of it — none
      * configured, could not decide, could not be consulted, or its cap spent with the consult history
-     * (UX2 of add-decision-arbiter).
+     * (UX2 of add-decision-arbiter). A stopped transition renders through {@link
+     * TransitionStoppedRender}: the rule, the reason, the limit, the findings that repeat and the
+     * transitions since the last human act (design D10, D11 of add-signal-transitions).
      *
      * <p>The only render of an escalation anywhere — never the record's own {@code toString}, which
      * would put {@code CannotVerify[check=..., details=...]} in front of a human, unfenced (FR7,
@@ -147,12 +196,16 @@ public final class TerminalOutcomeRender {
                                 + plane.render(changed.executor()) + "\nRecorded version:\n"
                                 + plane.render(changed.recorded()) + "\nCurrent version:\n"
                                 + plane.render(changed.current());
+                    case MismatchCause.RuleGone gone ->
+                        "The pipeline no longer holds the rule of a signal this task recorded:\n"
+                                + TransitionStoppedRender.rule(gone.rule(), plane);
                 };
             case EscalationReport.CannotExecute cannotExecute ->
                 "Executor infrastructure failure:\n" + plane.block(cannotExecute.cause());
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 "A bound of the stage was reached — the executor stopped at its budget:\n"
                         + plane.block(budgetExhausted.bound());
+            case EscalationReport.TransitionStopped stopped -> TransitionStoppedRender.head(stopped, plane);
         };
     }
 
@@ -169,7 +222,8 @@ public final class TerminalOutcomeRender {
 
         /**
          * The return-path line: {@code To continue: gnomish run --dir=<dir> --resume=<task>}, with
-         * {@code [--decision="..."]} appended when {@code decisionOptional}. Every value is joined to
+         * {@code [--decision="..."]} appended, since every stop takes a decision: an escalation and a
+         * checkpoint alike. Every value is joined to
          * its flag by {@code =}: the CLI's option parser reads {@code --dir <dir>} as a {@code --dir}
          * without a value and refuses it (task 4.5 of make-run-headless). A value a shell would
          * split or expand is single-quoted after the {@code =} ({@code --dir='/a b'}), which a POSIX
@@ -177,12 +231,11 @@ public final class TerminalOutcomeRender {
          * too: on a resume it is read back from the branch's {@code task.json}, where no {@code
          * --task-id} format check ever applied.
          *
-         * @param decisionOptional whether the stop accepts an operator decision (an escalation)
          * @return the line, without a trailing line break
          */
-        public String line(boolean decisionOptional) {
-            String command = RETURN_PATH_PREFIX + shellWord(dir.toString()) + " --resume=" + shellWord(taskId);
-            return decisionOptional ? command + " [--decision=\"...\"]" : command;
+        public String line() {
+            return RETURN_PATH_PREFIX + shellWord(dir.toString()) + " --resume=" + shellWord(taskId)
+                    + " [--decision=\"...\"]";
         }
 
         private static String shellWord(String word) {

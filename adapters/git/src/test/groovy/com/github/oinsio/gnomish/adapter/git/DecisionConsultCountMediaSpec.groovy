@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -64,7 +65,7 @@ class DecisionConsultCountMediaSpec extends Specification implements BareGitRepo
         RegisteredClone registered = RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir)
         def repository = new GitTaskRepository(runner, registered, ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(context(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), consulted())
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision()))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision(), RuleFreeLaw.DEFINITION))
         gitOutput(registered.worktrees().resolve('PROJ-1'), 'show', 'HEAD:' + STATE)
     }
 
@@ -83,7 +84,7 @@ class DecisionConsultCountMediaSpec extends Specification implements BareGitRepo
                 ClaimEpochSource.NONE)
         repository.createTask(context(), TaskStart.commit(bareDir, 'refs/heads/base'),
                 new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), consulted())
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision()))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(decision(), RuleFreeLaw.DEFINITION))
         gitOutput(bareDir, 'show', 'refs/heads/gnomish/PROJ-1:' + STATE)
     }
 

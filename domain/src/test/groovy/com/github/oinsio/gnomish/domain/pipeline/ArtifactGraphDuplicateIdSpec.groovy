@@ -12,7 +12,8 @@ import spock.lang.Specification
  * the first declaring stage's manifest (NFR-O1, UX2), naming the duplicated
  * id and every declaring stage in declaration order (both stages for a
  * cross-stage duplicate, the same stage twice for a within-stage one) plus
- * the occurrence count. Reference resolution, including its determinism under
+ * the occurrence count. The whole pipeline is the main line and the side stages (FR2 of
+ * add-signal-transitions), main line first. Reference resolution, including its determinism under
  * duplicate ids, is covered by ArtifactGraphReferenceSpec.
  * Implements the duplicate-id clause of FR6 of load-pipeline-config.
  */
@@ -32,6 +33,11 @@ class ArtifactGraphDuplicateIdSpec extends Specification {
                 new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 
+    private static List<ConfigError> validate(List<StageDefinition> mainLine, List<StageDefinition> sideStages = []) {
+        ArtifactGraphRule.validate(new PipelineDefinition(
+                        SchemaVersionRule.SUPPORTED_VERSION, new AutonomyLimits(3), mainLine, null, [], [], sideStages))
+    }
+
     private static ConfigError duplicate(String id, List<String> declaringStages) {
         String stageNames = declaringStages.collect { "'$it'" }.join(', ')
         new ConfigError("stages/${declaringStages.first()}/stage.yaml", "outputs[$id]",
@@ -43,7 +49,7 @@ class ArtifactGraphDuplicateIdSpec extends Specification {
     // no errors, including multiple distinct ids within one stage
     def "pipeline-wide unique output ids produce no errors"() {
         expect: 'validating the stages yields an empty error list'
-        ArtifactGraphRule.validate([
+        validate([
             stage('plan', ['plan-doc', 'plan-notes']),
             stage('implement', ['code']),
         ]) == []
@@ -55,7 +61,7 @@ class ArtifactGraphDuplicateIdSpec extends Specification {
     // Scenario: pipeline/pipeline-config / Duplicate output id is rejected
     def "duplicate output ids (#label) are reported once naming all declaring stages"() {
         expect: 'exactly one error per duplicated id, naming every declaring stage'
-        ArtifactGraphRule.validate(stages) == expected
+        validate(stages) == expected
 
         where:
         label | stages || expected
@@ -78,6 +84,16 @@ class ArtifactGraphDuplicateIdSpec extends Specification {
                 'design',
                 'implement'
             ])
+        ]
+    }
+
+    // FR4 of add-signal-transitions: output ids are unique across the whole
+    // pipeline, side stages included; the main line is declared first
+    // Scenario: pipeline/pipeline-config / Duplicate output id is rejected
+    def "a side stage declaring a main-line output id is a duplicate"() {
+        expect:
+        validate([stage('plan', ['api'])], [stage('revise-plan', ['api'])]) == [
+            duplicate('api', ['plan', 'revise-plan'])
         ]
     }
 }

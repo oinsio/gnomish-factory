@@ -111,6 +111,8 @@ public final class RoundOutcomeLedgerWriter implements EngineEventListener {
                     EngineEvent.PendingTimedOut _,
                     EngineEvent.AttemptFinished _,
                     EngineEvent.ArbiterConsulted _,
+                    EngineEvent.TransitionTaken _,
+                    EngineEvent.TransitionRefused _,
                     EngineEvent.TaskFinished _ -> {
                 // nothing to write
             }

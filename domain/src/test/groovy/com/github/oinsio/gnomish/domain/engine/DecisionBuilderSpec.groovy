@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -18,15 +19,15 @@ class DecisionBuilderSpec extends Specification {
 
     private static final EscalationReport.DecisionNeeded ASKED = new EscalationReport.DecisionNeeded(
     UntrustedText.agent('Refactor or patch?'),
-    [
+    ConsultOptions.ofGnome([
         UntrustedText.agent('refactor'),
         UntrustedText.agent('patch')
-    ])
+    ]))
 
     // FR9: the stage is the one the position names — at a gate the stage that passed, none past the end
     def "a decision at #position is scoped to stage #stage"() {
         when:
-        def decision = DecisionBuilder.answering(position, null, [], 'go on', HumanAuthor.TRACKER, AT).decision()
+        def decision = DecisionBuilder.answering(RuleFreeLaw.DEFINITION, position, null, [], 'go on', HumanAuthor.TRACKER, AT).decision()
 
         then:
         decision.stage() == stage
@@ -47,12 +48,12 @@ class DecisionBuilderSpec extends Specification {
     // FR9: the reply to a decision request records the question and options it answers
     def "a reply to a decision request records the question and options of the consumed report"() {
         when:
-        def decision = DecisionBuilder.answering(new Position.AtStage('build'), ASKED, [], 'refactor', HumanAuthor.OPERATOR, AT).decision()
+        def decision = DecisionBuilder.answering(RuleFreeLaw.DEFINITION, new Position.AtStage('build'), ASKED, [], 'refactor', HumanAuthor.OPERATOR, AT).decision()
 
         then:
         decision.answers() == ASKED
         decision.answers().question().forLog() == 'Refactor or patch?'
-        decision.answers().options()*.forLog() == ['refactor', 'patch']
+        decision.answers().options().gnome()*.forLog() == ['refactor', 'patch']
         decision.body() == 'refactor'
         decision.author() == 'operator'
     }
@@ -60,7 +61,7 @@ class DecisionBuilderSpec extends Specification {
     // FR9: a reply to any other escalation, or to no recorded outcome, records no question
     def "a reply consuming #report records no question"() {
         expect:
-        DecisionBuilder.answering(new Position.AtStage('build'), report, [], 'retry', HumanAuthor.TRACKER, AT).decision().answers() == null
+        DecisionBuilder.answering(RuleFreeLaw.DEFINITION, new Position.AtStage('build'), report, [], 'retry', HumanAuthor.TRACKER, AT).decision().answers() == null
 
         where:
         report << [
@@ -78,7 +79,7 @@ class DecisionBuilderSpec extends Specification {
                 ])
 
         when:
-        def decision = DecisionBuilder.answering(new Position.AtStage('build'), consulted, [], 'patch', HumanAuthor.TRACKER, AT).decision()
+        def decision = DecisionBuilder.answering(RuleFreeLaw.DEFINITION, new Position.AtStage('build'), consulted, [], 'patch', HumanAuthor.TRACKER, AT).decision()
 
         then:
         decision.answers() == ASKED
@@ -99,7 +100,7 @@ class DecisionBuilderSpec extends Specification {
                 ])
 
         expect:
-        DecisionBuilder.answering(new Position.AtStage('build'), consulted, [], 'patch', HumanAuthor.TRACKER, AT).decision().scope() == DecisionScope.TASK
+        DecisionBuilder.answering(RuleFreeLaw.DEFINITION, new Position.AtStage('build'), consulted, [], 'patch', HumanAuthor.TRACKER, AT).decision().scope() == DecisionScope.TASK
 
         where:
         scope << DecisionScope.values()
@@ -109,7 +110,7 @@ class DecisionBuilderSpec extends Specification {
     //     consult's scope, the one the stage's section named when the consult was issued
     def "a decided consult recorded with scope #scope makes a decision with that scope"() {
         expect:
-        DecisionBuilder.consulted('build', asked(new RecordedConsult.Decided(UntrustedText.agent('refactor'), null), scope))
+        DecisionBuilder.consulted('build', asked(new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('refactor')), null), scope))
                 .get().scope() == scope
 
         where:
@@ -121,7 +122,7 @@ class DecisionBuilderSpec extends Specification {
     //     chosen option, its rationale beneath, the recorded author and instant
     def "a decided consult's decision is the chosen option#suffix, authored and timed as recorded"() {
         when:
-        def decision = DecisionBuilder.consulted('build', asked(new RecordedConsult.Decided(UntrustedText.agent('refactor'), rationale)))
+        def decision = DecisionBuilder.consulted('build', asked(new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('refactor')), rationale)))
 
         then:
         decision.isPresent()

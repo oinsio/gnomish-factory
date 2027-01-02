@@ -3,15 +3,17 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import spock.lang.Specification
 
 /**
  * EngineEvent cross-cutting supertype behaviour: {@code taskId()} is reachable
- * for every one of the ten sealed variants (key-carrying events delegate to
+ * for every one of the twelve sealed variants (key-carrying events delegate to
  * {@code key.taskId()}), letting a consumer filter the whole stream by task
- * (UX2), and an exhaustive switch resolves all ten variants (design D7).
+ * (UX2), and an exhaustive switch resolves all twelve variants (design D7).
  * Implements FR12 of add-stage-engine.
  */
 class EngineEventTaskIdSpec extends Specification {
@@ -44,6 +46,15 @@ class EngineEventTaskIdSpec extends Specification {
                 new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), []), UntrustedText.agent('Keep it?'))
     }
 
+    private static EngineEvent.TransitionTaken sampleTaken() {
+        new EngineEvent.TransitionTaken('t1', new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE), 'build', 2)
+    }
+
+    private static EngineEvent.TransitionRefused sampleRefused() {
+        new EngineEvent.TransitionRefused('t1', new PositionChoice.Refused(new RuleRef('review', new Signal('needs-revision')),
+                PositionChoice.Limit.RULE, 5), SignalSource.ARBITER)
+    }
+
     private static TaskState sampleState() {
         StartStates.at('build')
     }
@@ -56,7 +67,7 @@ class EngineEventTaskIdSpec extends Specification {
         new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY)
     }
 
-    // FR12: taskId() is reachable via the EngineEvent supertype for all ten variants (UX2)
+    // FR12: taskId() is reachable via the EngineEvent supertype for all twelve variants (UX2)
     def "taskId() is reachable via the EngineEvent supertype for #description"() {
         expect: 'the shared accessor returns the run-correlating task id'
         (event as EngineEvent).taskId() == 't1'
@@ -72,6 +83,8 @@ class EngineEventTaskIdSpec extends Specification {
         'CheckFinished' | new EngineEvent.CheckFinished(sampleKey(), sampleCheckResult(), null)
         'AttemptFinished' | new EngineEvent.AttemptFinished(sampleKey(), sampleState(), sampleTrace())
         'ArbiterConsulted' | sampleConsulted()
+        'TransitionTaken' | sampleTaken()
+        'TransitionRefused' | sampleRefused()
         'TaskFinished' | new EngineEvent.TaskFinished('t1', sampleOutcome())
     }
 
@@ -95,8 +108,8 @@ class EngineEventTaskIdSpec extends Specification {
         'ArbiterConsulted' | sampleConsulted(new AttemptKey('t1', 'build', 0))
     }
 
-    // FR12: an exhaustive switch over EngineEvent handles all ten variants
-    def "an exhaustive switch over EngineEvent handles all ten variants for #description"() {
+    // FR12: an exhaustive switch over EngineEvent handles all twelve variants
+    def "an exhaustive switch over EngineEvent handles all twelve variants for #description"() {
         expect: 'the switch resolves each variant to its label'
         label(event as EngineEvent) == description
 
@@ -111,6 +124,8 @@ class EngineEventTaskIdSpec extends Specification {
         'CheckFinished' | new EngineEvent.CheckFinished(sampleKey(), sampleCheckResult(), null)
         'AttemptFinished' | new EngineEvent.AttemptFinished(sampleKey(), sampleState(), sampleTrace())
         'ArbiterConsulted' | sampleConsulted()
+        'TransitionTaken' | sampleTaken()
+        'TransitionRefused' | sampleRefused()
         'TaskFinished' | new EngineEvent.TaskFinished('t1', sampleOutcome())
     }
 
@@ -125,6 +140,8 @@ class EngineEventTaskIdSpec extends Specification {
             case EngineEvent.CheckFinished: return 'CheckFinished'
             case EngineEvent.AttemptFinished: return 'AttemptFinished'
             case EngineEvent.ArbiterConsulted: return 'ArbiterConsulted'
+            case EngineEvent.TransitionTaken: return 'TransitionTaken'
+            case EngineEvent.TransitionRefused: return 'TransitionRefused'
             case EngineEvent.TaskFinished: return 'TaskFinished'
             default: throw new AssertionError((Object) 'non-exhaustive switch')
         }

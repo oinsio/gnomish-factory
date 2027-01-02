@@ -120,6 +120,18 @@ class AgentRoundInvalidAnswerSpec extends Specification {
         'a file of white space only' | '  \n'
     }
 
+    // FR5 of add-signal-transitions: an agent's blank name is an invalid answer like any other
+    def "FR5: a transform round that writes a signal with a blank name is failed/quality naming it, so the next attempt reads why"() {
+        when:
+        def result = transform('done\n', '{"kind":"signal","name":"  "}')
+
+        then:
+        result.failureClass() == FailureClass.QUALITY
+        result.reason().raw().contains('signal.name must not be blank')
+        engine(result).failureClass() == ExecutionResult.FailureClass.QUALITY
+        engine(result).findings()*.message() == [result.reason().raw()]
+    }
+
     // Scenario: executor/agent-round-runner / A round with no result event stays an infrastructure failure
     def "FR20: a transform round #how is failed/infrastructure and burns no attempt, whatever its answer file holds"() {
         given:

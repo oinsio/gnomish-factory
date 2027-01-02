@@ -14,10 +14,10 @@ package com.github.oinsio.gnomish.domain.engine;
  * <p>The words are {@code public static final} constants, not only the result of {@link
  * #word(EscalationReport)}, because the DTOs' {@code @JsonSubTypes.Type} names must be
  * compile-time constants. {@link EscalationReport} keeps its "no rendering method" contract: the
- * word is read here, by an exhaustive switch over the sealed interface, so a seventh kind fails to
+ * word is read here, by an exhaustive switch over the sealed interface, so a new kind fails to
  * compile until it has a word.
  *
- * <p>Implements FR8, FR9 of fix-untruthful-operator-reports.
+ * <p>Implements FR8, FR9 of fix-untruthful-operator-reports; FR7 of add-signal-transitions.
  */
 public final class EscalationKind {
 
@@ -39,13 +39,16 @@ public final class EscalationKind {
     /** The word of {@link EscalationReport.BudgetExhausted}. */
     public static final String BUDGET_EXHAUSTED = "budgetExhausted";
 
+    /** The word of {@link EscalationReport.TransitionStopped}. */
+    public static final String TRANSITION_STOPPED = "transitionStopped";
+
     private EscalationKind() {}
 
     /**
      * The word {@code report}'s kind is written with.
      *
      * @param report the escalation; never null
-     * @return one of the six constants of this class; never null
+     * @return one of the seven constants of this class; never null
      */
     public static String word(EscalationReport report) {
         return switch (report) {
@@ -55,6 +58,7 @@ public final class EscalationKind {
             case EscalationReport.PipelineMismatch _ -> PIPELINE_MISMATCH;
             case EscalationReport.CannotExecute _ -> CANNOT_EXECUTE;
             case EscalationReport.BudgetExhausted _ -> BUDGET_EXHAUSTED;
+            case EscalationReport.TransitionStopped _ -> TRANSITION_STOPPED;
         };
     }
 }

@@ -4,10 +4,10 @@ import spock.lang.Specification
 
 /**
  * ArtifactInput: the sealed model of a stage input (design D5) — either
- * {@code Internal}, referencing the {@code id} of an output produced by an
- * earlier stage, or {@code Source}, an input with no producing stage. Both are
- * inert data: resolving an internal reference to a strictly-earlier stage is
- * the DAG validator's concern (design D4, task 4.3).
+ * {@code Internal}, referencing the {@code id} of an output produced by
+ * another stage, or {@code Source}, an input with no producing stage. Both are
+ * inert data: resolving an internal reference on the paths to its stage is
+ * ArtifactGraphRule's concern (design D4 of add-signal-transitions).
  * Implements FR4 of load-pipeline-config.
  */
 class ArtifactInputSpec extends Specification {
@@ -67,5 +67,15 @@ class ArtifactInputSpec extends Specification {
         expect: 'two independently constructed inputs with equal fields are equal'
         new ArtifactInput.Internal('build-plan') == new ArtifactInput.Internal('build-plan')
         new ArtifactInput.Source() == new ArtifactInput.Source()
+    }
+
+    // FR4 of add-signal-transitions: an internal input is required unless it declares
+    //     `optional: true`; the shorter constructor is the required input every law before it declared
+    def "Internal is required by default and optional only when it says so"() {
+        expect:
+        !new ArtifactInput.Internal('review-report').optional()
+        new ArtifactInput.Internal('review-report') == new ArtifactInput.Internal('review-report', false)
+        new ArtifactInput.Internal('review-report', true).optional()
+        new ArtifactInput.Internal('review-report', true) != new ArtifactInput.Internal('review-report')
     }
 }

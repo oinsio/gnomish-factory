@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
 import com.github.oinsio.gnomish.app.port.agent.contract.RoundEnvironmentSourceContract
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -69,7 +70,7 @@ class SandboxRoundEnvironmentSourceContractSpec extends RoundEnvironmentSourceCo
     protected StageExecutor.Request roundRequest() {
         new StageExecutor.Request(
                 new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stage(), new DirectoryWorkspace(tempDir), 1, [])
+                stage(), new DirectoryWorkspace(tempDir), 1, [], new EntryExplanation.NoReason())
     }
 
     @Override

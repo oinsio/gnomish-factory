@@ -5,7 +5,9 @@ import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -124,6 +126,44 @@ class EnvironmentRoundProtocolSpec extends Specification implements BareGitRepoF
         attempt != baseline
         gitOutput(cloneDir, 'rev-parse', attempt + '^') == baseline
         gitOutput(cloneDir, 'log', '-1', '--format=%s', attempt) == 'gnomish: snapshot implement#1 ' + openTip
+    }
+
+    // Scenario: pipeline/stage-transitions / An ignore rule does not hide the answer file
+    def "FR5, NFR-R1: an ignore rule over the state directory does not keep the answer file out of the box's snapshot"() {
+        given:
+        gnomeWork('.gitignore', '.gnomish-task/\n')
+        def answer = EnvelopePaths.answerFile(new AttemptKey(TASK, 'implement', 1), RoundToken.of(openTip)).relative()
+        Files.createDirectories(box.workingCopy.resolve(answer).parent)
+        gnomeWork(answer, '{"signal":"x"}')
+
+        when:
+        def attempt = snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
+
+        then: 'admitted: the branch and the register name it'
+        attempt == factoryTip()
+        gitOutput(cloneDir, 'show', attempt + ':' + answer) == '{"signal":"x"}'
+    }
+
+    // Scenario: pipeline/stage-transitions / An ignored stray file under the state directory is still a violation
+    def "FR5: an ignored stray file under the state directory is refused at the box's admission"() {
+        given:
+        def before = factoryTip()
+        gnomeWork('.gitignore', '.gnomish-task/\n')
+        Files.createDirectories(box.workingCopy.resolve('.gnomish-task'))
+        gnomeWork('.gnomish-task/notes.txt', 'planted')
+
+        when:
+        snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
+
+        then: 'the snapshot moves nothing'
+        factoryTip() == before
+
+        when: 'and the persist names the path'
+        persistence.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
+
+        then:
+        def violation = thrown(RoundBoundaryViolationException)
+        violation.message.contains('.gnomish-task/notes.txt')
     }
 
     // Scenario: git/git-task-persistence / Fine-grained gnome history is preserved

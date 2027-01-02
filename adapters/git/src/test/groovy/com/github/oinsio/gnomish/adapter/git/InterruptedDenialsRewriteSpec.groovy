@@ -32,8 +32,10 @@ import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -180,7 +182,7 @@ class InterruptedDenialsRewriteSpec extends Specification implements BareGitRepo
             r.confirmTerminalWrite(TASK)
         },
         'decision append' : { TaskRepository r ->
-            r.apply(TASK, new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+            r.apply(TASK, Replies.returned(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         },
         'approval' : { TaskRepository r ->
             r.apply(TASK, new RunCommand.Approve(GATE, PassPipelines.gated('implement')))

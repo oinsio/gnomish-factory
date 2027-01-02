@@ -16,7 +16,7 @@ class VerdictDerivationSpec extends Specification {
         given:
         def finding = new Finding("result at ${level}", 'src/A.java:3', null)
         def answer = new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(level, finding)
+            new VerdictAnswer.Result(level, finding, Optional.empty())
         ], null)
 
         when:
@@ -108,7 +108,7 @@ class VerdictDerivationSpec extends Specification {
 
         expect:
         VerdictDerivation.derive(new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, finding)
+            new VerdictAnswer.Result(ResultLevel.ERROR, finding, Optional.empty())
         ], null),
         Threshold.DEFAULT) == new Verdict.Fail([finding])
     }
@@ -176,6 +176,6 @@ class VerdictDerivationSpec extends Specification {
     }
 
     private static VerdictAnswer.Result result(ResultLevel level, String message) {
-        new VerdictAnswer.Result(level, new Finding(message, null, null))
+        new VerdictAnswer.Result(level, new Finding(message, null, null), Optional.empty())
     }
 }

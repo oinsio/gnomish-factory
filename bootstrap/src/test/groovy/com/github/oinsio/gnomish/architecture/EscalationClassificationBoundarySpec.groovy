@@ -22,7 +22,7 @@ class EscalationClassificationBoundarySpec extends Specification {
     private static final String APP = 'application/src/main/java/com/github/oinsio/gnomish/'
     private static final String DOMAIN = 'domain/src/main/java/com/github/oinsio/gnomish/domain/engine/'
 
-    /** The list of design D12 on 2026-12-18, after group 9, each with why it tells the kinds apart. */
+    /** The list of design D12 of model-task-run-aggregate, less the two files of {@code run} (D25 of add-signal-transitions), each with why it tells the kinds apart. */
     private static final Map<String, String> ALLOWED = [
         (DOMAIN + 'TaskRun.java'): 'an owner: the return rule and replyRequired',
         (APP + 'app/take/TakeOutcomeMapper.java'): 'an owner: the park reason',
@@ -35,8 +35,6 @@ class EscalationClassificationBoundarySpec extends Specification {
         (APP + 'status/OutcomeLines.java'): 'a renderer: reads the fields of one kind to print them',
         (APP + 'app/EscalationParkComment.java'): 'a renderer: reads the fields of one kind to print them',
         (DOMAIN + 'DecisionBuilder.java'): 'reads the question a decision answers',
-        (APP + 'app/EscalationResume.java'): 'the PipelineMismatch rule of run alone',
-        (APP + 'app/RunnerOutcomeLoop.java'): 'the PipelineMismatch rule of run alone',
     ]
 
     private static final List<String> VARIANTS = EscalationReport.permittedSubclasses*.simpleName

@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -33,6 +34,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.status.StatusTransitionsFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -245,6 +247,34 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         'a stale escalation' | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | new EscalationReport.AttemptsExhausted(3)
     }
 
+    // Rows 21 and 22 of add-signal-transitions: the operator's --decision is recorded by the one approval write
+    // Scenario: cli/manual-run / A decision at a gate is read
+    def "a --decision at a gate whose outcome is #label is recorded by the one commit that approves it"() {
+        given:
+        record = recorded == null ? freshRecord() : recordWith(recorded, report)
+        recordedState = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+
+        when:
+        resume('Looks good.')
+
+        then:
+        1 * taskRepository.apply('PROJ-1', _ as RunCommand.ReturnWithReply) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state().position() == new Position.PipelineEnd()
+        with(landed.context().decisions().last()) {
+            body() == 'Looks good.'
+            author() == 'operator'
+        }
+        executor.requests.isEmpty()
+
+        where:
+        label | recorded | report
+        'not recorded (park lost)' | null | null
+        'paused (park landed)' | new RecordedOutcome.Paused('build') | null
+        'a stale escalation' | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | new EscalationReport.AttemptsExhausted(3)
+    }
+
     // UX2: outcome `completed` prints the same final status summary as the host path and stops —
     // no environment, no engine round. FR4 of fix-terminal-receipt-convergence (task 3.4): a tip
     // whose cleanup already landed is named Delivered by the classifier and reported from the
@@ -263,6 +293,28 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         executor.requests.isEmpty()
         0 * support._
         0 * taskRepository._
+    }
+
+    // FR16 of add-signal-transitions (design D21): the summary of a task found already complete is
+    // read against the definition the order carries, whether its cleanup already landed or is owed.
+    def "FR16: the summary of a completed branch shows the counts against the order's own law: #tip"() {
+        given:
+        recordedState = StatusTransitionsFixture.revising(StatusTransitionsFixture.revised(1))
+        record = recordWith(new RecordedOutcome.Completed())
+        branches.classifyShape(CLONE_DIR, 'PROJ-1') >> shape
+        branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredRecord.Read(new DeliveredBranchState(record.context(), recordedState))
+
+        when:
+        resume()
+
+        then:
+        console.printed.join('').contains("  task: 1 of ${completingPipeline().transitionLimits().taskLimit()}\n")
+        !console.printed.join('').contains('\nLaw ')
+
+        where:
+        tip | shape
+        'delivered' | new BranchShape.Delivered()
+        'cleanup owed' | new BranchShape.Run(new RunState.CompletedUncleaned())
     }
 
     // FR9 of make-run-headless over the Delivered route (task 3.4): a --decision over a task whose
@@ -337,10 +389,10 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     // Scenario: sandbox/execution-environment / A continued task settles its kept box before its first round
     def "commits a --decision factory-side, then settles the kept box, before the environment materializes"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres'),
             UntrustedText.agent('sqlite')
-        ])
+        ]))
         record = recordWith(new RecordedOutcome.Escalated(report), report)
 
         when:
@@ -348,8 +400,8 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
         then: 'the decision commit lands first'
         1 * taskRepository.apply('PROJ-1', {
-            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'use postgres' &&
-            it.decision().author() == 'operator' && it.decision().stage() == 'build'
+            it instanceof RunCommand.ReturnWithReply && it.answer().decision().body() == 'use postgres' &&
+            it.answer().decision().author() == 'operator' && it.answer().decision().stage() == 'build'
         }) >> { String id, RunCommand command -> written(id, command) }
         landed.state().attemptsUsed() == 0
 
@@ -398,9 +450,9 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     // question restated, nothing committed, no box touched, no environment started.
     def "restates a DecisionNeeded resumed without --decision, touching no box and writing nothing"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres')
-        ])
+        ]))
         record = recordWith(new RecordedOutcome.Escalated(report), report)
 
         when:
@@ -538,10 +590,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     // error naming the conflict — raised after task.json is read, before any commit or any box.
     def "refuses a --decision over a task whose recorded outcome is #label, touching nothing"() {
         given:
-        record = recorded == null ? freshRecord() : recordWith(recorded, recorded instanceof RecordedOutcome.Escalated ? recorded.report() : null)
-        if (gate) {
-            recordedState = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        }
+        record = recorded == null ? freshRecord() : recordWith(recorded)
 
         when:
         resume('nobody asked')
@@ -559,13 +608,11 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         0 * support.firstBox(_)
         0 * support.sweepOrphans()
 
-        where: 'FR4 of make-checkpoint-gate-durable: a gate refuses whatever its outcome says'
-        label | recorded | gate | named
-        'paused' | new RecordedOutcome.Paused('build') | false | "paused at a manual checkpoint after stage 'build'"
-        'completed' | new RecordedOutcome.Completed() | false | 'completed'
-        'not recorded' | null | false | 'interrupted run with no recorded outcome'
-        'paused at a gate' | new RecordedOutcome.Paused('build') | true | "awaiting approval after stage 'build'"
-        'escalated at a gate' | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | true | "awaiting approval after stage 'build'"
+        where: 'a gate is no row here: it reads a reply whatever its outcome says (rows 21 to 23 of add-signal-transitions)'
+        label | recorded | named
+        'paused' | new RecordedOutcome.Paused('build') | "already past the manual checkpoint after stage 'build'"
+        'completed' | new RecordedOutcome.Completed() | 'completed'
+        'not recorded' | null | 'interrupted run with no recorded outcome'
     }
 
     // FR8: outcome `aborted` refuses, pointing at the KEPT task environment — the container twin of

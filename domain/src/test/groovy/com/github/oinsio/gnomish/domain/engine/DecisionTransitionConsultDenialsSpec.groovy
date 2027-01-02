@@ -18,7 +18,7 @@ class DecisionTransitionConsultDenialsSpec extends DecisionTransitionSpecBase {
         given:
         executor.scripted << asks() << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
-        arbiter.outcomes << new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), CONSULT_USAGE,
+        arbiter.outcomes << new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'), CONSULT_USAGE,
                 [REFUSED])
 
         when:
@@ -42,7 +42,7 @@ class DecisionTransitionConsultDenialsSpec extends DecisionTransitionSpecBase {
         given:
         executor.scripted << asks() << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
-        arbiter.outcomes << new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), CONSULT_USAGE,
+        arbiter.outcomes << new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'), CONSULT_USAGE,
                 [REFUSED])
 
         when:
@@ -75,10 +75,10 @@ class DecisionTransitionConsultDenialsSpec extends DecisionTransitionSpecBase {
             withoutDenials(it)
         },
         report.capReached()) == new EscalationReport.DecisionNeeded(UntrustedText.agent('Keep the old endpoint?'),
-        [
+        ConsultOptions.ofGnome([
             UntrustedText.agent('keep it'),
             UntrustedText.agent('remove it')
-        ], [
+        ]), [
             new RecordedConsult('claude', DecisionScope.TASK, clock.instant(), new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')),
             [])
         ])

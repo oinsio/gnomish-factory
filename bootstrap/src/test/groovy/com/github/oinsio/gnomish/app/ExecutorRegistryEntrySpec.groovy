@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramRoundEquipment
 import com.github.oinsio.gnomish.adapter.check.FilesExistExecutor
 import com.github.oinsio.gnomish.adapter.check.ShellExecutor
@@ -25,12 +26,16 @@ import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
+import com.github.oinsio.gnomish.executorcontract.Capability
 import com.github.oinsio.gnomish.executorcontract.ExecutorName
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import java.time.Duration
 import spock.lang.Specification
@@ -67,9 +72,17 @@ class ExecutorRegistryEntrySpec extends Specification {
     }
 
     private ExecutorRegistry registry(List<VerifyCheck> checks, DescribedLaw described = DescribedLaws.none()) {
-        def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(clock),
+        registryOf(law(checks), described)
+    }
+
+    private ProgramRoundEquipment equipment() {
+        new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(clock),
                 TestChildEnvironment.hostAllowlist().programGrant(), Path.of('/tmp'), LastRegisteredCommit.NONE)
-        ExecutorRegistry.of(described, law(checks), PipelineLaw.ofContent([:]), equipment,
+    }
+
+    private ExecutorRegistry registryOf(PipelineDefinition definition, DescribedLaw described) {
+        def equipment = equipment()
+        ExecutorRegistry.of(described, definition, PipelineLaw.ofContent([:]), equipment,
         BuiltInEntriesFixture.of(clock, [GNOMISH_SCM_STATUS_TOKEN: 't']), null, AgentEntryFixture.idle(equipment))
     }
 
@@ -189,5 +202,26 @@ class ExecutorRegistryEntrySpec extends Specification {
         BuiltInExecutors.COMMAND_ROLES.collect {
             ExecutorRoles.contract(it)
         }
+    }
+
+    // FR5 of add-signal-transitions (D24): the identity of the single-owner row Capability.SIGNALS. The
+    //     load rule refuses a command stage by BuiltInExecutors.COMMAND_GIVES_SIGNALS and leaves an
+    //     agent-cli stage to claude, so the real entries' describes must say the same.
+    def "FR5: the command entry's describe declares signals exactly when its built-in's statement says so, and the claude entry's does"() {
+        given: 'the entry the factory composes over the Claude dialect, not the fixture over the fake one'
+        def claude = ClaudeEntry.of(new FactoryProperties(null, null, null, null), ChildEnvAllowlist.none(),
+                PipelineLaw.ofContent([:]), equipment(), null, TestLaws.empty())
+
+        expect:
+        registry([]).resolve(new ExecutorName(BuiltInExecutors.COMMAND)).describe().capabilities().contains(Capability.SIGNALS) ==
+        BuiltInExecutors.COMMAND_GIVES_SIGNALS
+        claude.name() == new ExecutorName(BuiltInExecutors.CLAUDE)
+        claude.describe().capabilities().contains(Capability.SIGNALS)
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so its checks' built-ins are registered
+    def "FR2: the built-in a side stage's check names is registered"() {
+        expect:
+        registered(registryOf(SideStageLaw.aside(law([SHELL])), DescribedLaws.none())).endsWith('registered: [claude, command, shell]')
     }
 }

@@ -96,7 +96,7 @@ abstract class ProgramPollSpecBase extends Specification implements LocalGitRepo
 
     /** A request that makes the reference answer its start with {@code pending}. */
     protected static ExecutorRequest deferred(Role role) {
-        def inputs = role == Role.VERDICT ? RoleInputs.verdict('Every method is documented.') : RoleInputs.transform('build it')
+        def inputs = role == Role.VERDICT ? RoleInputs.verdict('Every method is documented.') : RoleInputs.transform('build it', [])
         Policy policy = role == Role.VERDICT ? new Policy.ReadOnly() : new Policy.WorkspaceWrite()
         new ExecutorRequest(role, new Workspace('.'), policy, inputs, ExecutorContractJson.settingsTree([defer: true]),
         ProgramBounds.DEFAULTS.hints(), [], null)

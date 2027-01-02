@@ -124,8 +124,8 @@ reset, position moves) are the caller's state manipulation.
 - **THEN** only the superseding record is injected
 
 ### Requirement: Advancement modes
-After verification passes, `auto` SHALL proceed to the next stage (Completed after the last); `manual` SHALL return Paused with the position **at the gate** — `AwaitingApproval(stage)`, naming the stage that passed — never past it.
-**Implements**: FR1, FR2, FR4 of make-checkpoint-gate-durable
+After verification passes, `auto` SHALL proceed to the stage's exit (Completed when the exit is the end), or to the target of the transition rule when the round carries a signal whose rule holds (`pipeline/stage-transitions`); `manual` SHALL return Paused with the position **at the gate** — `AwaitingApproval(stage)`, naming the stage that passed — never past it.
+**Implements**: FR1, FR2, FR4 of make-checkpoint-gate-durable; FR5, FR11 of add-signal-transitions
 **Notes**: A run starting at the gate reproduces the stop from the record, not from the pipeline; the approval write of the task repository is what moves the position past the gate.
 
 #### Scenario: Manual checkpoint
@@ -147,6 +147,14 @@ After verification passes, `auto` SHALL proceed to the next stage (Completed aft
 #### Scenario: A run at the gate emits only its bracket events
 - **WHEN** a run starts from `AwaitingApproval(stage)`
 - **THEN** it returns Paused(stage) immediately, emitting RunStarted and TaskFinished and no other event
+
+#### Scenario: A signalled pass of an auto stage goes to the rule's target
+- **WHEN** a stage with `auto` advancement passes verification with a signal whose rule holds
+- **THEN** the recorded position is the rule's target stage and the engine starts it at round zero
+
+#### Scenario: A signalled pass of a manual stage stops at the gate
+- **WHEN** a stage with `manual` advancement passes verification with a signal
+- **THEN** the recorded position is `AwaitingApproval(stage)`, the signal is recorded as pending, and the outcome is Paused
 
 ### Requirement: Resume from any valid state
 The engine SHALL resume at attempt-boundary granularity from any valid recorded state — mid-pipeline, mid-retry, at a gate, or post-approval.
@@ -173,8 +181,8 @@ The engine SHALL resume at attempt-boundary granularity from any valid recorded 
 - **THEN** the outcome is the matching Escalated report (see "The stop rides the round record"), and no execution or verification port was invoked
 
 ### Requirement: Outcome and report model
-`TaskOutcome` SHALL be Completed | Paused(passedStage) | Escalated(report) | Aborted(failedAt, cause), each carrying the final TaskState. Escalation reports SHALL be data-only values of six kinds: AttemptsExhausted, DecisionNeeded, CannotVerify, PipelineMismatch, CannotExecute (executor infrastructure failure — no attempt burned, no round recorded), BudgetExhausted (a `failed/limit` result — no attempt burned, the round recorded with its usage and the bound).
-**Implements**: FR10, UX1 of add-stage-engine; FR1 of fix-denial-attribution-durability; FR7 of define-executor-contract
+`TaskOutcome` SHALL be Completed | Paused(passedStage) | Escalated(report) | Aborted(failedAt, cause), each carrying the final TaskState. Escalation reports SHALL be data-only values of seven kinds: AttemptsExhausted, DecisionNeeded, CannotVerify, PipelineMismatch, CannotExecute (executor infrastructure failure — no attempt burned, no round recorded), BudgetExhausted (a `failed/limit` result — no attempt burned, the round recorded with its usage and the bound), TransitionStopped.
+**Implements**: FR10, UX1 of add-stage-engine; FR1 of fix-denial-attribution-durability; FR7 of define-executor-contract; FR7, FR14 of add-signal-transitions
 **Notes**: CannotExecute carries the denials drained from its round's environment because that round left no attempt record to hold them.
 **Notes**: The BudgetExhausted accounting is stated by the scenario "Budget exhausted is its own escalation" of requirement "One failure-class mapping".
 
@@ -197,6 +205,14 @@ The engine SHALL resume at attempt-boundary granularity from any valid recorded 
 #### Scenario: An engine-internal error is thrown, not returned
 - **WHEN** an error inside the engine's own logic, not a port failure, occurs during a run
 - **THEN** it propagates to the caller as an exception and no `TaskOutcome` is returned
+
+#### Scenario: A stopped transition is its own escalation
+- **WHEN** a passing round's signal is refused by a spent limit
+- **THEN** the outcome is Escalated(TransitionStopped) carrying the rule, the reason and the limit, `attemptsUsed` is unchanged, and the round is appended as passed
+
+#### Scenario: Every escalation kind word survives the wire
+- **WHEN** a report of each of the seven kinds is written to the state file and read back
+- **THEN** each reads back as its own kind, and an unknown kind word is a located read error
 
 ### Requirement: Strict attempt persistence
 The engine SHALL call `AttemptPersistence.persist(taskId, state, trace)` synchronously after every executed round — including rounds ending in CannotVerify or DecisionNeeded — before the AttemptFinished event and before any next attempt. A persistence failure SHALL end the run as Aborted with the in-memory final state, the failed round key, and the cause.
@@ -741,15 +757,16 @@ from the recorded outcome and from whether the return carries a reply. The rule 
 exactly one of: a decision is recorded, the task resumes with no reply, the task continues with
 its state kept, the question is still open, or the return is refused. No caller SHALL choose a
 visit-opening transition itself.
-**Implements**: FR9, G5 of model-task-run-aggregate
-**Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION`, which is the tracker protocol's rule and not this one.
+**Implements**: FR9, G5 of model-task-run-aggregate; FR7, FR11 of add-signal-transitions
+**Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION` or `CHECKPOINT`, which is the tracker protocol's rule and not this one.
+**Notes**: A reply at a gate is read since add-signal-transitions (its design D12), which narrows the refusal of model-task-run-aggregate's note of 2026-12-19 to row 23 of its state table.
 
 #### Scenario: A reply on an escalation opens a decided visit
-- **WHEN** a task parked at a stage by an escalation of any kind is returned with a reply
+- **WHEN** a task parked at a stage by an escalation of any kind is returned with a reply that carries no `Signal:` line the law gives a human at that stage (the signalled case is `pipeline/stage-transitions`)
 - **THEN** the rule answers that a decision is recorded, with the attempt counter at zero in the next visit, opened `decided`
 
 #### Scenario: A bare return of an escalation that asks no question resumes
-- **WHEN** a task parked by an escalation other than a question is returned with no reply
+- **WHEN** a task parked by an escalation that requires no reply is returned with no reply
 - **THEN** the rule answers that the task resumes, with the attempt counter at zero in the next visit, opened `resumed`
 
 #### Scenario: A bare return of a question leaves the question open
@@ -761,12 +778,20 @@ visit-opening transition itself.
 - **THEN** the rule answers that the task continues from the state as recorded, in the same visit
 
 #### Scenario: A reply on an outcome that is no escalation is refused
-- **WHEN** a task whose recorded outcome is aborted, paused or completed is returned with a reply
+- **WHEN** a task whose recorded outcome is aborted, paused away from a gate, or completed is returned with a reply
 - **THEN** the rule refuses the return
 
 #### Scenario: A reply at a gate is refused
-- **WHEN** a task whose position is a gate is returned with a reply, whatever outcome it records
-- **THEN** the rule refuses the return
+- **WHEN** a task whose position is a gate is returned with a reply whose first line begins with the word `signal` and is not a `Signal:` line the law gives a human at that stage
+- **THEN** the rule refuses the return and nothing is written
+
+#### Scenario: A reply at a gate approves it as a decision
+- **WHEN** a task whose position is a gate is returned with a reply that carries no signal line, or a `Signal:` line the law gives a human at that stage
+- **THEN** the rule answers that a decision is recorded and the gate is left by the reply's signal, else the pending signal's rule, else the stage's exit
+
+#### Scenario: A bare return of a stopped transition leaves the question open
+- **WHEN** a task parked by a stopped transition is returned with no reply
+- **THEN** the rule answers that the question is still open, carrying the transition-stopped report, and names no new state
 
 #### Scenario: Every escalation kind has an answer to both returns
 - **WHEN** the rule is asked about each kind of escalation the sealed report permits, with a reply and with none

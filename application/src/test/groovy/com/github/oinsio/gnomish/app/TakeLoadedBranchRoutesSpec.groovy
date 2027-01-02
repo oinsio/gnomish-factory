@@ -14,11 +14,13 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.RunRefusal
@@ -31,6 +33,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -81,6 +84,11 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3))
     }
 
+    private static RecordedOutcome mismatched() {
+        new RecordedOutcome.Escalated(new EscalationReport.PipelineMismatch(
+                        new MismatchCause.RuleGone(new RuleRef('build', new Signal('needs-revision')))))
+    }
+
     private static RecordedOutcome paused() {
         new RecordedOutcome.Paused('build')
     }
@@ -114,10 +122,11 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     def "a run #expected.simpleName is routed to #step"() {
         given:
         mechanics.resumeWithoutDecision(*_) >> { throw new RouteTaken('run') }
-        mechanics.approveCheckpoint(*_) >> { throw new RouteTaken('approve') }
         mechanics.resumeFrom(*_) >> { throw new RouteTaken('return') }
         mechanics.deliveredCleanup(_) >> { throw new RouteTaken('finish') }
-        tracker.collectDecisions(_) >> { throw new RouteTaken('dialog') }
+        tracker.collectDecisions(_) >> {
+            throw new RouteTaken(recorded.atGate() ? 'approve' : 'dialog')
+        }
 
         expect: 'the row stands in the state it names'
         branch.run(recorded).runState().getClass() == expected
@@ -180,10 +189,10 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         where:
         label | outcome | report || decision
         'Escalated + AttemptsExhausted' | escalated() | new EscalationReport.AttemptsExhausted(3) || true
-        'Escalated + DecisionNeeded' | escalated() | new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [
+        'Escalated + DecisionNeeded' | escalated() | new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([
             UntrustedText.agent('a'),
             UntrustedText.agent('b')
-        ]) || true
+        ])) || true
         'Escalated + BudgetExhausted' | escalated() | new EscalationReport.BudgetExhausted(UntrustedText.agent('bound')) || true
         'Escalated + INFRA CannotExecute' | escalated() | new EscalationReport.CannotExecute(UntrustedText.subprocess('adapter crashed'), []) || false
         'Escalated + no report' | escalated() | null || false
@@ -195,15 +204,17 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     /** One sample report per escalation kind there is, keyed by the permitted subclass of the sealed report. */
     private static final Map<Class<?>, EscalationReport> SAMPLES = [
         new EscalationReport.AttemptsExhausted(3),
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([
             UntrustedText.agent('a'),
             UntrustedText.agent('b')
-        ]),
+        ])),
         new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('tests')),
         UntrustedText.subprocess('down'), UntrustedText.subprocess('')),
         new EscalationReport.CannotExecute(UntrustedText.subprocess('adapter crashed'), []),
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale-stage'))),
         new EscalationReport.BudgetExhausted(UntrustedText.agent('bound')),
+        new EscalationReport.TransitionStopped(
+        new RuleRef('build', new Signal('again')), EscalationReport.TransitionStopped.Reason.RULE_LIMIT, 5, []),
     ].collectEntries { [(it.getClass()): it] }
 
     // FR9 of model-task-run-aggregate (design D8, D12): the routing of a returned park asks the park
@@ -244,18 +255,19 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     // Scenario: tracker/tracker-take / Returned checkpoint is approved before the run continues
     def "FR4: a returned gate is approved, then continued from the approved state"() {
         given:
-        def approved = StartStates.at('test')
-        def continued = new TakeResult.AwaitingHuman(approved, ParkReason.CHECKPOINT, 'next gate')
+        def approved = CheckpointMechanicsFixtures.runAt(StartStates.at('test'))
+        def continued = new TakeResult.AwaitingHuman(approved.state(), ParkReason.CHECKPOINT, 'next gate')
         def calls = []
 
         when:
         def result = route(bootstrap(paused(), false), CheckpointMechanicsFixtures.gatedAt('build'))
 
         then:
-        1 * mechanics.approveCheckpoint(_, _) >> {
-            calls << 'approve'; approved
+        1 * tracker.collectDecisions(_) >> []
+        1 * mechanics.approveCheckpoint(_, _, Optional.empty()) >> {
+            calls << 'approve'; new RunChange.Applied(approved)
         }
-        1 * mechanics.resumeWithoutDecision(_, _, approved) >> {
+        1 * mechanics.resumeWithoutDecision(_, _, approved.state()) >> {
             calls << 'run'; continued
         }
         0 * mechanics.resumeFrom(*_)
@@ -263,6 +275,64 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         0 * tracker.park(*_)
         calls == ['approve', 'run']
         result.is(continued)
+    }
+
+    // FR15 of add-signal-transitions: a gate that holds a signal with no rule in the law, or whose
+    //     stage left it, owes no checkpoint, since no approval could open it; the engine is handed
+    //     the gate and parks it
+    // Scenario: pipeline/stage-transitions / A reply to the mismatch report of a gate is read
+    def "FR15: a gate #why, with #label on the tip and no reply, goes to the engine as it stands"() {
+        given:
+        def parked = new TakeResult.AwaitingHuman(gated, ParkReason.INFRA, 'the rule is gone')
+
+        when:
+        def result = route(bootstrap(outcome, false), gated)
+
+        then: 'a reply is looked for only when a park of this gate is recorded, since only its return answers it'
+        looked * tracker.collectDecisions(_) >> []
+        1 * mechanics.resumeWithoutDecision(_, _, gated) >> parked
+        0 * mechanics.recordPark(*_)
+        0 * mechanics.approveCheckpoint(*_)
+        0 * tracker.park(*_)
+        0 * tracker.acknowledgeDecision(*_)
+        result.is(parked)
+
+        where:
+        why | gated | label | outcome | looked
+        'whose pending signal has no rule' | CheckpointMechanicsFixtures.gatedWithSignal('build') | 'no outcome' | null | 0
+        'whose pending signal has no rule' | CheckpointMechanicsFixtures.gatedWithSignal('build') | 'a stale escalation' | escalated() | 0
+        'whose pending signal has no rule' | CheckpointMechanicsFixtures.gatedWithSignal('build') | 'the returned mismatch' | mismatched() | 1
+        'whose pending signal has no rule' | CheckpointMechanicsFixtures.gatedWithSignal('build') | 'its own returned checkpoint' | paused() | 1
+        'whose stage left the pipeline' | CheckpointMechanicsFixtures.gatedAt('retired') | 'no outcome' | null | 0
+        'whose stage left the pipeline' | CheckpointMechanicsFixtures.gatedAt('retired') | 'the returned mismatch' | mismatched() | 1
+    }
+
+    // D25 of add-signal-transitions: the last reply after either park of the gate goes to the task run
+    def "FR15: the last reply after #label is handed to the approval of the gate"() {
+        given:
+        def approved = CheckpointMechanicsFixtures.runAt(StartStates.at('test'))
+        def continued = new TakeResult.AwaitingHuman(approved.state(), ParkReason.CHECKPOINT, 'next gate')
+
+        when:
+        def result = route(bootstrap(outcome, false), gated)
+
+        then:
+        1 * tracker.collectDecisions(_) >> [
+            new HumanReply('first', Instant.EPOCH),
+            new HumanReply('last', Instant.EPOCH.plusSeconds(1))
+        ]
+        1 * mechanics.approveCheckpoint(_, _, Optional.of('last')) >> new RunChange.Applied(approved)
+        1 * tracker.acknowledgeDecision(_, 'last')
+        1 * mechanics.resumeDecided(_, _, approved.context(), approved.state()) >> continued
+        0 * mechanics.recordPark(*_)
+        0 * tracker.park(*_)
+        result.is(continued)
+
+        where:
+        label | outcome | gated
+        'the checkpoint' | paused() | CheckpointMechanicsFixtures.gatedAt('build')
+        'the mismatch, its rule still gone' | mismatched() | CheckpointMechanicsFixtures.gatedWithSignal('build')
+        'the mismatch, the law mended' | mismatched() | CheckpointMechanicsFixtures.gatedAt('build')
     }
 
     // FR4, FR11, D8: a gate whose park was never recorded is parked, not run — the owed Paused
@@ -278,7 +348,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         when:
         def result = route(bootstrap(outcome, false), gated)
 
-        then:
+        then: 'a reply answers only a park of this gate a human has read'
+        looked * tracker.collectDecisions(_) >> []
         1 * mechanics.recordPark(_, _, new TaskOutcome.Paused(gated, bootstrap(outcome, false).context(), 'build')) >> {
             calls << 'record'
             new ParkDeliveryVerdict.Delivered()
@@ -298,10 +369,11 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         (result as TakeResult.AwaitingHuman).reason() == ParkReason.CHECKPOINT
 
         where:
-        label | outcome
-        'no outcome' | null
-        'stale park of another stage' | new RecordedOutcome.Paused('lint')
-        'stale escalation' | escalated()
+        label | outcome | looked
+        'no outcome' | null | 0
+        'stale park of another stage' | new RecordedOutcome.Paused('lint') | 0
+        'stale escalation' | escalated() | 0
+        'returned mismatch, the law mended' | mismatched() | 1
     }
 
     // FR7, D4: an INFRA-kind return is consumed by the resumed write, carrying the attempt reset,
@@ -405,8 +477,8 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     // Scenario: tracker/tracker-take / A landed park with a lost receipt is not re-driven
     def "FR2: a pending gate park whose tenure boundary is PARK clears the marker and continues with the approval"() {
         given:
-        def approved = StartStates.at('test')
-        def continued = new TakeResult.AwaitingHuman(approved, ParkReason.CHECKPOINT, 'next gate')
+        def approved = CheckpointMechanicsFixtures.runAt(StartStates.at('test'))
+        def continued = new TakeResult.AwaitingHuman(approved.state(), ParkReason.CHECKPOINT, 'next gate')
         def calls = []
 
         when:
@@ -414,10 +486,11 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
 
         then:
         1 * mechanics.confirmTerminalWrite(_, _) >> { calls << 'receipt' }
-        1 * mechanics.approveCheckpoint(_, _) >> {
-            calls << 'approve'; approved
+        1 * tracker.collectDecisions(_) >> []
+        1 * mechanics.approveCheckpoint(_, _, Optional.empty()) >> {
+            calls << 'approve'; new RunChange.Applied(approved)
         }
-        1 * mechanics.resumeWithoutDecision(_, _, approved) >> {
+        1 * mechanics.resumeWithoutDecision(_, _, approved.state()) >> {
             calls << 'run'; continued
         }
         0 * tracker.park(*_)
@@ -488,7 +561,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     }
 
     private static final TaskRun ANY_RUN = new TaskRun(CheckpointMechanicsFixtures.context(), StartStates.at('build'), null, null, false)
-    private static final EscalationReport.DecisionNeeded QUESTION = new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [])
+    private static final EscalationReport.DecisionNeeded QUESTION = new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([]))
 
     // Design D8, D12 of model-task-run-aggregate: the guard of the dialog asks the park reason of its
     //     one owner, and refuses before the tracker is read for any reason but ESCALATION
@@ -526,7 +599,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
 
         then:
         _ * mechanics.resumeFrom(_, branch) >> answer
-        _ * mechanics.appendDecision(_, branch, _, 'go on') >> answer
+        _ * mechanics.appendDecision(_, branch, _, 'go on', _) >> answer
         def fault = thrown(IllegalStateException)
         fault.message == "the return of task PROJ-1 ${detail}".toString()
         0 * mechanics.resumeDecided(*_)

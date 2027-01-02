@@ -55,7 +55,7 @@ class ConformanceKitRepollSpec extends Specification {
     def "FR11, FR12: a re-poll answering #what fails the case naming the key and the second answer"() {
         when:
         def verdict = repoll([
-            { k -> result(Status.COMPLETED, VERDICT) },
+            { k -> result(Status.COMPLETED, QUESTION) },
             second
         ])
 

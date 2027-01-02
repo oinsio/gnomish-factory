@@ -60,7 +60,7 @@ class VerdictDerivationStatusSpec extends Specification {
 
         expect:
         VerdictDerivation.derive(new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, finding)
+            new VerdictAnswer.Result(ResultLevel.ERROR, finding, Optional.empty())
         ], 'https://ci.example/runs/7'), Threshold.ERROR) == new Verdict.Fail([finding])
     }
 
@@ -78,6 +78,6 @@ class VerdictDerivationStatusSpec extends Specification {
     }
 
     private static VerdictAnswer.Result result(ResultLevel level, String message) {
-        new VerdictAnswer.Result(level, new Finding(message, null, null))
+        new VerdictAnswer.Result(level, new Finding(message, null, null), Optional.empty())
     }
 }

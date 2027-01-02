@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.condition
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
@@ -50,13 +51,13 @@ class ProviderConditionCloserProofSpec extends Specification {
         name | end || proves
         'completed, reported' | executed(new ExecutionResult.Completed(), REPORTED) || true
         'decision request, reported' | decisionRequest(REPORTED) || true
-        'decided, reported' | new RoundEnd.Consulted(new ConsultOutcome.Decided(UntrustedText.agent('a'), null, REPORTED, [])) || true
+        'decided, reported' | new RoundEnd.Consulted(new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('a')), null, REPORTED, [])) || true
         'cannot decide, reported' | new RoundEnd.Consulted(new ConsultOutcome.CannotDecide(UntrustedText.agent('no'), REPORTED, [])) || true
         'completed, usage absent' | executed(new ExecutionResult.Completed(), ABSENT) || false
         'decision request, usage absent' | decisionRequest(ABSENT) || false
         'failed, reported' | executed(failed(), REPORTED) || false
         'pending, reported' | executed(pending(), REPORTED) || false
-        'decided, usage absent' | new RoundEnd.Consulted(new ConsultOutcome.Decided(UntrustedText.agent('a'), null, ABSENT, [])) || false
+        'decided, usage absent' | new RoundEnd.Consulted(new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('a')), null, ABSENT, [])) || false
         'cannot decide, usage absent' | new RoundEnd.Consulted(new ConsultOutcome.CannotDecide(UntrustedText.agent('no'), ABSENT, [])) || false
         'cannot consult, reported' | new RoundEnd.Consulted(new ConsultOutcome.CannotConsult(UntrustedText.agent('down'), REPORTED, [])) || false
     }

@@ -65,7 +65,7 @@ advancement: auto
 
         then:
         errors == [
-            new ConfigError('stages/orphan/stage.yaml', 'stages/orphan', "dangling stage directory 'orphan' is not referenced by pipeline.yaml")
+            new ConfigError('stages/orphan/stage.yaml', 'stages/orphan', "dangling stage directory 'orphan' is in neither 'stages' nor 'side' of pipeline.yaml; add it to 'stages' or 'side', or delete it")
         ]
     }
 
@@ -191,7 +191,7 @@ advancement: auto
         errors as Set == [
             new ConfigError('config.yaml', 'schemaVersion', "missing required schemaVersion; supported version is '1'"),
             new ConfigError('stages/plan/stage.yaml', 'advancement', "unknown advancement 'sideways'; known modes are auto, manual"),
-            new ConfigError('stages/orphan/stage.yaml', 'stages/orphan', "dangling stage directory 'orphan' is not referenced by pipeline.yaml"),
+            new ConfigError('stages/orphan/stage.yaml', 'stages/orphan', "dangling stage directory 'orphan' is in neither 'stages' nor 'side' of pipeline.yaml; add it to 'stages' or 'side', or delete it"),
         ] as Set
     }
 }

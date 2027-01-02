@@ -11,7 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode
  * {@code $ref}, {@code allOf}, {@code oneOf}, {@code anyOf}, {@code then} and {@code else}
  * branches, lists it under {@code properties}; a map ({@code additionalProperties} with a schema)
  * walks each value against that schema; a place that declares no property at all (the free-form
- * {@code settings}, a SARIF location) is not walked. The schema files come from {@link WireSchemas},
+ * {@code settings}) is not walked. The schema files come from {@link WireSchemas},
  * their one owner.
  */
 final class SchemaDeclaredFields {

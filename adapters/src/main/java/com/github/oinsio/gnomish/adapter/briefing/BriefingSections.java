@@ -1,28 +1,27 @@
 package com.github.oinsio.gnomish.adapter.briefing;
 
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
+import com.github.oinsio.gnomish.domain.engine.ConsultOption;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DecisionsInScope;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
-import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.Verdict;
+import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
 
 /**
  * Composable, pure-formatting briefing sections (FR14, D8 of
- * add-agent-executor): each method renders exactly one section into a shared
- * {@link StringBuilder}, taking only the pre-read data it needs — no coupling
- * to {@code StageExecutor.Request} or to file I/O. Callers pick and stitch
- * the subset they need: the stage round prompt uses all five via {@link
- * #renderExecutorBriefing}; the judge prompt uses goal, decisions, criteria
- * and the verdict instruction, without prior-attempt feedback or input
- * artifacts.
+ * add-agent-executor): each section method renders exactly one section into a
+ * shared {@link StringBuilder}, taking only the pre-read data it needs, and
+ * reads no file. Callers pick and stitch the subset they need: the stage round
+ * prompt takes them all from its request via {@link #renderExecutorBriefing};
+ * the judge prompt uses goal, decisions, criteria and the verdict instruction,
+ * without prior-attempt feedback, input artifacts or the entry reason.
  *
  * <p>Implements FR14 of add-agent-executor; FR4 of remove-interactive-console; FR9 of
- * extract-agent-round-runner; FR9 of add-decision-arbiter.
+ * extract-agent-round-runner; FR9 of add-decision-arbiter; FR12 of add-signal-transitions.
  * The logic itself carries forward FR3 of add-manual-run.
  */
 public final class BriefingSections {
@@ -30,37 +29,29 @@ public final class BriefingSections {
     private BriefingSections() {}
 
     /**
-     * Renders the executor briefing: task goal, input artifacts,
-     * prior-attempt feedback, decisions, and the control-file section, in
-     * that order. A convenience for the common five-section case; callers
-     * needing a different subset (e.g. the judge) compose the individual
-     * {@code render*} methods directly instead.
+     * Renders the executor briefing of one stage round: task goal, why the stage runs when a signal
+     * sent the task to it, input artifacts, prior-attempt feedback, decisions, and the control-file
+     * section, in that order. It is the one reader of the request's entry explanation (design D13, D16
+     * of add-signal-transitions). Callers needing a different subset (e.g. the judge) compose the
+     * individual {@code render*} methods directly instead.
      *
-     * <p>Implements FR14 of add-agent-executor.
+     * <p>Implements FR14 of add-agent-executor; FR12 of add-signal-transitions.
      *
      * @param out the buffer to append into
-     * @param context the task context (goal, decisions)
-     * @param stage the name of the stage the round is for, which decides the decisions the
-     *     briefing carries ({@link DecisionsInScope}, FR9 of add-decision-arbiter)
-     * @param inputs the stage's declared input artifacts
-     * @param feedback prior-attempt check results, empty on the first attempt
-     * @param instructionsRef the control-file reference, for the section header
+     * @param round the round's request; its stage's name decides the decisions the briefing carries
+     *     ({@link DecisionsInScope}, FR9 of add-decision-arbiter)
      * @param controlFileContent the control file's content, or a caller-chosen
      *     placeholder string when it could not be read
      */
     public static void renderExecutorBriefing(
-            StringBuilder out,
-            TaskContext context,
-            String stage,
-            List<ArtifactInput> inputs,
-            List<CheckResult> feedback,
-            String instructionsRef,
-            String controlFileContent) {
-        renderTaskGoal(out, context);
-        renderInputArtifacts(out, inputs);
-        renderFeedback(out, feedback);
-        renderDecisions(out, DecisionsInScope.of(context, stage));
-        renderControlFile(out, instructionsRef, controlFileContent);
+            StringBuilder out, StageExecutor.Request round, String controlFileContent) {
+        var stage = round.stage();
+        renderTaskGoal(out, round.context());
+        EntrySection.render(out, round.entryExplanation());
+        renderInputArtifacts(out, stage.inputs());
+        renderFeedback(out, round.feedback());
+        renderDecisions(out, DecisionsInScope.of(round.context(), stage.name()));
+        renderControlFile(out, stage.instructionsRef(), controlFileContent);
     }
 
     /** Renders the task-goal section: title and, when non-empty, body. */
@@ -116,20 +107,9 @@ public final class BriefingSections {
     private static String describe(Verdict verdict) {
         return switch (verdict) {
             case Verdict.Pass ignored -> "passed";
-            case Verdict.Fail fail -> "failed" + describeFindings(fail.findings());
+            case Verdict.Fail fail -> "failed" + FindingLines.ofCheck(fail.findings());
             case Verdict.CannotVerify cannotVerify -> "cannot verify: " + cannotVerify.reason();
         };
-    }
-
-    private static String describeFindings(List<Finding> findings) {
-        if (findings.isEmpty()) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        for (Finding finding : findings) {
-            sb.append("\n    * ").append(finding.message());
-        }
-        return sb.toString();
     }
 
     /**
@@ -164,12 +144,12 @@ public final class BriefingSections {
             return;
         }
         out.append("- question: ").append(asked.question().forConsole()).append('\n');
-        if (asked.options().isEmpty()) {
+        if (asked.options().all().isEmpty()) {
             out.append("  options: (none, an open question)\n");
         } else {
             out.append("  options:\n");
-            for (UntrustedText option : asked.options()) {
-                out.append("    * ").append(option.forConsole()).append('\n');
+            for (ConsultOption option : asked.options().all()) {
+                out.append("    * ").append(option.wording().forConsole()).append('\n');
             }
         }
         out.append("  reply (")

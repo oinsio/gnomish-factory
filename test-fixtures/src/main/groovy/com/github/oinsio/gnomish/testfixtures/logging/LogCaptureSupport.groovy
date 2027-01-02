@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import java.util.concurrent.CopyOnWriteArrayList
 import org.slf4j.LoggerFactory
 
 /**
@@ -62,12 +63,16 @@ final class LogCaptureSupport {
         logger = LoggerFactory.getLogger(loggerName) as Logger
         previousLevel = logger.level
         appender = new ListAppender<ILoggingEvent>()
+        appender.list = new CopyOnWriteArrayList<ILoggingEvent>()
         appender.start()
         logger.level = level
         logger.addAppender(appender)
     }
 
-    /** The events captured so far. */
+    /**
+     * The events captured so far. Any thread of the JVM may log while a spec reads them, so a read sees
+     * the events that were there when it began, and a later event never breaks it.
+     */
     List<ILoggingEvent> getList() {
         appender.list
     }

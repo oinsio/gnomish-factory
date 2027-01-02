@@ -8,9 +8,7 @@ import static com.github.oinsio.gnomish.status.UsageMarkdownRounds.agreed
 import com.github.oinsio.gnomish.app.port.git.RecordedRounds
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -92,7 +90,7 @@ class TrackerReportFitSpec extends Specification {
                     new Decision("decision ${it} " + 'd' * 600, 'build', 'alice', null, null, DecisionScope.TASK)
                 })
         def note = 'Note: origin is behind this park — branch gnomish/' + 'T' * 1_500 + ' could not be pushed.'
-        def report = TrackerReport.of(decided, new Position.PipelineEnd(), UsageSnapshot.EMPTY,
+        def report = TrackerReport.of(decided, TrackerReportFixtures.atEnd(), LawReadings.NOT_READ,
                 RecordedRounds.found([round('build', 0)]))
 
         when:

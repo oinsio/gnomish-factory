@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.Outcome
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
@@ -60,7 +61,7 @@ class GuardDenialReportBodySpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def document = rendered(StatusReport.build(CONTEXT, state, null, null, []))
+        def document = rendered(StatusReport.build(CONTEXT, state, LawReadings.NOT_READ, null, null, []))
 
         then: 'the entry holds the three metadata fields only, naming the destination'
         def entry = document.currentStage.attempts.first().denials.first()
@@ -81,7 +82,7 @@ class GuardDenialReportBodySpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), denials())
 
         when:
-        def document = rendered(StatusReport.build(CONTEXT, StartStates.at('implement'), escalation,
+        def document = rendered(StatusReport.build(CONTEXT, StartStates.at('implement'), LawReadings.NOT_READ, escalation,
                 new Outcome.Escalated(escalation), []))
 
         then: 'the entry holds the three metadata fields only, naming the destination'

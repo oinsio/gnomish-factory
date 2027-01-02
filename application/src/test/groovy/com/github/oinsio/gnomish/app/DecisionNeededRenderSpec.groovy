@@ -1,10 +1,13 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionCapReached
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -37,14 +40,37 @@ class DecisionNeededRenderSpec extends Specification {
     // Scenario: pipeline/decision-arbiter / No arbiter configured
     def "UX2: a request no arbiter was asked about states that no arbiter is configured"() {
         expect:
-        console(new EscalationReport.DecisionNeeded(QUESTION, OPTIONS)) ==
+        console(new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS))) ==
                 ASKED + 'No arbiter was configured for this stage when the question was asked; a human decides.'
+    }
+
+    // FR9, UX3 of add-signal-transitions: the origin of each option is visible to the human who decides
+    def "UX3 of add-signal-transitions: the options the law added follow the gnome's, each with its signal, on #plane"() {
+        given:
+        def asked = new EscalationReport.DecisionNeeded(QUESTION, new ConsultOptions(OPTIONS, [
+            new ConsultOption.Law(UntrustedText.manifest('Return the plan'), new Signal('plan-invalid')),
+            new ConsultOption.Law(UntrustedText.manifest('Split the task\nnow'), new Signal('split-task'))
+        ]), [
+            consult(new RecordedConsult.CannotDecide(UntrustedText.agent('tie')))
+        ])
+
+        when:
+        def head = DecisionNeededRender.head(asked, plane)
+
+        then:
+        head.contains('\nOptions:\nkeep it\nremove it\n' +
+                "Options the pipeline's law offered the arbiter beside them:\n" +
+                '- ' + plane.field(UntrustedText.manifest('Return the plan')) + ' (signal ' + plane.field(UntrustedText.manifest('plan-invalid')) + ')\n' +
+                '- ' + plane.field(UntrustedText.manifest('Split the task\nnow')) + ' (signal ' + plane.field(UntrustedText.manifest('split-task')) + ')\n\nThe arbiter ')
+
+        where:
+        plane << ReportPlane.values()
     }
 
     // Scenario: pipeline/stage-engine / cannot-decide escalates with analysis
     def "UX2: a consult that could not decide puts the arbiter's analysis beside the question"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [
             consult(new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it\nboth are valid')))
         ])
 
@@ -55,7 +81,7 @@ class DecisionNeededRenderSpec extends Specification {
 
     def "UX2: a consult that could not be consulted names the failure, distinct from could not decide"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [
             consult(new RecordedConsult.CannotConsult(UntrustedText.factory('environment: after 3 tries: box gone')))
         ])
 
@@ -65,8 +91,8 @@ class DecisionNeededRenderSpec extends Specification {
 
     def "a decided consult in a history renders the chosen option, each consult on its own line"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [
-            consult(new RecordedConsult.Decided(UntrustedText.agent('keep it'), null)),
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [
+            consult(new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), null)),
             consult(new RecordedConsult.CannotDecide(UntrustedText.agent('tie')))
         ])
 
@@ -83,7 +109,7 @@ class DecisionNeededRenderSpec extends Specification {
             new Decision('use v2', 'plan', 'claude@built-in', null, DecisionScope.TASK),
             new Decision('unattributed', 'plan', null, AT, DecisionScope.TASK)
         ])
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [], cap)
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [], cap)
 
         expect:
         console(report) == ASKED +
@@ -100,7 +126,7 @@ class DecisionNeededRenderSpec extends Specification {
 
     def "a spent cap with no arbiter decision says the undecided consults are counted, not listed"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [], new DecisionCapReached(1, []))
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [], new DecisionCapReached(1, []))
         def history = '\nConsult history: no decision of the arbiter is recorded in this stage; a consult that could' +
                 ' not decide is counted, not listed.'
 
@@ -111,7 +137,7 @@ class DecisionNeededRenderSpec extends Specification {
 
     def "no cap, no history and no short form"() {
         given:
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS)
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS))
 
         expect:
         DecisionNeededRender.history(report, ReportPlane.COMMENT) == ''
@@ -121,7 +147,7 @@ class DecisionNeededRenderSpec extends Specification {
     def "NFR-S2: on the comment plane the analysis is a labeled fence and the arbiter's name stays on its line"() {
         given:
         def reason = UntrustedText.agent('@team look\n#12')
-        def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [
+        def report = new EscalationReport.DecisionNeeded(QUESTION, ConsultOptions.ofGnome(OPTIONS), [
             new RecordedConsult('arb\nforged line', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(reason), [])
         ])
 

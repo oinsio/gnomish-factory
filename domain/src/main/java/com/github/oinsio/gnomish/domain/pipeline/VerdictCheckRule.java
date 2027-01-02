@@ -29,10 +29,11 @@ import java.util.List;
  * describe preflight judges it ({@code DescribeAgreement}, the check use site).
  *
  * <p>Problems are located {@link ConfigError}s naming the stage manifest and the check's field;
- * nothing is thrown. Order: stages in pipeline order, checks in check order.
+ * nothing is thrown. Order: the main-line stages in pipeline order, then the side stages
+ * ({@link PipelineStages#all}), checks in check order.
  *
  * <p>Implements FR1, FR4, UX2 of migrate-verify-to-executor-contract; FR14 of
- * extract-agent-round-runner; FR10 of harden-verification-integrity.
+ * extract-agent-round-runner; FR10 of harden-verification-integrity; FR2 of add-signal-transitions.
  */
 public final class VerdictCheckRule {
 
@@ -50,7 +51,7 @@ public final class VerdictCheckRule {
             registry.add(declaration.name());
         }
         List<ConfigError> errors = new ArrayList<>();
-        for (StageDefinition stage : model.stages()) {
+        for (StageDefinition stage : PipelineStages.all(model)) {
             String manifest = "stages/%s/stage.yaml".formatted(stage.name());
             List<VerifyCheck> checks = stage.verify();
             for (int index = 0; index < checks.size(); index++) {

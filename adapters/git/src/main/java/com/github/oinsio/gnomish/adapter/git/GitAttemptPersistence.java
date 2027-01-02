@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.atomicfile.AtomicFileWriter;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
+import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.ToolTrace;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
@@ -29,7 +30,7 @@ import java.time.InstantSource;
  * on the task branch ({@link HostBranchProbe}), the one {@link GnomeRangeInspection} over {@code base..HEAD}, then the
  * working tree's uncommitted half ({@link EnvelopeRestore#uncommittedEdits}), after the lag of the round's pending
  * commits is recognised ({@link PendingStateLag}). The factory-owned paths are restored from the registered commit
- * before {@code git add -A} ({@link EnvelopeRestore#restore}). A violation throws {@link
+ * before the staging ({@link EnvelopeRestore#restore}, {@link RoundStaging}). A violation throws {@link
  * RoundBoundaryViolationException}; cannot-verify throws {@link GitPersistFailedException}. The base is read from the
  * run's one {@link CurrentRound} (design D22), never remembered here: the round's last registered commit when the
  * round was snapshotted, the tip the round opened on otherwise.
@@ -77,6 +78,7 @@ public final class GitAttemptPersistence implements AttemptPersistence {
     private final Path worktreeRoot;
     private final String branch;
     private final HostRoundBoundary boundary;
+    private final RoundStaging staging;
     private final WorktreeClosingCommit closingCommit;
     private final BestEffortPush bestEffortPush;
     private final ClaimEpochSource epochs;
@@ -104,6 +106,7 @@ public final class GitAttemptPersistence implements AttemptPersistence {
         this.worktreeRoot = worktreeRoot;
         this.branch = TaskIdSanitizer.branchName(taskId);
         this.boundary = new HostRoundBoundary(runner, worktreeRoot, taskId);
+        this.staging = new RoundStaging(runner, worktreeRoot);
         this.closingCommit = new WorktreeClosingCommit(runner);
         this.bestEffortPush = new BestEffortPush(runner);
         this.rounds = rounds;
@@ -127,17 +130,22 @@ public final class GitAttemptPersistence implements AttemptPersistence {
     public void persist(String taskId, TaskState state, ToolTrace trace) {
         AttemptKey key = trace.key();
         // The round's base (design D22): its last registered commit, or the tip it opened on.
-        String base = SnapshotOrder.base(rounds.registeredChain(), rounds.opened());
+        RoundToken token = rounds.opened();
+        String base = SnapshotOrder.base(rounds.registeredChain(), token);
 
         WriteReading.Refusal refusal = (step, unread) -> GitPersistFailedException.unread(key, step, unread);
         RegisterReading reading = WriteReading.begin(runner, worktreeRoot, taskId, refusal);
-        verifyBoundary(taskId, key, base, reading, refusal);
+        verifyBoundary(key, token, base, reading, refusal);
         writeStateJson(taskId, key, state);
         writeTrace(taskId, key, trace);
-        GitCommandResult add = runner.run(worktreeRoot, "add", "-A");
-        if (add.exitCode() != 0) {
-            throw new GitPersistFailedException(taskId, key.stage(), key.attempt(), "git add -A", add.stderr());
-        }
+        staging.stage().ifPresent(refused -> {
+            throw new GitPersistFailedException(
+                    taskId,
+                    key.stage(),
+                    key.attempt(),
+                    refused.command(),
+                    refused.result().stderr());
+        });
         String subject = ServiceCommitMessages.round(AttemptPersistence.roundOf(state));
         String message =
                 ClaimEpochTrailer.stamp(subject, epochs.epochFor(taskId).orElse(null));
@@ -173,26 +181,27 @@ public final class GitAttemptPersistence implements AttemptPersistence {
 
     /** The boundary: committed half, the pending lag, uncommitted half, then the owned paths' restore. */
     private void verifyBoundary(
-            String taskId, AttemptKey key, String base, RegisterReading reading, WriteReading.Refusal refusal) {
-        verdict(taskId, key, boundary.committed(base));
+            AttemptKey key, RoundToken token, String base, RegisterReading reading, WriteReading.Refusal refusal) {
+        verdict(key, boundary.committed(base, key, token));
         // The factory's own pending commits are no envelope edit (design D21), judged over the round's
         // registered chain as the cell holds it — never walked again (D14; crash-consistency item 14).
         lag.settled(key, rounds.registeredChain());
-        RangeVerdict uncommitted = boundary.uncommitted();
+        RangeVerdict uncommitted = boundary.uncommitted(key, token);
         reading.registered().flatMap(at -> boundary.restore(at, refusal)).ifPresent(failure -> {
             throw new GitPersistFailedException(
-                    taskId, key.stage(), key.attempt(), "restore of the factory-owned paths", failure);
+                    key.taskId(), key.stage(), key.attempt(), "restore of the factory-owned paths", failure);
         });
-        verdict(taskId, key, uncommitted);
+        verdict(key, uncommitted);
     }
 
-    private static void verdict(String taskId, AttemptKey key, RangeVerdict verdict) {
+    private static void verdict(AttemptKey key, RangeVerdict verdict) {
         switch (verdict) {
             case RangeVerdict.Clean ignored -> {}
-            case RangeVerdict.Violated violated -> throw new RoundBoundaryViolationException(taskId, violated.reason());
+            case RangeVerdict.Violated violated ->
+                throw new RoundBoundaryViolationException(key.taskId(), violated.reason());
             case RangeVerdict.CannotVerify unverified ->
                 throw new GitPersistFailedException(
-                        taskId, key.stage(), key.attempt(), "round boundary", unverified.evidence());
+                        key.taskId(), key.stage(), key.attempt(), "round boundary", unverified.evidence());
         }
     }
 

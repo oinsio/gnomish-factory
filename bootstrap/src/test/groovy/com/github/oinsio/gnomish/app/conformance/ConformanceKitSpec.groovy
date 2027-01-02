@@ -18,8 +18,10 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
     // Scenario: executor/conformance-kit / Reference executor passes every case
     // Scenario: executor/wire-contract / Older executor survives a new optional field
     // Scenario: executor/conformance-kit / Reference executor passes the quota-hold case
-    // FR3 of add-subscription-limit-gate: the quota-hold case passes under the hold settings
-    def "FR12, M4, FR3: the reference executor passes all fourteen cases under its pending and hold settings"() {
+    // Scenario: executor/conformance-kit / A transform executor passes the signal case
+    // FR3 of add-subscription-limit-gate: the quota-hold case passes under the hold settings; FR17 of
+    //     add-signal-transitions: the signal case passes with the name the program read from its request
+    def "FR12, M4, FR3, FR17: the reference executor passes all fifteen cases under its pending and hold settings"() {
         when:
         def report = verify(StandIn.executor('reference'), DEFER, HOLD)
 
@@ -41,6 +43,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
 
     // Scenario: executor/conformance-kit / Misbehaving fake fails each case it is told to break
     // Scenario: executor/conformance-kit / Fake that reports an unreadable hold fails the quota-hold case
+    // Scenario: executor/conformance-kit / A signal answer with a blank name fails the case
     def "FR12, M4: the fake told to break #kase.word fails exactly that case, naming the violation"() {
         when:
         def report = verify(StandIn.executor("break-${kase.word()}"), DEFER, HOLD)
@@ -71,6 +74,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
         KitCase.QUOTA_HOLD | 'the result document breaks its schema at resumeAt (type)'
         KitCase.UNKNOWN_REQUEST_FIELDS | 'answered failed/infrastructure'
         KitCase.MALFORMED_ANSWER | 'the result document breaks its schema at answer (oneOf)'
+        KitCase.SIGNAL | 'signal.name'
     }
 
     // FR2, NFR-R2 of migrate-verify-to-executor-contract (design D19): no kit case is added for the
@@ -130,6 +134,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
     // Scenario: executor/conformance-kit / Role not declared is not exercised
     // Scenario: executor/conformance-kit / Pending case needs the poll capability
     // Scenario: executor/conformance-kit / Re-poll case needs the poll capability
+    // Scenario: executor/conformance-kit / A verdict-only executor skips the signal case
     def "FR12, FR23: a verdict-only candidate runs the verdict case, the other roles and the pending case are not applicable, and no poll is sent"() {
         when:
         def report = verify(StandIn.executor('verdict-only'))
@@ -141,7 +146,8 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
             KitCase.DECISION,
             KitCase.MALFORMED_ANSWER,
             KitCase.PENDING_POLL,
-            KitCase.PENDING_REPOLL
+            KitCase.PENDING_REPOLL,
+            KitCase.SIGNAL
         ].every {
             report.verdicts()[it] instanceof CaseVerdict.NotApplicable
         }
@@ -149,6 +155,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
         report.lines().contains('n/a  pending-poll: the describe declares no poll capability')
         report.lines().contains('n/a  pending-repoll: the describe declares no poll capability')
         report.lines().contains('n/a  transform: the describe lists no role transform')
+        report.lines().contains('n/a  signal: the describe declares no signals capability')
 
         and: 'no poll reached the candidate'
         !launched.any { it.last() == 'poll' }

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.status
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors
@@ -170,6 +171,6 @@ class ArbiterConsultLineSpec extends Specification {
     }
 
     private static ConsultOutcome.Decided decided() {
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), CONSULT_USAGE, [])
+        new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'), CONSULT_USAGE, [])
     }
 }

@@ -2,7 +2,9 @@ package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.app.KeptBoxKill
 import com.github.oinsio.gnomish.app.ParkPipelines
+import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.DecisionAck
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -13,7 +15,9 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 
@@ -91,12 +95,15 @@ final class DecisionKillPoints {
     /** The state a decision is reached from: a settled escalation park of {@code parked} with a reply waiting. */
     private static KillPointWorld escalated(KillPointWorld world, TaskState parked) {
         world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(
-                        parked, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
+                        parked, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), ConsultOptions.ofGnome([
                             UntrustedText.agent('a'),
                             UntrustedText.agent('b')
-                        ]))), TrackerWrite.OWED))
+                        ])))), TrackerWrite.OWED))
+        world.tracker.park(world.ref, ParkReason.ESCALATION, 'which?')
         world.store.confirmTerminalWrite(world.taskId)
         world.trackerHarness.reply(world.ref, REPLY, Instant.parse('2026-01-01T00:00:00Z'))
+        world.trackerHarness.returnToReady(world.ref)
+        world.tracker.claim(world.ref, world.instanceId.value())
         world
     }
 
@@ -104,7 +111,7 @@ final class DecisionKillPoints {
         if (index == 0) {
             // the decision transition of the parked state, as TakeDecisionResume lands it (D6 of
             // model-task-run-aggregate): the commit opens the next visit, decided
-            world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK)))
+            world.store.apply(world.taskId, Replies.returned(new Decision(REPLY, null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         } else {
             world.tracker.acknowledgeDecision(world.ref, REPLY)
         }
@@ -125,7 +132,7 @@ final class DecisionKillPoints {
                 })
         String owed = DecisionAck.unacknowledged(world.tracker.collectDecisions(world.ref), decided)
         if (owed != null) {
-            DecisionAck.redriveAcknowledge(world.tracker, world.ref, decided, owed)
+            DecisionAck.redriveAcknowledge(world.tracker, world.ref, owed)
         }
     }
 }

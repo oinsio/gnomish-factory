@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.status.StatusLawReading;
 import com.github.oinsio.gnomish.status.TrackerReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +37,11 @@ import org.slf4j.LoggerFactory;
  * was already closed by {@link TakeEscalationExit} (task 5.8); {@code Paused} → {@code
  * park(CHECKPOINT)} is closed by {@link TakePauseExit}.
  *
- * <p>Implements FR18, D11 of add-tracker-port; FR24 of harden-verification-integrity.
+ * <p>A task that took transitions shows them in the head block, against the law of this run (design
+ * D21 of add-signal-transitions).
+ *
+ * <p>Implements FR18, D11 of add-tracker-port; FR24 of harden-verification-integrity; FR16 of
+ * add-signal-transitions.
  */
 final class TakeFinishReport {
 
@@ -103,7 +108,11 @@ final class TakeFinishReport {
         // carries its record, so the rows are those a recovering pickup reads past that commit.
         var state = completed.finalState();
         var recorded = rounds.read(order.run().cloneDir(), order.taskId());
-        String summary = TrackerReport.of(completed.finalContext(), state.position(), state.totals(), recorded)
+        String summary = TrackerReport.of(
+                        completed.finalContext(),
+                        state,
+                        new StatusLawReading.OfRun(order.run().definition()),
+                        recorded)
                 .renderFinish("\nBranch: " + branchName);
 
         new FinishEffect(order, summary, retry, transition, log).drive();

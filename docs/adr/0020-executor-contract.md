@@ -121,8 +121,9 @@ taxonomy, executors that declare their capabilities, and a process boundary for 
    `failed` with class `quality`, `infrastructure` or `limit`; or `pending` with an opaque key.
    The answer is one of `verdict` (SARIF 2.1.0 findings; pass or fail is derived by the engine
    from the result levels and the check's threshold, never declared), `select` (the chosen
-   option, an optional ranking, a rationale) or `decision-request` (a question, at least two
-   options, a continuation key). A result also carries usage with its provenance and the
+   option, an optional ranking, a rationale), `decision-request` (a question, at least two
+   options, a continuation key) or `signal` (the name of a signal the law declares, optional
+   SARIF 2.1.0 findings; added by `add-signal-transitions`, design D5). A result also carries usage with its provenance and the
    denials met. One engine component, `ExecutorOutcomeClassifier`, maps status to attempt
    accounting: `quality` burns an attempt, feeds the findings forward and skips verification;
    `infrastructure` burns none and escalates, and the engine issues nothing again (the one
@@ -133,7 +134,7 @@ taxonomy, executors that declare their capabilities, and a process boundary for 
    `verdict`, cannot-verify), never a pass. Vendor exit codes carry no meaning to the engine.
 5. **A describe handshake, validated in two phases.** `describe` returns an integer protocol
    version (bumped only on a breaking change), roles, capabilities (`poll`, `cancel`,
-   `streams_progress`, `resumable`), a JSON Schema for the settings, credential names, egress
+   `streams_progress`, `resumable`, `signals`), a JSON Schema for the settings, credential names, egress
    hosts, the config-directory variable, the flags that disable repo-local policy sources, and
    the policy enforcement level. Unknown fields are ignored on both sides; a field is never
    renamed, retyped or removed within a version. *At law load* the `executors:` section is
@@ -158,7 +159,8 @@ taxonomy, executors that declare their capabilities, and a process boundary for 
    and the mirror interface (decision 2) has no cancel, so a cancel case could be driven neither
    through `Executor` nor in process. The operation is added by the first change whose engine
    path prefers a cooperative stop to a kill. The conformance kit kept twelve cases (thirteen since
-   the re-poll case of decision 2's 2026-11-13 amendment); an
+   the re-poll case of decision 2's 2026-11-13 amendment, fourteen since the quota-hold case,
+   fifteen since the signal case); an
    undeclared role took the place of `cancel`: the kit requests a role the `describe` does not
    list, and the case passes when the candidate writes no `completed` result for it.
 6. **Policy is abstract, compiled by the executor, verified by the factory.** The request

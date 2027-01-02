@@ -43,7 +43,9 @@ public final class AdvisoryNoteText {
         var note = new StringBuilder()
                 .append("**Advisory decision ")
                 .append(number)
-                .append("** — decided by the arbiter; the stage continues without waiting.\n\n")
+                .append("** — decided by the arbiter; ")
+                .append(consequence(decision))
+                .append(".\n\n")
                 .append("- Author: ")
                 .append(field(decision.author()))
                 .append("\n- Stage: ")
@@ -66,6 +68,17 @@ public final class AdvisoryNoteText {
                 .append(number)
                 .append("\n```\n")
                 .toString();
+    }
+
+    /**
+     * What follows the decision: the stage continues, or, for an option of the pipeline's law, the
+     * signal it gives. Whether the task moved or a limit refused the move is not said here: the park
+     * comment of a refused one says it (FR9 of add-signal-transitions).
+     */
+    private static String consequence(Decision decision) {
+        return decision.signal()
+                .map(signal -> "it gives the signal " + field(signal.name()) + " of the pipeline's law")
+                .orElse("the stage continues without waiting");
     }
 
     private static String field(@Nullable String value) {

@@ -128,7 +128,7 @@ class GithubActionsExecutorSpec extends Specification {
 
         where:
         why | request || reason
-        'another role' | GithubActionsRig.request(Role.TRANSFORM, RoleInputs.transform('do it')) || 'answers verdict runs only, and was asked for a transform run'
+        'another role' | GithubActionsRig.request(Role.TRANSFORM, RoleInputs.transform('do it', [])) || 'answers verdict runs only, and was asked for a transform run'
         'settings' | GithubActionsRig.verdict([workflow: 'ci.yml']) || 'takes no settings, and was given 1'
     }
 

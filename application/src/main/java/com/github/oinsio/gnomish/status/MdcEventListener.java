@@ -74,6 +74,12 @@ public final class MdcEventListener implements EngineEventListener {
             case EngineEvent.ArbiterConsulted ignored -> {
                 // The asking round's AttemptStarted already put its key; a consult moves nothing.
             }
+            case EngineEvent.TransitionTaken ignored -> {
+                // The target stage's first AttemptStarted puts its key; the line spells the task itself.
+            }
+            case EngineEvent.TransitionRefused ignored -> {
+                // A refusal holds the position; the keys stand.
+            }
             case EngineEvent.TaskFinished ignored -> clearAttemptScope();
         }
     }

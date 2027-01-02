@@ -13,13 +13,14 @@ import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
  * pickups. Nothing is recorded and no decision is spent while it is held, a held pickup moves nothing, and
  * the third pickup's consult decides the same round 0. In a box the asking round closed verifiable with its
  * question in the snapshot (D13), so the pickups after the first raise it from there with no second run of
- * the program; on the host the round's answer path lies in its scratch area, and the asking round is run
- * again at each pickup.
+ * the program; on the host a round that asked takes no snapshot, so the asking round is run again at each
+ * pickup, and the answer file the held round left uncommitted in the envelope is salvaged first, as any
+ * leftover of a dead round is (design D22 of add-signal-transitions).
  */
 class ProviderHoldConsultResumeSpec extends ProviderHoldResumeSpecBase {
 
     // Scenario: pipeline/stage-engine / A consult on a quota hold spends no decision budget
-    def "NFR-R3: a consult held on its answer spends no decision, a held pickup moves nothing, and the next asks the same round again (host)"() {
+    def "NFR-R3: a consult held on its answer spends no decision, a held pickup records nothing, and the next asks the same round again (host)"() {
         given:
         script([
             asking(),
@@ -30,15 +31,20 @@ class ProviderHoldConsultResumeSpec extends ProviderHoldResumeSpecBase {
 
         when: 'two pickups under the hold'
         held('host', 'box-a', null)
-        def frozen = branch()
+        def frozen = tip()
         def state = stateFile()
         held('host', 'box-b', recognise('host'))
 
-        then: 'nothing is recorded, no decision spent, nothing moved'
+        then: 'nothing is recorded, no decision spent'
         stateAt(REGISTER).attempts().isEmpty()
         stateAt(REGISTER).consultsUsed() == 0
         stateFile() == state
-        branch() == frozen
+
+        and: 'the branch gained the salvage of the first held round, which holds its answer file and nothing else'
+        subjectsSince(frozen) == ['gnomish: salvage']
+        gitOutput(clone, 'diff', '--name-only', frozen, tip()).readLines() == [
+            ".gnomish-task/decisions/build-a0-${frozen}.json".toString()
+        ]
 
         when: 'the pickup after the hold ended'
         scenario = 'arbiter-select-first'

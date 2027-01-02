@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.EscalationKind
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -146,7 +147,7 @@ class LoggingEventListenerOutcomeSpec extends Specification {
         where:
         report || word
         new EscalationReport.AttemptsExhausted(3) || 'attemptsExhausted'
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), []) || 'decisionNeeded'
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([])) || 'decisionNeeded'
         new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('external:ci')),
                 UntrustedText.subprocess('down'), UntrustedText.subprocess('')) || 'cannotVerify'
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('legacy'))) || 'pipelineMismatch'
@@ -161,7 +162,7 @@ class LoggingEventListenerOutcomeSpec extends Specification {
         def question = UntrustedText.agent('Keep the legacy API? ' + 'x' * 2000)
 
         when:
-        def events = logged(escalated(new EscalationReport.DecisionNeeded(question, [])))
+        def events = logged(escalated(new EscalationReport.DecisionNeeded(question, ConsultOptions.ofGnome([]))))
 
         then:
         events.size() == 2
@@ -177,7 +178,7 @@ class LoggingEventListenerOutcomeSpec extends Specification {
     def "FR9: a hostile question stays one line with its controls neutralized"() {
         when:
         def events = logged(escalated(new EscalationReport.DecisionNeeded(
-                        UntrustedText.agent('Ship it?\n2026-01-01 ERROR forged\u001b[31m red'), [])))
+                        UntrustedText.agent('Ship it?\n2026-01-01 ERROR forged\u001b[31m red'), ConsultOptions.ofGnome([]))))
 
         then:
         events.size() == 2

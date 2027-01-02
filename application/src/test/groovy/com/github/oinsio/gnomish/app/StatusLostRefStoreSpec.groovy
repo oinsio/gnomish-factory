@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -37,7 +38,7 @@ class StatusLostRefStoreSpec extends Specification implements SeededCloneFixture
         RefTables.loseList(cloneDir.resolve('.git'))
 
         when:
-        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console).run(args)
+        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console, TrackerValidatorStub.plainSource()).run(args)
 
         then: 'nothing is printed, "no tasks found" included'
         console.printed == []

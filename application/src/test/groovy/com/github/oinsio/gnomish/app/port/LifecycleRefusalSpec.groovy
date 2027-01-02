@@ -8,7 +8,9 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.RunRefusal
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskRun
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -32,7 +34,7 @@ class LifecycleRefusalSpec extends Specification {
 
     def "FR14: #refusal is thrown as a resumed-write refusal with the message #message"() {
         when:
-        def refused = LifecycleRefusal.of(TASK, run(outcome), refusal, new RunCommand.ReturnWithReply(REPLY))
+        def refused = LifecycleRefusal.of(TASK, run(outcome), refusal, Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
 
         then:
         refused instanceof ResumedWriteRefusedException

@@ -115,7 +115,7 @@ exit 1''')
         then:
         def finding = new Finding('reported on green', 'src/A.java:3', null)
         answerOf(outcome) == new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(answered, finding)
+            new VerdictAnswer.Result(answered, finding, Optional.empty())
         ], null)
         derived(outcome) == expected
 
@@ -156,7 +156,7 @@ exit 0''')
         then:
         def finding = new Finding('reported on green', 'src/A.java:3', null)
         answerOf(outcome) == new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, finding)
+            new VerdictAnswer.Result(ResultLevel.ERROR, finding, Optional.empty())
         ], null)
         derived(outcome) == new Verdict.Fail([finding])
     }

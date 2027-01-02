@@ -178,7 +178,8 @@ class RemoteBuiltInConformanceSpec extends Specification {
             KitCase.TRANSFORM,
             KitCase.DECISION,
             KitCase.MALFORMED_ANSWER,
-            KitCase.QUOTA_HOLD
+            KitCase.QUOTA_HOLD,
+            KitCase.SIGNAL
         ]) as Set
 
         and: 'the pending start was polled once to its verdict, with no wait before the first poll'

@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -52,7 +53,7 @@ class ProgramContinuationKeySpec extends Specification {
                     new Decision('a', 'build', 'operator', Instant.EPOCH, DecisionScope.TASK)
                 ])
         def next = ProgramRequests.of(
-                new StageExecutor.Request(answered, ProgramFixtures.stage(), new DirectoryWorkspace(Path.of('.')), 1, []),
+                new StageExecutor.Request(answered, ProgramFixtures.stage(), new DirectoryWorkspace(Path.of('.')), 1, [], new EntryExplanation.NoReason()),
                 new ExecutorPromptBuilder(PipelineLaw.ofContent(['instructions.md': 'build it\n'])), ProgramFixtures.declaration(['unused']),
                 ProgramBounds.DEFAULTS)
 

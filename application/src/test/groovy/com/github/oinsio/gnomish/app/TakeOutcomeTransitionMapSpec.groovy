@@ -65,7 +65,7 @@ class TakeOutcomeTransitionMapSpec extends Specification {
         where:
         report || reason
         new EscalationReport.AttemptsExhausted(3) || ParkReason.ESCALATION
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('proceed?'), [UntrustedText.agent('yes')]) || ParkReason.ESCALATION
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('proceed?'), ConsultOptions.ofGnome([UntrustedText.agent('yes')])) || ParkReason.ESCALATION
         // FR7 of define-executor-contract: a reached bound is resumed by the human's return
         new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 1000')) || ParkReason.ESCALATION
         new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('tests')),

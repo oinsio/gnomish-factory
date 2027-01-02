@@ -22,7 +22,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * What a {@code completed} contract result becomes for the role it was requested in (design D18 of
  * migrate-verify-to-executor-contract; FR3, FR6 of define-executor-contract), one part of {@link
- * ProgramResultMapping}. A {@code transform} round takes no answer or a decision request; a {@code
+ * ProgramResultMapping}. A {@code transform} round takes no answer, a decision request or a
+ * signal, whose name crosses as the executor's text for the engine to ask the law about; a {@code
  * verdict} round takes a verdict, which crosses as an {@link ExecutionResult.VerdictReply} — each
  * SARIF result and the run URL read by the one {@link SarifResultReading} (design D23) — and a malformed verdict answer as a {@link
  * VerdictAnswer.Malformed} reply, which the derivation resolves as cannot-verify. A malformed answer
@@ -34,9 +35,13 @@ import org.jspecify.annotations.Nullable;
  * before the mapping (design D22, human decision 2026-11-12), so the two cannot disagree.
  *
  * <p>Implements FR3, FR6 of define-executor-contract; FR1, FR5, FR6, FR19 of
- * migrate-verify-to-executor-contract; FR17 of add-subscription-limit-gate.
+ * migrate-verify-to-executor-contract; FR17 of add-subscription-limit-gate; FR5 of
+ * add-signal-transitions.
  */
 final class ProgramCompletedAnswer {
+
+    private static final String OTHER_KIND_FOR_VERDICT = "an answer of a kind a verdict run does not take";
+    private static final String OTHER_KIND_FOR_TRANSFORM = "an answer of a kind a transform run does not take";
 
     private ProgramCompletedAnswer() {}
 
@@ -53,17 +58,28 @@ final class ProgramCompletedAnswer {
         if (why != null) {
             return refused(executor, why, usage, trace, denials);
         }
-        if (reading instanceof AnswerReading.Parsed(Answer.Verdict answer)) {
-            return reply(
-                    new VerdictAnswer.Sarif(results(answer), SarifResultReading.runUrl(answer)), usage, trace, denials);
-        }
-        if (reading instanceof AnswerReading.Malformed(var reason)) {
-            return reply(new VerdictAnswer.Malformed(reason), usage, trace, denials);
-        }
-        if (reading instanceof AnswerReading.Parsed(Answer.DecisionRequest request)) {
-            return ExecutionResult.decisionNeeded(request.question(), request.options(), usage, trace, denials);
-        }
-        return ExecutionResult.completed(usage, trace, denials);
+        return switch (reading) {
+            case null -> ExecutionResult.completed(usage, trace, denials);
+            case AnswerReading.Malformed(var reason) ->
+                completed(new ExecutionResult.VerdictReply(new VerdictAnswer.Malformed(reason)), usage, trace, denials);
+            case AnswerReading.Parsed(Answer.Verdict answer) ->
+                completed(
+                        new ExecutionResult.VerdictReply(
+                                new VerdictAnswer.Sarif(results(answer.runs()), SarifResultReading.runUrl(answer))),
+                        usage,
+                        trace,
+                        denials);
+            case AnswerReading.Parsed(Answer.DecisionRequest request) ->
+                ExecutionResult.decisionNeeded(request.question(), request.options(), usage, trace, denials);
+            case AnswerReading.Parsed(Answer.Signal signal) ->
+                completed(
+                        new ExecutionResult.SignalReply(signal.name(), results(signal.findings())),
+                        usage,
+                        trace,
+                        denials);
+            case AnswerReading.Parsed(Answer.Select ignored) ->
+                throw new IllegalStateException("no " + role.wire() + " run takes a choice, so it was refused above");
+        };
     }
 
     /** The contract's one reading of the result's answer, or {@code null} when it gave none. */
@@ -72,56 +88,72 @@ final class ProgramCompletedAnswer {
     }
 
     /**
-     * The decision request a {@code completed} result asks, as the round's answer file states it (design
-     * D13 of add-subscription-limit-gate): the request its answer reads as, restated without the
-     * continuation key no reader takes, so an agent round's document is the one its result already
-     * carries ({@code AnswerOutcome.keyless}) and a program's states the same question and options; or
-     * {@code null} when the result is not completed or its answer is absent or no decision request.
+     * The answer of a {@code completed} result a pickup of the round's snapshot must find, as the
+     * round's answer file states it (design D13 of add-subscription-limit-gate; FR5, NFR-R1 of
+     * add-signal-transitions). A decision request is restated without the continuation key no reader
+     * takes, so an agent round's document is the one its result already carries ({@code
+     * AnswerOutcome.keyless}) and a program's states the same question and options. A signal is stated
+     * as the contract writes it. Any other result has none and gives {@code null}: it is not completed,
+     * or its answer is absent, malformed or of another kind.
      */
-    static @Nullable JsonNode askedOf(ExecutorResult result) {
-        if (result.status() == Status.COMPLETED
-                && readingOf(result) instanceof AnswerReading.Parsed(Answer.DecisionRequest asked)) {
-            return ExecutorContractJson.answerTree(new Answer.DecisionRequest(asked.question(), asked.options(), null));
+    static @Nullable JsonNode answerFileOf(ExecutorResult result) {
+        if (result.status() != Status.COMPLETED) {
+            return null;
         }
-        return null;
+        return switch (readingOf(result)) {
+            case null -> null;
+            case AnswerReading.Malformed ignored -> null;
+            case AnswerReading.Parsed(Answer.DecisionRequest asked) ->
+                ExecutorContractJson.answerTree(new Answer.DecisionRequest(asked.question(), asked.options(), null));
+            case AnswerReading.Parsed(Answer.Signal signal) -> ExecutorContractJson.answerTree(signal);
+            case AnswerReading.Parsed(Answer.Verdict ignored) -> null;
+            case AnswerReading.Parsed(Answer.Select ignored) -> null;
+        };
     }
 
     /**
      * Why a completed result is refused for its role, or {@code null} when the role takes its answer:
      * a verdict round takes a verdict or a malformed verdict answer and nothing else, a transform round
-     * no answer or a decision request (FR6: a refused answer is never a pass).
+     * no answer, a decision request or a signal (FR6: a refused answer is never a pass).
      */
     static @Nullable String refusal(Role role, ExecutorResult result) {
         return refusal(role, readingOf(result));
     }
 
     private static @Nullable String refusal(Role role, @Nullable AnswerReading reading) {
-        if (role == Role.VERDICT) {
-            if (reading == null) {
-                return "no answer";
-            }
-            return reading instanceof AnswerReading.Parsed(Answer.Verdict ignored)
-                            || reading instanceof AnswerReading.Malformed
-                    ? null
-                    : "an answer of a kind a verdict run does not take";
-        }
-        if (reading == null || reading instanceof AnswerReading.Parsed(Answer.DecisionRequest ignored)) {
-            return null;
-        }
-        return reading instanceof AnswerReading.Malformed(var reason)
-                ? "a malformed answer: " + reason.excerpt(512)
-                : "an answer of a kind a transform run does not take";
+        return role == Role.VERDICT ? verdictRefusal(reading) : transformRefusal(reading);
     }
 
-    private static ExecutionResult reply(
-            VerdictAnswer answer, ExecutorUsage usage, ToolTrace trace, List<Denial> denials) {
-        return new ExecutionResult(
-                new ExecutionResult.Completed(), new ExecutionResult.VerdictReply(answer), usage, trace, denials);
+    private static @Nullable String verdictRefusal(@Nullable AnswerReading reading) {
+        return switch (reading) {
+            case null -> "no answer";
+            case AnswerReading.Malformed ignored -> null;
+            case AnswerReading.Parsed(Answer.Verdict ignored) -> null;
+            case AnswerReading.Parsed(Answer.Select ignored) -> OTHER_KIND_FOR_VERDICT;
+            case AnswerReading.Parsed(Answer.DecisionRequest ignored) -> OTHER_KIND_FOR_VERDICT;
+            case AnswerReading.Parsed(Answer.Signal ignored) -> OTHER_KIND_FOR_VERDICT;
+        };
     }
 
-    private static List<VerdictAnswer.Result> results(Answer.Verdict verdict) {
+    private static @Nullable String transformRefusal(@Nullable AnswerReading reading) {
+        return switch (reading) {
+            case null -> null;
+            case AnswerReading.Malformed(var reason) -> "a malformed answer: " + reason.excerpt(512);
+            case AnswerReading.Parsed(Answer.DecisionRequest ignored) -> null;
+            case AnswerReading.Parsed(Answer.Signal ignored) -> null;
+            case AnswerReading.Parsed(Answer.Verdict ignored) -> OTHER_KIND_FOR_TRANSFORM;
+            case AnswerReading.Parsed(Answer.Select ignored) -> OTHER_KIND_FOR_TRANSFORM;
+        };
+    }
+
+    private static ExecutionResult completed(
+            ExecutionResult.Answer answer, ExecutorUsage usage, ToolTrace trace, List<Denial> denials) {
+        return new ExecutionResult(new ExecutionResult.Completed(), answer, usage, trace, denials);
+    }
+
+    private static List<VerdictAnswer.Result> results(List<SarifRun> runs) {
         List<VerdictAnswer.Result> results = new ArrayList<>();
-        for (SarifRun run : verdict.runs()) {
+        for (SarifRun run : runs) {
             run.results().forEach(result -> results.add(SarifResultReading.toDomain(result)));
         }
         return results;

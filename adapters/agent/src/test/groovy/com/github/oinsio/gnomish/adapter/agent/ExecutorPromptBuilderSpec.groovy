@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -212,6 +213,6 @@ class ExecutorPromptBuilderSpec extends Specification {
 
     private StageExecutor.Request requestFor(StageDefinition stage, int attempt, List feedback) {
         def context = new TaskContext('task-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker(''), [])
-        new StageExecutor.Request(context, stage, new DirectoryWorkspace(workspaceRoot), attempt, feedback)
+        new StageExecutor.Request(context, stage, new DirectoryWorkspace(workspaceRoot), attempt, feedback, new EntryExplanation.NoReason())
     }
 }

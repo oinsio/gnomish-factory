@@ -22,9 +22,10 @@ import com.github.oinsio.gnomish.testfixtures.standin.StandIn
  * assembles ({@link PendingRoundResumeSpecBase}), each instance dying at the round's record (K5): in a
  * daemon-free box the registered snapshot carries the verifiable subject and the request, and the
  * pickup raises the live round's question from it with no second run of the program; a round with no
- * question leaves no file there. On the host the round's answer path lies in its scratch area: the
- * branch carries no answer file, and the pickup runs the asking round again (D13, "no branch is taken on
- * the mode").
+ * question leaves no file there. On the host the round's answer path is the same path in the worktree
+ * (design D22 of add-signal-transitions), but a round that asked takes no snapshot there: a kill before
+ * its round commit leaves the file uncommitted, and the pickup salvages it and runs the asking round
+ * again under a token of its own (D13, "no branch is taken on the mode").
  */
 class ProgramRoundAnswerFileSpec extends PendingRoundResumeSpecBase {
 
@@ -121,8 +122,9 @@ class ProgramRoundAnswerFileSpec extends PendingRoundResumeSpecBase {
         !gitOutput(clone, 'ls-tree', '--name-only', '-r', REGISTER).readLines().contains(answerPath(pending.token()))
     }
 
-    // FR17, D13: on the host the write lands in the round's scratch area; the asking round is run again
-    def "FR17: on the host a program round that asks commits no answer file, and the pickup runs it again"() {
+    // FR17, D13; design D22 of add-signal-transitions: on the host an asking round registers no snapshot,
+    //     so its answer file is no answer of a later round, and the asking round is run again
+    def "FR17: on the host a program round that asks takes no snapshot, and the pickup runs it again under a new token"() {
         given:
         script([asked(), asked()])
 
@@ -132,10 +134,13 @@ class ProgramRoundAnswerFileSpec extends PendingRoundResumeSpecBase {
 
         then: 'the live round raised its question; nothing at the register names an interrupted verification'
         live.question().contains('Which build tool?')
+        gitOutput(clone, 'rev-parse', REGISTER) == created
+        hostWorkingCopy().resolve(answerPath(RoundToken.of(created))).toFile().exists()
         recognise('host') == null
-        gitOutput(clone, 'ls-tree', '--name-only', '-r', REGISTER).readLines().every {
-            !it.startsWith(EnvelopePaths.DECISIONS_DIR)
-        }
+
+        and: 'what the pickup salvaged moved the tip, so the old file is named by a token no later round opens on'
+        gitOutput(clone, 'rev-parse', REGISTER) != created
+        gitOutput(clone, 'ls-tree', '--name-only', '-r', REGISTER).readLines().contains(answerPath(RoundToken.of(created)))
 
         when: 'the pickup'
         instance('host', new RecordingEventListener(), recognise('host'), 'box-b', new Kill(port: { StageExecutor port ->

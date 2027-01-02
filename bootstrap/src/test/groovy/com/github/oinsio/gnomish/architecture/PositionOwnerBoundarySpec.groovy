@@ -18,6 +18,16 @@ import spock.lang.Specification
  *       second answer.
  * </ul>
  *
+ * <p>Design D16, D21 of add-signal-transitions add a fourth: the transition limits. The limits of a
+ * law are resolved and compared under {@code domain/engine} ({@code Advancement} judges a
+ * transition, {@code TransitionStanding} answers a report), declared under {@code domain/pipeline}
+ * and read from the configuration by the pipeline loader. A {@code transitionLimits(} or {@code
+ * ruleLimitFor(} anywhere else is a second reader of a count against its limit.
+ *
+ * <p>And a fifth: where an approval leads. {@code Advancement.afterApproval} answers it, the pending
+ * signal's target or the stage's exit. {@code Advancement.afterGate} knows the exit alone, so a caller
+ * of it outside {@code Advancement} would pass a gate and drop the signal it holds.
+ *
  * <p>D12 names {@code VisitRecordBoundarySpec} for the exhaustion ban; tasks.md 6.6 puts it here,
  * beside the other two, and {@code VisitRecordBoundarySpec}'s javadoc points here. Each is a
  * whole-tree question, so it lives in {@code :bootstrap}, the one module that sees every layer.
@@ -52,13 +62,23 @@ class PositionOwnerBoundarySpec extends Specification {
     private static final String TASK_STATE =
     'domain/src/main/java/com/github/oinsio/gnomish/domain/engine/TaskState.java'
 
+    private static final String TRANSITION_STANDING =
+    'domain/src/main/java/com/github/oinsio/gnomish/domain/engine/TransitionStanding.java'
+
     private static final String STATE_MAPPER =
     'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/state/StateJsonMapper.java'
 
     /** The files allowed to construct a {@code Position}, each with why. */
     private static final Map<String, String> CONSTRUCTORS = [
-        (ADVANCEMENT): 'the owner: start, positionAfter, afterGate',
+        (ADVANCEMENT): 'the owner: start, positionAfter, afterGate, positionOn, afterApproval',
         (STATE_MAPPER): 'the wire reader: a recorded position back into its variant',
+    ]
+
+    /** The directories whose files may spell the transition limits, each with why. */
+    private static final Map<String, String> LIMIT_READERS = [
+        'domain/src/main/java/com/github/oinsio/gnomish/domain/engine/': 'the owners: Advancement and TransitionStanding',
+        'domain/src/main/java/com/github/oinsio/gnomish/domain/pipeline/': 'the declaration of the limits',
+        'adapters/src/main/java/com/github/oinsio/gnomish/adapter/pipeline/': 'the loader: config.yaml into the limits',
     ]
 
     private static final String POSITION_FQN = 'com\\.github\\.oinsio\\.gnomish\\.domain\\.engine\\.Position'
@@ -86,7 +106,7 @@ class PositionOwnerBoundarySpec extends Specification {
 
         and: 'TaskState takes its positions from Advancement'
         code[TASK_STATE].contains('Advancement.positionAfter(')
-        code[TASK_STATE].contains('Advancement.afterGate(')
+        code[TASK_STATE].contains('Advancement.afterApproval(')
         code[TASK_STATE].contains('Advancement.start(')
     }
 
@@ -116,6 +136,44 @@ class PositionOwnerBoundarySpec extends Specification {
         offenders(code) { path, text ->
             comparesAttemptsUsed(text)
         } == [TASK_STATE]
+    }
+
+    // D16, D21 of add-signal-transitions: a report takes a limit from TransitionStanding, never from the law.
+    def "D16: the transition limits are spelled only under the engine, the pipeline model and the pipeline loader"() {
+        given:
+        def spelling = offenders(productionCode()) { path, text ->
+            readsTransitionLimits(text)
+        }
+
+        expect: 'no file outside the three directories spells them'
+        spelling.findAll { path ->
+            LIMIT_READERS.keySet().every { !path.startsWith(it) }
+        } == []
+
+        and: 'each of the three directories holds a file that does'
+        LIMIT_READERS.keySet().findAll { directory ->
+            !spelling.any { it.startsWith(directory) }
+        }.isEmpty()
+
+        and: 'the two owners are among them'
+        spelling.containsAll([
+            ADVANCEMENT,
+            TRANSITION_STANDING
+        ])
+    }
+
+    // D16, D21 of add-signal-transitions: the exit of a gate is half an answer, asked only by the owner of the whole.
+    def "D16: afterGate has no caller outside Advancement"() {
+        given:
+        def code = productionCode()
+
+        expect: 'the scan reached the owner'
+        code.containsKey(ADVANCEMENT)
+
+        and: 'the owner calls it and no other file does'
+        offenders(code) { path, text ->
+            asksAfterGate(text)
+        } == [ADVANCEMENT]
     }
 
     // The detectors are the gate: over the real tree they fire only on the allowlist, so nothing
@@ -188,6 +246,39 @@ class PositionOwnerBoundarySpec extends Specification {
         'a commented-out comparison' | '// if (state.attemptsUsed() >= limit) {' || false
     }
 
+    def "the transition-limit detector: #shape"() {
+        expect:
+        readsTransitionLimits(RepoSourceTree.stripComments(source)) == detected
+
+        where:
+        shape | source || detected
+        'the limits of a law' | 'int max = definition.transitionLimits().taskLimit();' || true
+        'the limit of a rule' | 'int max = limits.ruleLimitFor(rule);' || true
+        'wrapped by the formatter' | 'int max = definition\n        .transitionLimits ()\n        .taskLimit();' || true
+        'a reference to the accessor' | 'law.map(PipelineDefinition::transitionLimits)' || true
+        'a reference to the rule limit' | 'rules.map(limits::ruleLimitFor)' || true
+        'the standing' | 'int max = TransitionStanding.of(state, law).taskLimit();' || false
+        'the attempt limit' | 'int max = stage.limits().attemptLimit();' || false
+        'a javadoc link' | '/** {@link PipelineDefinition#transitionLimits()} */' || false
+        'a string literal' | 'log("transitionLimits(");' || false
+    }
+
+    def "the gate-exit detector: #shape"() {
+        expect:
+        asksAfterGate(RepoSourceTree.stripComments(source)) == detected
+
+        where:
+        shape | source || detected
+        'the old call of an approval' | 'var next = Advancement.afterGate(definition, stage);' || true
+        'statically imported' | 'return afterGate(definition, stage);' || true
+        'wrapped by the formatter' | 'var next = Advancement\n        .afterGate (\n        definition, stage);' || true
+        'a reference to it' | 'BiFunction<D, S, Position> exit = Advancement::afterGate;' || true
+        'the owner of the whole answer' | 'switch (Advancement.afterApproval(definition, gate, pending)) {' || false
+        'a longer name' | 'resumeAfterGate(order);' || false
+        'a javadoc link' | '/** {@link Advancement#afterGate(PipelineDefinition, StageDefinition)} */' || false
+        'a string literal' | 'log("afterGate(");' || false
+    }
+
     /** Every production Java source outside {@code :test-fixtures}, by relative path, comments stripped. */
     private static Map<String, String> productionCode() {
         def sources = RepoSourceTree.productionSources {
@@ -240,6 +331,19 @@ class PositionOwnerBoundarySpec extends Specification {
         def text = blankLiterals(code)
         text =~ /\battemptsUsed\b(?:\s*\(\s*\))?\s*${COMPARISON}/ ||
                 text =~ /${COMPARISON}\s*(?:[\w$]+\s*(?:\(\s*\))?\s*\.\s*)*attemptsUsed\b/
+    }
+
+    /** Whether the code calls or references {@code transitionLimits} or {@code ruleLimitFor}. */
+    private static boolean readsTransitionLimits(String code) {
+        def text = blankLiterals(code)
+        text =~ /\b(?:transitionLimits|ruleLimitFor)\s*\(/ ||
+                text =~ /::\s*(?:transitionLimits|ruleLimitFor)\b/
+    }
+
+    /** Whether the code calls, declares or references {@code afterGate}. */
+    private static boolean asksAfterGate(String code) {
+        def text = blankLiterals(code)
+        text =~ /\bafterGate\s*\(/ || text =~ /::\s*afterGate\b/
     }
 
     /** The code with every string literal's content emptied, so a quoted pattern is not code. */

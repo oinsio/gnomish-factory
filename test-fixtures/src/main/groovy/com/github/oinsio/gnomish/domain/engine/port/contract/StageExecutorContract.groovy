@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine.port.contract
 
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -52,7 +53,7 @@ abstract class StageExecutorContract extends Specification implements PortContra
     private static StageExecutor.Request sampleRequest() {
         new StageExecutor.Request(
                 new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                sampleStage(), new Workspace() {}, 0, [])
+                sampleStage(), new Workspace() {}, 0, [], new EntryExplanation.NoReason())
     }
 
     // FR14: execute returns a non-null ExecutionResult of the declared sealed type (FR1)

@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskRun;
  * and D12 of model-task-run-aggregate): a caller whose event can only be applied or refused, the
  * refusal already thrown by the writer through {@link LifecycleRefusal}, takes the run through
  * {@link #of}, and every other answer of {@link RunChange} is an internal fault. A caller that gives
- * {@link RunChange.StillAsked} a meaning of its own reads the answer itself.
+ * {@link RunChange.StillAsked} or {@link RunChange.Mismatched} a meaning of its own reads the answer itself.
  *
  * <p>Implements FR14 of model-task-run-aggregate.
  */
@@ -30,6 +30,7 @@ public final class AppliedRun {
             case RunChange.Applied(var run) -> run;
             case RunChange.Unchanged ignored -> throw new IllegalStateException(subject + " changed nothing");
             case RunChange.StillAsked ignored -> throw new IllegalStateException(subject + " is still asked");
+            case RunChange.Mismatched ignored -> throw new IllegalStateException(subject + " met a pipeline mismatch");
             case RunChange.Refused(var refusal) -> throw new IllegalStateException(subject + " was refused " + refusal);
         };
     }

@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.executorcontract.usagewire.RecordedProvenance
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -58,7 +59,7 @@ class StatusUsageEntriesSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def json = new ObjectMapper().readValue(mapper.serialize(StatusReport.build(context, state, null, null, [])), Map)
+        def json = new ObjectMapper().readValue(mapper.serialize(StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])), Map)
         def entries = json.currentStage.attempts[0].usage
 
         then: 'the executor entry carries its role, name, provenance, wall time, tools and models, no vote'
@@ -97,7 +98,7 @@ class StatusUsageEntriesSpec extends Specification {
         def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def vote = mapper.toDto(StatusReport.build(context, state, null, null, [])).currentStage().attempts()[0].usage()[1]
+        def vote = mapper.toDto(StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])).currentStage().attempts()[0].usage()[1]
 
         then:
         vote.provenance() == RecordedProvenance.ABSENT

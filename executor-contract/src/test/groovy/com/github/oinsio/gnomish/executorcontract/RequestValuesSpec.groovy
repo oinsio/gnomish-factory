@@ -26,15 +26,15 @@ class RequestValuesSpec extends Specification {
 
         where:
         role | inputs | accepted
-        Role.TRANSFORM | RoleInputs.verdict('c') | RoleInputs.transform('i')
-        Role.VERDICT | RoleInputs.transform('i') | RoleInputs.verdict('c')
+        Role.TRANSFORM | RoleInputs.verdict('c') | RoleInputs.transform('i', [])
+        Role.VERDICT | RoleInputs.transform('i', []) | RoleInputs.verdict('c')
         Role.DECISION | RoleInputs.decision('q', ['only']) | RoleInputs.decision('q', ['a', 'b'])
-        Role.DECISION | new RoleInputs(null, null, null, ['a', 'b'], []) | RoleInputs.decision('q', ['a', 'b'])
+        Role.DECISION | new RoleInputs(null, null, null, ['a', 'b'], [], []) | RoleInputs.decision('q', ['a', 'b'])
     }
 
     def "FR1: effect takes no inputs"() {
         expect:
-        WireSamples.request(Role.EFFECT, RoleInputs.none()).roleInputs() == new RoleInputs(null, null, null, [], [])
+        WireSamples.request(Role.EFFECT, RoleInputs.none()).roleInputs() == new RoleInputs(null, null, null, [], [], [])
     }
 
     def "FR1: a request naming an unknown role is refused"() {
@@ -63,7 +63,7 @@ class RequestValuesSpec extends Specification {
         'policy.path' | { new Policy.WriteExactly('') }
         'continuation.key' | { new Continuation(' ', 'r') }
         'pendingKey' | { new PendingKey('') }
-        'roleInputs.instructions' | { RoleInputs.transform(' ') }
+        'roleInputs.instructions' | { RoleInputs.transform(' ', []) }
         'roleInputs.criteria' | { RoleInputs.verdict(' ') }
         'roleInputs.question' | { RoleInputs.decision(' ', ['a', 'b']) }
         'roleInputs.options[]' | { RoleInputs.decision('q', ['a', ' ']) }

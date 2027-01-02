@@ -7,9 +7,11 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * every render and every wire mapper switches exhaustively. Each text is a carrier because the
  * recorded half is read back off a task branch some instance wrote (design D3, NG4 of
  * type-untrusted-text), and each is required non-blank: a report that names nothing tells the
- * operator nothing to fix.
+ * operator nothing to fix. A {@link RuleRef} needs neither: its signal passed the grammar of names,
+ * and every render mints its two words as branch text at the exit, as for a stopped transition.
  *
- * <p>Implements FR9, FR10 of add-stage-engine; FR13 of define-executor-contract.
+ * <p>Implements FR9, FR10 of add-stage-engine; FR13 of define-executor-contract; FR15 of
+ * add-signal-transitions.
  */
 public sealed interface MismatchCause {
 
@@ -42,6 +44,15 @@ public sealed interface MismatchCause {
             current = requireNonBlank(current, "MismatchCause.ExecutorVersion.current");
         }
     }
+
+    /**
+     * A signal the task recorded has no rule in the law any more (FR15 of add-signal-transitions):
+     * the law holds no rule for the stage and the signal, or its rule no longer allows the source
+     * that gave the signal ({@link RecordedRuleCheck}).
+     *
+     * @param rule the missing rule: the stage the signal was given at, and the signal; never null
+     */
+    record RuleGone(RuleRef rule) implements MismatchCause {}
 
     /**
      * Fails fast on a blank text; a static method, not inline, because PIT's record filter would

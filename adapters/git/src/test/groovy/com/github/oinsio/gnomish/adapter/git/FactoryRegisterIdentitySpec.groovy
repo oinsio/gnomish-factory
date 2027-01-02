@@ -18,9 +18,11 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -146,7 +148,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         where:
         name | command
         'approval' | new RunCommand.Approve(new Position.AwaitingApproval('implement'), PassPipelines.gated('implement'))
-        'decision' | new RunCommand.ReturnWithReply(new Decision('go', null, null, null, DecisionScope.TASK))
+        'decision' | Replies.returned(new Decision('go', null, null, null, DecisionScope.TASK), RuleFreeLaw.DEFINITION)
         'resumed' | new RunCommand.ReturnWithoutReply()
     }
 

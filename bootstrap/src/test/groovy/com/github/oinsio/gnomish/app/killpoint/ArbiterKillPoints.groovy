@@ -2,9 +2,11 @@ package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.*
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 
@@ -29,10 +31,10 @@ final class ArbiterKillPoints {
 
     static final Instant AT = Instant.parse('2026-12-07T09:00:00Z')
 
-    static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(UntrustedText.agent('keep the endpoint?'), [
+    static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(UntrustedText.agent('keep the endpoint?'), ConsultOptions.ofGnome([
         UntrustedText.agent('keep it'),
         UntrustedText.agent('remove it')
-    ])
+    ]))
 
     private ArbiterKillPoints() {}
 
@@ -134,12 +136,12 @@ final class ArbiterKillPoints {
     }
 
     private static void decidedStep(TakeKillPointWorld world, int index) {
-        def asking = asked(world.taskId, new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1')))
+        def asking = asked(world.taskId, new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1')))
         if (index == 1) {
             world.roundCommit(asking)
         } else if (index == 2) {
             def stop = asking.attempts().last().stop() as Stop.DecisionNeeded
-            world.store.apply(world.taskId, new RunCommand.ArbiterDecided(DecisionBuilder.consulted(STAGE, stop).get()))
+            world.store.apply(world.taskId, new RunCommand.ArbiterDecided(DecisionBuilder.consulted(STAGE, stop).get(), RuleFreeLaw.DEFINITION))
         }
     }
 

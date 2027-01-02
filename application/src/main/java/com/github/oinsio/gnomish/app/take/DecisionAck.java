@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.terminal.EffectObservation;
 import com.github.oinsio.gnomish.app.terminal.TerminalEffect;
 import com.github.oinsio.gnomish.app.terminal.TerminalEffectDrive;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -27,7 +28,11 @@ import org.slf4j.LoggerFactory;
  * opposite: a decision durable on the branch whose reply is still pending, which the next pickup
  * re-drives into the same upserted marker (FR12).
  *
- * <p>Implements FR10, FR12 of harden-task-branch-contract; FR12 of add-tracker-port.
+ * <p>An intent that recorded nothing owes no acknowledge: a reply at a gate the law cannot open stays
+ * pending in the tracker, and the next return collects it (design D25 of add-signal-transitions).
+ *
+ * <p>Implements FR10, FR12 of harden-task-branch-contract; FR12 of add-tracker-port; FR11, FR15 of
+ * add-signal-transitions.
  */
 public final class DecisionAck implements TerminalEffect {
 
@@ -40,9 +45,10 @@ public final class DecisionAck implements TerminalEffect {
         /**
          * Commits the decision.
          *
-         * @return the task context that now includes it; never null
+         * @return what the write answered: only {@link RunChange.Applied} put the decision on the
+         *     branch; never null
          */
-        TaskContext append();
+        RunChange append();
     }
 
     /**
@@ -59,7 +65,8 @@ public final class DecisionAck implements TerminalEffect {
     private final TaskRef ref;
     private final UntrustedText decisionText;
     private final DecisionIntent intent;
-    private @Nullable TaskContext decided;
+    private @Nullable RunChange answer;
+    private boolean recorded;
 
     private DecisionAck(Tracker tracker, TaskRef ref, UntrustedText decisionText, DecisionIntent intent) {
         this.tracker = tracker;
@@ -70,19 +77,20 @@ public final class DecisionAck implements TerminalEffect {
 
     /**
      * Commits {@code decisionText} to the branch and acknowledges it on the tracker, in that order,
-     * returning the context the resumed run continues from.
+     * returning the answer of the write. An answer that recorded nothing is acknowledged nowhere.
      *
      * @param tracker the tracker port the acknowledge is posted through; never null
      * @param ref the task's tracker identity; never null
      * @param decisionText the human's reply, as posted; never blank
      * @param intent commits the decision to the branch; never null
-     * @return the task context including the decision; never null
+     * @return the answer of the write; an {@link RunChange.Applied} one holds the run the resumed run
+     *     continues from; never null
      */
-    public static TaskContext appendThenAcknowledge(
+    public static RunChange appendThenAcknowledge(
             Tracker tracker, TaskRef ref, String decisionText, DecisionIntent intent) {
         var ack = new DecisionAck(tracker, ref, UntrustedText.tracker(decisionText), intent);
         TerminalEffectDrive.deliverFresh(ack);
-        return ack.decidedContext();
+        return ack.answerOfTheWrite();
     }
 
     /**
@@ -92,12 +100,11 @@ public final class DecisionAck implements TerminalEffect {
      *
      * @param tracker the tracker port the acknowledge is posted through; never null
      * @param ref the task's tracker identity; never null
-     * @param decided the branch's own context, decision included; never null
-     * @param decisionText the recorded decision to acknowledge; never blank
+     * @param decisionText the decision the branch records, to acknowledge; never blank
      */
-    public static void redriveAcknowledge(Tracker tracker, TaskRef ref, TaskContext decided, String decisionText) {
+    public static void redriveAcknowledge(Tracker tracker, TaskRef ref, String decisionText) {
         var ack = new DecisionAck(tracker, ref, UntrustedText.tracker(decisionText), ALREADY_COMMITTED);
-        ack.decided = decided;
+        ack.recorded = true;
         TerminalEffectDrive.redeliver(ack);
     }
 
@@ -119,7 +126,9 @@ public final class DecisionAck implements TerminalEffect {
 
     @Override
     public void recordIntent() {
-        decided = intent.append();
+        RunChange change = intent.append();
+        answer = change;
+        recorded = change instanceof RunChange.Applied;
     }
 
     /**
@@ -152,6 +161,14 @@ public final class DecisionAck implements TerminalEffect {
     @DoNotMutate
     @Override
     public boolean deliver() {
+        acknowledgeRecorded();
+        return true;
+    }
+
+    private void acknowledgeRecorded() {
+        if (!recorded) {
+            return;
+        }
         // The reply is the human's own words, read back off the tracker and echoed to it: the
         // write is where the plane is known, so the exit sits here (design D7 of
         // type-untrusted-text) — stripped and mention-escaped, so a reply quoting @team never pings
@@ -161,7 +178,6 @@ public final class DecisionAck implements TerminalEffect {
         // block is the opposite — a person's own reply, quoted back to the person who wrote it.
         // Labeling it machine output would be the one thing about it that is untrue.
         tracker.acknowledgeDecision(ref, decisionText.forCommentInline());
-        return true;
     }
 
     @Override
@@ -170,11 +186,11 @@ public final class DecisionAck implements TerminalEffect {
         // re-drive updates it in place rather than adding a second one.
     }
 
-    private TaskContext decidedContext() {
-        TaskContext context = decided;
-        if (context == null) {
-            throw new IllegalStateException("the decision intent must produce the context it committed");
+    private RunChange answerOfTheWrite() {
+        RunChange change = answer;
+        if (change == null) {
+            throw new IllegalStateException("the decision intent must hand back what its write answered");
         }
-        return context;
+        return change;
     }
 }

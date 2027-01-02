@@ -10,10 +10,18 @@ import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType;
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
+import com.github.oinsio.gnomish.domain.pipeline.SignalGrammar;
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.StageExit;
+import com.github.oinsio.gnomish.domain.pipeline.TransitionRule;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,9 +36,14 @@ import org.jspecify.annotations.Nullable;
  * {@code command} type and the executor {@code command}); FR13 of extract-agent-round-runner (the
  * one block mapping, for a stage and a {@code judge} check); FR1 of add-decision-arbiter (the {@code
  * decisions:} section, whose block goes through the same mapping); FR9 of add-decision-arbiter (the
- * section's {@code scope}, parsed and judged here as its one owner).
+ * section's {@code scope}, parsed and judged here as its one owner); FR1, FR2, FR4, FR7 of
+ * add-signal-transitions (the {@code on:} rules and a rule's limit, the {@code exit:}, an input's
+ * {@code optional} flag).
  */
 final class StageDefinitionMapper {
+
+    /** The manifest key of a stage's exit. */
+    private static final String EXIT = "exit";
 
     private StageDefinitionMapper() {}
 
@@ -44,7 +57,9 @@ final class StageDefinitionMapper {
                     switch (input) {
                         case ArtifactInputDto.Source ignored -> new ArtifactInput.Source();
                         case ArtifactInputDto.Internal internal ->
-                            new ArtifactInput.Internal(PipelineMapper.orEmpty(internal.producerOutputId()));
+                            new ArtifactInput.Internal(
+                                    PipelineMapper.orEmpty(internal.producerOutputId()),
+                                    Boolean.TRUE.equals(internal.optional()));
                     });
         }
         return mapped;
@@ -59,6 +74,106 @@ final class StageDefinitionMapper {
             mapped.add(new ArtifactOutput(PipelineMapper.orEmpty(output.id())));
         }
         return mapped;
+    }
+
+    /**
+     * A stage's {@code on:} rules in declaration order (FR1 of add-signal-transitions). A rule's own
+     * {@code limit} below 1 is a located error at {@code on.<signal>.limit} (FR7); it is resolved
+     * against the configured rule limit by {@code TransitionLimits.ruleLimitFor}, never here. Total
+     * on a manifest the structural tier refused: a key with no rule and a key that is not a signal name
+     * ({@link #declaresMisnamedRule}) map to nothing, an unknown source word is dropped and an absent {@code goto} maps to blank, since those errors are
+     * already reported.
+     *
+     * @return the typed rules; empty when the stage declares none
+     */
+    static List<TransitionRule> mapTransitionRules(
+            String manifest, @Nullable Map<String, @Nullable TransitionRuleDto> on, List<ConfigError> errors) {
+        if (on == null) {
+            return List.of();
+        }
+        List<TransitionRule> rules = new ArrayList<>();
+        for (Map.Entry<String, @Nullable TransitionRuleDto> entry : on.entrySet()) {
+            TransitionRuleDto rule = entry.getValue();
+            if (rule == null) {
+                continue;
+            }
+            String signal = entry.getKey();
+            Integer limit = rule.limit();
+            if (limit != null && limit < 1) {
+                errors.add(new ConfigError(
+                        manifest, "on.%s.limit".formatted(signal), nonPositive("transition rule limit", limit)));
+            }
+            if (!SignalGrammar.admits(signal)) {
+                continue;
+            }
+            rules.add(new TransitionRule(
+                    new Signal(signal),
+                    PipelineMapper.orEmpty(rule.target()),
+                    mapSources(rule.by()),
+                    PipelineMapper.declared(limit),
+                    Optional.ofNullable(rule.option())));
+        }
+        return rules;
+    }
+
+    /**
+     * Whether {@code on} declares a rule under a key that is not a signal name. {@link
+     * #mapTransitionRules} leaves such a rule out, so the mapped stage lacks a transition its author
+     * wrote, and a model holding the stage must not be judged.
+     */
+    static boolean declaresMisnamedRule(@Nullable Map<String, @Nullable TransitionRuleDto> on) {
+        return on != null && !on.keySet().stream().allMatch(SignalGrammar::admits);
+    }
+
+    /** The message of a resolved transition limit below 1, naming which limit (FR7 of add-signal-transitions). */
+    static String nonPositive(String limit, int value) {
+        return "non-positive %s %d; the resolved limit must be at least 1".formatted(limit, value);
+    }
+
+    private static Set<SignalSource> mapSources(@Nullable List<String> by) {
+        Set<SignalSource> sources = EnumSet.noneOf(SignalSource.class);
+        if (by != null) {
+            for (String word : by) {
+                SignalSource.fromWire(word).ifPresent(sources::add);
+            }
+        }
+        return sources;
+    }
+
+    /**
+     * The exit of a main-line stage (FR2 of add-signal-transitions): always none, since its exit is
+     * the next stage of the main line; a declared {@code exit:} is a located error.
+     *
+     * @return empty, the main-line stage's declared exit
+     */
+    static Optional<StageExit> mainLineExit(
+            String manifest, String stage, @Nullable String exit, List<ConfigError> errors) {
+        if (exit != null) {
+            errors.add(new ConfigError(
+                    manifest,
+                    EXIT,
+                    "main-line stage '%s' declares an exit; its exit is the next stage of 'stages' or the end, so remove 'exit' or list the stage under 'side'"
+                            .formatted(stage)));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The exit of a side stage (FR2 of add-signal-transitions), through its one reader {@link
+     * StageExit#fromWire}; an absent or blank {@code exit:} is a located error.
+     *
+     * @return the declared exit; empty when the stage declares none (then reported)
+     */
+    static Optional<StageExit> sideExit(
+            String manifest, String stage, @Nullable String exit, List<ConfigError> errors) {
+        if (exit == null || exit.isBlank()) {
+            errors.add(new ConfigError(
+                    manifest,
+                    EXIT,
+                    "side stage '%s' declares no exit; declare 'exit: <stage>' or 'exit: end'".formatted(stage)));
+            return Optional.empty();
+        }
+        return Optional.of(StageExit.fromWire(exit));
     }
 
     /**

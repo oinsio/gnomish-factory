@@ -2,6 +2,8 @@ package com.github.oinsio.gnomish.adapter.git.state
 
 import com.fasterxml.jackson.databind.exc.InvalidTypeIdException
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -30,14 +32,14 @@ class StateConsultWireSpec extends Specification {
     private static final Instant STARTED_AT = Instant.parse('2026-10-07T09:00:00Z')
     private static final Instant AT = Instant.parse('2026-12-07T10:15:30.123Z')
     private static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(UntrustedText.branchDocument('Ship it?'),
-    [
+    ConsultOptions.ofGnome([
         UntrustedText.branchDocument('yes'),
         UntrustedText.branchDocument('no')
-    ])
+    ]))
 
     /** Each outcome kind with its texts, as the branch document carries them. */
     private static final Map<Class, RecordedConsult.Outcome> SAMPLES = [
-        (RecordedConsult.Decided) : new RecordedConsult.Decided(UntrustedText.branchDocument('yes'),
+        (RecordedConsult.Decided) : new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.branchDocument('yes')),
         UntrustedText.branchDocument('rule 2 says ship')),
         (RecordedConsult.CannotDecide) : new RecordedConsult.CannotDecide(UntrustedText.branchDocument('no rule covers it')),
         (RecordedConsult.CannotConsult): new RecordedConsult.CannotConsult(UntrustedText.branchDocument('environment: box not created')),
@@ -80,7 +82,7 @@ class StateConsultWireSpec extends Specification {
     def "a decided consult with no rationale survives the write and read"() {
         given:
         def state = stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT,
-                new RecordedConsult.Decided(UntrustedText.branchDocument('yes'), null), [])))
+                new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.branchDocument('yes')), null), [])))
 
         expect:
         read(write(state)) == state
@@ -149,14 +151,14 @@ class StateConsultWireSpec extends Specification {
     def "a consult's texts are re-minted as branch text on the read"() {
         given:
         def json = write(stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT,
-                new RecordedConsult.Decided(UntrustedText.agent('yes'), UntrustedText.agent('because')), []))))
+                new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('yes')), UntrustedText.agent('because')), []))))
 
         when:
         def consult = (read(json).attempts()[0].stop() as Stop.DecisionNeeded).consult()
         def decided = consult.outcome() as RecordedConsult.Decided
 
         then:
-        decided.chosen() == UntrustedText.branchDocument('yes')
+        decided.chosen().wording() == UntrustedText.branchDocument('yes')
         decided.rationale() == UntrustedText.branchDocument('because')
         consult.at() == AT
     }

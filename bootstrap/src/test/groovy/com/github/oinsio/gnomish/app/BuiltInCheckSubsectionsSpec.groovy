@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import java.time.Duration
 import spock.lang.Specification
@@ -145,5 +146,13 @@ class BuiltInCheckSubsectionsSpec extends Specification {
             'GNOMISH_GITHUB_ACTIONS_TOKEN'
         ]
         subsections([:]).credentialNames(law([])) == []
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so its checks' credentials are the run's
+    def "FR2: the credential a side stage's check names is one of the run's"() {
+        expect:
+        subsections([:]).credentialNames(SideStageLaw.aside(law([
+            http([url: 'https://ci.example.invalid/a', auth: [credential: 'GNOMISH_SONAR_TOKEN']])
+        ]))) == ['GNOMISH_SONAR_TOKEN']
     }
 }

@@ -41,7 +41,7 @@ class ExecutorVerifyCommandSpec extends Specification {
     // Scenario: executor/conformance-kit / Reference executor passes every case
     // Scenario: executor/conformance-kit / Reference executor passes the quota-hold case
     // FR3 of add-subscription-limit-gate: the hold settings reach the quota-hold case
-    def "UX2, FR3: the reference executor gets fourteen pass lines and the command returns, exit code zero"() {
+    def "UX2, FR3: the reference executor gets fifteen pass lines and the command returns, exit code zero"() {
         given:
         def before = scratchDirectories()
 
@@ -70,11 +70,11 @@ class ExecutorVerifyCommandSpec extends Specification {
         def failed = thrown(ExecutorVerifyFailedException)
         failed.message == 'the candidate failed 1 conformance case'
         new RunExitCodeMapper().getExitCode(failed) == 1
-        console.printed.size() == 14
+        console.printed.size() == 15
         console.printed.find {
             it.startsWith('FAIL transform: ')
         }.contains('wrote no result')
-        console.printed.findAll { it.startsWith('pass ') }.size() == 12
+        console.printed.findAll { it.startsWith('pass ') }.size() == 13
         console.printed.contains('n/a  quota-hold: no hold settings were given\n')
         scratchDirectories() == before
     }

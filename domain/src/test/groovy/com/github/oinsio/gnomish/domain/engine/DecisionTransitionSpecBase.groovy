@@ -63,7 +63,7 @@ abstract class DecisionTransitionSpecBase extends Specification {
     TaskState killedAtDecisionCommit(StageDefinition stage, ConsultOutcome.Decided outcome) {
         def killing = new ScriptedArbiter(persistence) {
                     @Override
-                    TaskRun record(String taskId, Decision decision) {
+                    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
                         throw new Kill()
                     }
                 }
@@ -128,7 +128,7 @@ abstract class DecisionTransitionSpecBase extends Specification {
     }
 
     static ConsultOutcome.Decided decided(String rationale = 'rule 1') {
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), rationale == null ? null : UntrustedText.agent(rationale), CONSULT_USAGE, [])
+        new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), rationale == null ? null : UntrustedText.agent(rationale), CONSULT_USAGE, [])
     }
 
     /** A {@link DecisionRound} answering scripted outcomes, recording each consult and decision. */
@@ -162,12 +162,12 @@ abstract class DecisionTransitionSpecBase extends Specification {
         }
 
         @Override
-        TaskRun record(String taskId, Decision decision) {
+        TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
             if (recordFailure != null) {
                 throw recordFailure
             }
             def persisted = persistence.entries.size()
-            def applied = run.record(taskId, decision)
+            def applied = run.record(taskId, decision, definition)
             recorded << [taskId: taskId, decision: decision, reset: applied.state(), persisted: persisted]
             applied
         }

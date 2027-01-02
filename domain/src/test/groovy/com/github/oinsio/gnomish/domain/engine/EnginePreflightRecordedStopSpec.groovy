@@ -95,7 +95,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
         AttemptRecords.of(number, result, Instant.EPOCH, [], ExecutorUsage.none(), [], stop)
     }
 
-    static final def DECISION_STOP = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [UntrustedText.agent('pg')])
+    static final def DECISION_STOP = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), ConsultOptions.ofGnome([UntrustedText.agent('pg')]))
 
     // FR6: a lost park after a stop — the round commit landed, the park did not — re-raises the
     //      very escalation the live loop produced, from the persisted state alone, reaching no port

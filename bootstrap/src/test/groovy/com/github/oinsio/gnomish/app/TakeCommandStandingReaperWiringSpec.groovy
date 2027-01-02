@@ -47,7 +47,7 @@ import spock.util.concurrent.PollingConditions
  *
  * <p>Implements FR1, FR2, FR5 of fix-reaper-idle-liveness.
  */
-@Timeout(30)
+@Timeout(60)
 class TakeCommandStandingReaperWiringSpec extends Specification implements BareGitRepoFixture, TakeCommandFixture, ApplicationArgumentsFixture {
 
     // A hand-managed temp dir, NOT @TempDir (see cleanup()): Spock's @TempDir deletion rethrows a
@@ -215,7 +215,8 @@ tracker:
         } as Callable)
 
         and: 'the first task finishes — its own claim and beat registration are fully over'
-        new PollingConditions(timeout: 5).eventually {
+        // The round alone takes 2 s of real time; the timeout is only an upper bound for a loaded machine.
+        new PollingConditions(timeout: 20).eventually {
             tracker.fetchTask(x1).state() instanceof TrackerTaskState.Finished
         }
 

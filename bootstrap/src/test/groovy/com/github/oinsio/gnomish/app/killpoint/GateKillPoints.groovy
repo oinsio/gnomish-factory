@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
@@ -180,10 +181,10 @@ final class GateKillPoints {
     }
 
     private static TaskState asked() {
-        def stop = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [
+        def stop = new Stop.DecisionNeeded(UntrustedText.agent('which db?'), ConsultOptions.ofGnome([
             UntrustedText.agent('pg'),
             UntrustedText.agent('sqlite')
-        ])
+        ]))
         StartStates.at(GATE).recordUnburnedRound(round(AttemptRecord.Result.DECISION_NEEDED, stop), ExecutorVersions.none())
     }
 

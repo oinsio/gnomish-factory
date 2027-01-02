@@ -54,7 +54,7 @@ class ExecutionResultCheckRoundSpec extends Specification {
     def "a verdict reply is an answer carrying the verdict answer"() {
         given:
         def answer = new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('red', null, 'tail'))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('red', null, 'tail'), Optional.empty())
         ], null)
 
         when:

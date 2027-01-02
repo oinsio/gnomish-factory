@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.Stop;
 import com.github.oinsio.gnomish.domain.engine.Verdict;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -64,9 +63,8 @@ final class AttemptMapper {
                 new StopDto.DecisionNeeded(
                         "decisionNeeded",
                         decisionNeeded.question().raw(),
-                        decisionNeeded.options().stream()
-                                .map(UntrustedText::raw)
-                                .toList(),
+                        LawOptionMapper.gnomeTexts(decisionNeeded.options()),
+                        LawOptionMapper.toDtos(decisionNeeded.options()),
                         consultDenials(decisionNeeded.consult()));
             case Stop.CannotVerify cannotVerify ->
                 new StopDto.CannotVerify(

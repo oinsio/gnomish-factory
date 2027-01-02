@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import java.time.Duration
@@ -82,5 +83,15 @@ class ProgramCheckPlacementSpec extends Specification {
             "check 'review.md' names program executor 'acme', which runs only in a fresh box: "
             + 'a host-mode run has no fresh box; run the stage in container mode')
         ]
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so its checks are placed too
+    def "FR2: a side stage's program check is refused on the host as a main-line stage's is"() {
+        given:
+        def law = law([program('lint')])
+
+        expect:
+        ProgramCheckPlacement.refusals(SideStageLaw.aside(law), false) == ProgramCheckPlacement.refusals(law, false)
+        ProgramCheckPlacement.refusals(law, false).size() == 1
     }
 }

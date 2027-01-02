@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskRun;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 
 /**
  * Where a run records an arbiter's decision, and how it announces it (design D7, D9, D12 of
@@ -52,13 +53,15 @@ public record DecisionLog(LifecycleEvents events, AdvisoryNote note) {
      *
      * @param taskId the task the decision belongs to; never blank
      * @param decision the arbiter's decision; never null
+     * @param definition the pipeline the run drives, whose rule the decision's signal follows
+     *     (design D7 of add-signal-transitions); never null
      * @return the applied task run, which the answered stage continues from; never null
      * @throws IllegalStateException when the port answers anything but an applied run, which cannot
      *     arise for this event
      */
-    public TaskRun record(String taskId, Decision decision) {
+    public TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
         TaskRun applied = AppliedRun.of(
-                events.apply(taskId, new RunCommand.ArbiterDecided(decision)),
+                events.apply(taskId, new RunCommand.ArbiterDecided(decision, definition)),
                 "an arbiter's decision on task " + taskId);
         note.post(taskId);
         return applied;

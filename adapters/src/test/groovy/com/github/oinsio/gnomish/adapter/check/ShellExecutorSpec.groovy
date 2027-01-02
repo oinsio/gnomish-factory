@@ -71,8 +71,8 @@ class ShellExecutorSpec extends Specification {
 
         then:
         resultsOf(result) == [
-            new SarifResult(null, SarifLevel.ERROR, t('x'), null, null),
-            new SarifResult(null, SarifLevel.ERROR, t('y'), t('a.txt:1'), null, t('why'))
+            new SarifResult(null, SarifLevel.ERROR, t('x'), null, null, Optional.empty(), null),
+            new SarifResult(null, SarifLevel.ERROR, t('y'), t('a.txt:1'), null, Optional.empty(), t('why'))
         ]
     }
 
@@ -88,7 +88,7 @@ class ShellExecutorSpec extends Specification {
         then:
         answerOf(result)*.tool()*.forLog() == ['shell']
         resultsOf(result) == [
-            new SarifResult(t('r'), SarifLevel.NOTE, t('m'), t('src/A.java'), 7)
+            new SarifResult(t('r'), SarifLevel.NOTE, t('m'), t('src/A.java'), 7, Optional.empty(), null)
         ]
     }
 

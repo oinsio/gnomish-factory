@@ -49,7 +49,7 @@ class StatusCheckDenialsSpec extends Specification {
                 ExecutorUsage.none(), roundDenials, Stop.none())
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def context = new TaskContext('t-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
-        StatusReport.build(context, state, null, null, [])
+        StatusReport.build(context, state, LawReadings.NOT_READ, null, null, [])
     }
 
     private static Map document(StatusReport report) {

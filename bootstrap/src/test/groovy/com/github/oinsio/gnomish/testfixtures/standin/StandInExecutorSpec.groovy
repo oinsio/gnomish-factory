@@ -88,7 +88,28 @@ class StandInExecutorSpec extends Specification {
         ]
     }
 
-    def "FR12: the reference describes three roles, poll as its one capability and a settings schema, and refuses another role"() {
+    // FR17 of add-signal-transitions (design D23): the name comes from the request, escapes included
+    def "FR17: the reference answers a transform request that offers signals with the first name it reads there"() {
+        when:
+        def run = run(StandIn.executor('reference'), request(Role.TRANSFORM, 'any', [:], false, signals), 'start')
+
+        then:
+        run.exit == 0
+        result(run).status() == Status.COMPLETED
+        result(run).answer().path('kind').asText() == 'signal'
+        result(run).answer().path('name').asText() == signals.first()
+
+        where:
+        signals << [
+            ['needs-revision'],
+            [
+                'say "again"',
+                'needs-revision'
+            ]
+        ]
+    }
+
+    def "FR12, FR17: the reference describes three roles, poll and signals as its capabilities and a settings schema, and refuses another role"() {
         when:
         def described = run(StandIn.executor('reference'), null, 'describe')
         def refused = run(StandIn.executor('reference'), request(Role.EFFECT, 'unknown-role'), 'start')
@@ -97,7 +118,7 @@ class StandInExecutorSpec extends Specification {
         then:
         described.result == StandIn.data('executor-describe#reference')
         describe.path('roles').toString() == '["transform","verdict","decision"]'
-        describe.path('capabilities').toString() == '["poll"]'
+        describe.path('capabilities').toString() == '["poll","signals"]'
         SettingsSchema.judge(describe.path('settingsSchema'), [defer: true]) instanceof SettingsJudgement.Accepted
         SettingsSchema.judge(describe.path('settingsSchema'), [defer: 'yes']) instanceof SettingsJudgement.Rejected
         refused.exit == 2 && refused.result == null && refused.stderr.contains('names no role this executor answers')
@@ -107,11 +128,12 @@ class StandInExecutorSpec extends Specification {
         given:
         def fake = StandIn.executor("break-${kase}")
         Map<String, Object> settings = operation == 'poll' ? [defer: true] : kase == 'quota-hold' ? [hold: true] : [:]
+        List<String> signals = kase == 'signal' ? ['needs-revision'] : []
 
         when:
-        def broken = run(fake, request(role, kase, settings, extra), operation)
-        def elsewhere = run(fake, request(role, 'elsewhere', settings, extra), operation)
-        def reference = run(StandIn.executor('reference'), request(role, 'elsewhere', settings, extra), operation)
+        def broken = run(fake, request(role, kase, settings, extra, signals), operation)
+        def elsewhere = run(fake, request(role, 'elsewhere', settings, extra, signals), operation)
+        def reference = run(StandIn.executor('reference'), request(role, 'elsewhere', settings, extra, signals), operation)
 
         then:
         breaksItsCase(kase, broken)
@@ -131,6 +153,7 @@ class StandInExecutorSpec extends Specification {
         'quota-hold' | 'start' | Role.TRANSFORM | false
         'unknown-request-fields' | 'start' | Role.TRANSFORM | true
         'malformed-answer' | 'start' | Role.DECISION | false
+        'signal' | 'start' | Role.TRANSFORM | false
     }
 
     def "FR12: break-#kase answers a describe that breaks its case, and break of another case the reference's"() {
@@ -170,8 +193,9 @@ class StandInExecutorSpec extends Specification {
         own.stderr.contains('export-name needs a per-run link')
     }
 
-    private static String request(Role role, String workspace, Map<String, Object> settings = [:], boolean extra = false) {
-        RoleInputs inputs = role == Role.TRANSFORM ? RoleInputs.transform('Implement the task.')
+    private static String request(Role role, String workspace, Map<String, Object> settings = [:], boolean extra = false,
+            List<String> signals = []) {
+        RoleInputs inputs = role == Role.TRANSFORM ? RoleInputs.transform('Implement the task.', signals)
                 : role == Role.VERDICT ? RoleInputs.verdict('Every method is documented.')
                 : role == Role.DECISION ? RoleInputs.decision('Which base?', ['say "main"', 'release/1.x'])
                 : RoleInputs.none()
@@ -199,6 +223,7 @@ class StandInExecutorSpec extends Specification {
             case 'unknown-request-fields':
                 return run.exit == 2 && run.result == null && run.stderr != StandIn.data('stderr-executor#start-noise')
             case 'malformed-answer': return result(run).answer().path('options').size() == 1
+            case 'signal': return result(run).answer().path('name').asText() == ' '
             case 'quota-hold':
                 return run.result == StandIn.data('executor-result#quota-hold-dated')
                 && ExecutorContractJson.reader().readTree(run.result as String).path('resumeAt').isTextual()

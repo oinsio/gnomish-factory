@@ -47,8 +47,9 @@ import java.time.InstantSource;
  * the identity, the environment and the answer path the round opened with (D14 as amended
  * 2026-11-25) — is pinned by the port contract {@code RoundEnvironmentSourceContract}, which both
  * modules run, and the hold itself is the one {@link RoundHold}. What stays in sync by hand is what
- * neither holds: the answer path is one round's own, never read across rounds (there by a per-round
- * scratch directory disposed at the close or the discard, here by a path named after the round
+ * neither holds: the answer path is one round's own, never read across rounds (there, for the
+ * in-place run, by a per-round scratch directory disposed at the close or the discard; here, and in
+ * that source's git-mode decoration {@link MidRoundPushRounds}, by a path named after the round
  * token); it stays readable at the path the open named until the close, where the round's executor
  * reads it; the close's durable effect is the mode's own (FR4, FR21 of add-sandbox-core: none on the
  * host, whose round commit is the persistence's; in the box the snapshot commit and its harvest);

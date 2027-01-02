@@ -2,12 +2,18 @@ package com.github.oinsio.gnomish.domain.engine.port
 
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.EntryDecision
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
+import com.github.oinsio.gnomish.domain.engine.EntryReason
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -54,7 +60,7 @@ class StageExecutorRequestSpec extends Specification {
         ]
 
         when: 'a Request is created'
-        def request = new StageExecutor.Request(context, stage, workspace, 2, feedback)
+        def request = new StageExecutor.Request(context, stage, workspace, 2, feedback, new EntryExplanation.NoReason())
 
         then: 'each component is exposed exactly as constructed'
         request.context() == context
@@ -64,11 +70,21 @@ class StageExecutorRequestSpec extends Specification {
         request.feedback() == feedback
     }
 
+    // FR12 of add-signal-transitions: a stage round's request carries the explanation it was given
+    def "a Request carries the explanation of the stage's entry as constructed"() {
+        given:
+        def told = new EntryExplanation.BySignal(
+                new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE), new EntryDecision.NotGiven(), [])
+
+        expect:
+        new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 0, [], told).entryExplanation() == told
+    }
+
     // FR1: the first attempt carries no prior feedback — an empty list is valid
     def "a Request accepts an empty feedback list"() {
         when: 'a Request is created with no prior feedback'
         def request = new StageExecutor.Request(
-                sampleContext(), sampleStage(), sampleWorkspace(), 0, [])
+                sampleContext(), sampleStage(), sampleWorkspace(), 0, [], new EntryExplanation.NoReason())
 
         then: 'the feedback list is empty'
         request.feedback().isEmpty()
@@ -83,7 +99,7 @@ class StageExecutorRequestSpec extends Specification {
 
         when: 'a Request is created and the source is then mutated'
         def request = new StageExecutor.Request(
-                sampleContext(), sampleStage(), sampleWorkspace(), 1, source)
+                sampleContext(), sampleStage(), sampleWorkspace(), 1, source, new EntryExplanation.NoReason())
         source.add(sampleFeedback('command:sneaked'))
 
         then: 'the request keeps its original single feedback entry'
@@ -99,7 +115,7 @@ class StageExecutorRequestSpec extends Specification {
                 sampleContext(), sampleStage(), sampleWorkspace(), 0,
                 [
                     sampleFeedback('builtin:files_exist')
-                ])
+                ], new EntryExplanation.NoReason())
 
         when: 'a caller tries to add a feedback entry'
         request.feedback().add(sampleFeedback('command:extra'))
@@ -112,7 +128,7 @@ class StageExecutorRequestSpec extends Specification {
     def "a Request rejects a negative attempt with the component named"() {
         when: 'a Request is created with a negative attempt'
         new StageExecutor.Request(
-                sampleContext(), sampleStage(), sampleWorkspace(), attempt, [])
+                sampleContext(), sampleStage(), sampleWorkspace(), attempt, [], new EntryExplanation.NoReason())
 
         then: 'construction fails and the message names the negative component'
         def failure = thrown(IllegalArgumentException)
@@ -126,7 +142,7 @@ class StageExecutorRequestSpec extends Specification {
     def "a Request accepts a zero attempt"() {
         when: 'a Request is created for the first round'
         def request = new StageExecutor.Request(
-                sampleContext(), sampleStage(), sampleWorkspace(), 0, [])
+                sampleContext(), sampleStage(), sampleWorkspace(), 0, [], new EntryExplanation.NoReason())
 
         then: 'the attempt is zero'
         request.attempt() == 0
@@ -143,18 +159,18 @@ class StageExecutorRequestSpec extends Specification {
         ]
 
         expect: 'two independently constructed Requests with equal content are equal'
-        new StageExecutor.Request(context, stage, workspace, 1, feedback) ==
-                new StageExecutor.Request(context, stage, workspace, 1, feedback)
+        new StageExecutor.Request(context, stage, workspace, 1, feedback, new EntryExplanation.NoReason()) ==
+                new StageExecutor.Request(context, stage, workspace, 1, feedback, new EntryExplanation.NoReason())
 
         and: 'a differing attempt makes them unequal'
-        new StageExecutor.Request(context, stage, workspace, 1, feedback) !=
-                new StageExecutor.Request(context, stage, workspace, 2, feedback)
+        new StageExecutor.Request(context, stage, workspace, 1, feedback, new EntryExplanation.NoReason()) !=
+                new StageExecutor.Request(context, stage, workspace, 2, feedback, new EntryExplanation.NoReason())
     }
 
     // FR1, D18 of migrate-verify-to-executor-contract: a stage round has no check subject
     def "a stage round's Request names no check"() {
         expect:
-        new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 0, []).check() == null
+        new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 0, [], new EntryExplanation.NoReason()).check() == null
     }
 
     // FR1, FR2, D14, D18: a check round names its check beside the stage
@@ -163,7 +179,7 @@ class StageExecutorRequestSpec extends Specification {
         def check = VerifyChecks.builtin('files', [files: ['a.txt']])
 
         when:
-        def request = new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 1, [], check,
+        def request = new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 1, [], new EntryExplanation.NoReason(), check,
         CheckRef.of(2, check))
 
         then:
@@ -183,6 +199,7 @@ class StageExecutorRequestSpec extends Specification {
                     'workspace',
                     'attempt',
                     'feedback',
+                    'entryExplanation',
                     'check',
                     'checkRef'
                 ]
@@ -209,7 +226,7 @@ class StageExecutorRequestSpec extends Specification {
     // FR3, D14 as amended 2026-11-13: the check and its identity in the round are set together or not at all
     def "a Request with #why is refused naming both components"() {
         when:
-        new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 0, [], check, checkRef)
+        new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 0, [], new EntryExplanation.NoReason(), check, checkRef)
 
         then:
         def failure = thrown(IllegalArgumentException)
@@ -224,7 +241,7 @@ class StageExecutorRequestSpec extends Specification {
     // FR3, D14 as amended 2026-11-13: a stage round carries neither
     def "a stage round's Request carries no check identity"() {
         expect:
-        new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 0, []).checkRef() == null
+        new StageExecutor.Request(sampleContext(), sampleStage(), sampleWorkspace(), 0, [], new EntryExplanation.NoReason()).checkRef() == null
     }
 
     // D14: the turn's two origins

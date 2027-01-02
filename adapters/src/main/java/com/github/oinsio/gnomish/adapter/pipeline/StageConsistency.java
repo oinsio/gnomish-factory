@@ -20,60 +20,70 @@ import java.util.Set;
  * the pure domain (design D6). The check itself is a pure function over the two lists,
  * so it is fully unit-testable without the filesystem.
  *
- * <p>Two rules:
+ * <p>Two rules, over both of {@code pipeline.yaml}'s lists, the main line ({@code stages}) and
+ * {@code side} (FR2, design D16 of add-signal-transitions):
  *
  * <ul>
- *   <li><b>Missing manifest.</b> A stage named in {@code pipeline.yaml} that has no
+ *   <li><b>Missing manifest.</b> A stage named in either list that has no
  *       {@code stages/<name>/stage.yaml} — either no {@code stages/<name>/} directory
  *       at all (no matching {@link RawStage}), or a directory whose manifest is absent
  *       (a {@link RawStage} with {@code null} text). Both mean the same thing to the
  *       author: the referenced stage has no manifest. Located on {@code pipeline.yaml}
- *       (which makes the unfulfilled reference) and naming the expected manifest path
+ *       (which makes the unfulfilled reference), at {@code stages[<name>]} or {@code side[<name>]},
+ *       and naming the expected manifest path
  *       {@code stages/<name>/stage.yaml} so the fix is unambiguous.</li>
  *   <li><b>Dangling directory.</b> A discovered {@code stages/<name>/} directory whose
- *       name {@code pipeline.yaml} never references (no dangling definitions, FR6).
- *       Located on the directory's expected manifest path {@code stages/<name>/stage.yaml}
- *       and naming the unreferenced stage. A dangling directory is reported as dangling
+ *       name neither list holds (no dangling definitions, FR6). Located on the directory's
+ *       expected manifest path {@code stages/<name>/stage.yaml}, naming the directory and saying
+ *       to add it to {@code stages} or {@code side}, or delete it. A dangling directory is reported as dangling
  *       even when it also lacks a manifest — it is not in the pipeline, so a
  *       missing-manifest complaint would misdirect the author.</li>
  * </ul>
  *
- * <p>Deterministic order (NFR-R1, UX1): all missing-manifest errors first in
- * {@code pipeline.yaml} declaration order, then all dangling errors in discovered
+ * <p>Deterministic order (NFR-R1, UX1): all missing-manifest errors first, the
+ * main line's then the side list's, each in declaration order, then all dangling errors in discovered
  * (sorted-by-name) order, so every problem is fixable in a single pass. Stage-name
  * emptiness and uniqueness <em>within</em> {@code pipeline.yaml} are a separate concern
  * ({@code StageOrderRule}, task 4.2); duplicate pipeline names do not change this
  * cross-check's verdict.
  *
- * <p>Implements FR6 of load-pipeline-config.
+ * <p>Implements FR6 of load-pipeline-config; FR2 of add-signal-transitions.
  */
 public final class StageConsistency {
 
     private StageConsistency() {}
 
     /**
-     * Reconciles the declared pipeline stage names against the discovered stage
-     * directories.
+     * Reconciles the stage names {@code pipeline.yaml} declares, on the main line and under
+     * {@code side}, against the discovered stage directories.
      *
-     * <p>Implements FR6 of load-pipeline-config.
+     * <p>Implements FR6 of load-pipeline-config; FR2 of add-signal-transitions (a directory is
+     * consistent when either list names it, design D16).
      *
-     * @param pipelineStageNames the stage names in {@code pipeline.yaml} declaration
-     *     order (FR3)
+     * @param mainLine the {@code stages} names in {@code pipeline.yaml} declaration order (FR3)
+     * @param side the {@code side} names in declaration order; empty when the law declares none
      * @param discovered the stage directories {@link GnomishFiles} found on disk, each
      *     carrying its {@code stage.yaml} text or {@code null} when the manifest is
      *     absent
-     * @return every located consistency error — missing manifests (pipeline order) then
-     *     dangling directories (discovered order); an immutable, possibly empty list
+     * @return every located consistency error — main-line missing manifests, then side missing
+     *     manifests, then dangling directories (discovered order); an immutable, possibly empty
+     *     list
      */
-    public static List<ConfigError> check(List<String> pipelineStageNames, List<RawStage> discovered) {
+    public static List<ConfigError> check(List<String> mainLine, List<String> side, List<RawStage> discovered) {
         Map<String, RawStage> byName = indexByName(discovered);
-        Set<String> referenced = new HashSet<>(pipelineStageNames);
+        Set<String> referenced = new HashSet<>(mainLine);
 
         List<ConfigError> errors = new ArrayList<>();
-        for (String name : pipelineStageNames) {
-            RawStage stage = byName.get(name);
-            if (stage == null || stage.text() == null) {
-                errors.add(missingManifest(name));
+        for (String name : mainLine) {
+            if (lacksManifest(byName, name)) {
+                errors.add(missingManifest("stages", "pipeline stage", name));
+            }
+        }
+        for (String name : side) {
+            // A name already seen (on the main line or earlier under side) is StructuralValidation's
+            // error; its missing manifest is reported once, at its first place.
+            if (referenced.add(name) && lacksManifest(byName, name)) {
+                errors.add(missingManifest("side", "side stage", name));
             }
         }
         for (RawStage stage : discovered) {
@@ -82,6 +92,11 @@ public final class StageConsistency {
             }
         }
         return List.copyOf(errors);
+    }
+
+    private static boolean lacksManifest(Map<String, RawStage> byName, String name) {
+        RawStage stage = byName.get(name);
+        return stage == null || stage.text() == null;
     }
 
     /**
@@ -97,17 +112,19 @@ public final class StageConsistency {
         return byName;
     }
 
-    private static ConfigError missingManifest(String name) {
+    private static ConfigError missingManifest(String list, String kind, String name) {
         return new ConfigError(
                 "pipeline.yaml",
-                "stages[%s]".formatted(name),
-                "pipeline stage '%s' has no manifest; expected stages/%s/stage.yaml".formatted(name, name));
+                "%s[%s]".formatted(list, name),
+                "%s '%s' has no manifest; expected stages/%s/stage.yaml".formatted(kind, name, name));
     }
 
     private static ConfigError dangling(String name) {
         return new ConfigError(
                 "stages/%s/stage.yaml".formatted(name),
                 "stages/%s".formatted(name),
-                "dangling stage directory '%s' is not referenced by pipeline.yaml".formatted(name));
+                ("dangling stage directory '%s' is in neither 'stages' nor 'side' of pipeline.yaml; "
+                                + "add it to 'stages' or 'side', or delete it")
+                        .formatted(name));
     }
 }

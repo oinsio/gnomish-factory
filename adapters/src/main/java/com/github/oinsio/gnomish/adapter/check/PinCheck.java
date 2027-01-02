@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
@@ -153,6 +154,8 @@ public final class PinCheck {
                         SarifLevel.ERROR,
                         UntrustedText.manifest("pinned definition file '" + path + "' " + how),
                         UntrustedText.manifest(path),
+                        null,
+                        Optional.empty(),
                         null));
             }
         }

@@ -35,10 +35,10 @@
       "items": { "enum": ["transform", "verdict", "decision", "effect"] }
     },
     "capabilities": {
-      "description": "Optional behaviours beyond start. Unknown-token arm: an unknown capability is ignored.",
+      "description": "Optional behaviours beyond start. signals: the executor can answer a transform request with a signal answer; a stage whose transition rule lets the stage give its signal needs it. Unknown-token arm: an unknown capability is ignored.",
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["poll", "cancel", "streams_progress", "resumable"] }
+      "items": { "enum": ["poll", "cancel", "streams_progress", "resumable", "signals"] }
     },
     "settingsSchema": {
       "description": "A JSON Schema the law's settings for this executor are validated against before the first round.",

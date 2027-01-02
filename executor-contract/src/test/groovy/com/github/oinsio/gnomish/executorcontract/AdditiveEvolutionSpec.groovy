@@ -50,7 +50,7 @@ class AdditiveEvolutionSpec extends Specification {
 
     def "FR4: a request whose optional continuation is unset is written without the field"() {
         given:
-        def request = WireSamples.request(Role.TRANSFORM, RoleInputs.transform('Implement it.'))
+        def request = WireSamples.request(Role.TRANSFORM, RoleInputs.transform('Implement it.', []))
 
         when:
         def written = WireJson.valueToTree(request)

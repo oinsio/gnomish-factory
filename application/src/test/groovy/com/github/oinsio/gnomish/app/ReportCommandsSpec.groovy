@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource
 import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
@@ -37,7 +38,7 @@ class ReportCommandsSpec extends Specification implements SeededCloneFixture {
         def properties = new FactoryProperties('reports-instance', null, null, null)
         def scope = RegisteredCloneFixture.scope(registeredClone)
         new ReportCommands(
-                new StatusCommand(TaskGitFixture.realClaimless(), scope, console),
+                new StatusCommand(TaskGitFixture.realClaimless(), scope, console, TrackerValidatorStub.plainSource()),
                 new UsageCommand(TaskGitFixture.realClaimless(), scope, console, new VirtualClock()),
                 new BoardCommand(new VirtualClock(), properties, scope, wiringFailingOn('board'), console),
                 new DashboardCommand(VirtualTimeEquipment.create(), scope, properties,

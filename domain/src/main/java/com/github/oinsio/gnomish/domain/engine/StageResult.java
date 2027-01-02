@@ -5,7 +5,7 @@ package com.github.oinsio.gnomish.domain.engine;
  * {@link Engine} — which alone knows the pipeline and can find the next stage — drives
  * stage-to-stage advancement (FR8). The loop resolves one stage to either a {@link Passed}
  * — the stage's verification passed and its passing round is already recorded and persisted
- * together with the position {@link Advancement#positionAfter} chose — or a {@link Terminal} —
+ * together with the position {@link Advancement} chose — or a {@link Terminal} —
  * any outcome that ends the run within the stage (an escalation or an abort), which the
  * engine returns verbatim.
  *
@@ -20,18 +20,23 @@ sealed interface StageResult permits StageResult.Passed, StageResult.Terminal {
     /**
      * The stage's verification passed: {@code state} is the round-recorded, already-persisted
      * state whose history holds the passing round and whose {@link Position} is the one the pass
-     * committed (FR4 of harden-task-branch-contract): for an {@code auto} stage the next stage or
-     * {@link Position.PipelineEnd}, for a {@code manual} stage the gate, {@link
+     * committed (FR4 of harden-task-branch-contract): for an {@code auto} stage its exit, a stage or
+     * {@link Position.PipelineEnd}, or the target of the signal its passing round gave (FR5 of
+     * add-signal-transitions), which may be any stage; for a {@code manual} stage the gate, {@link
      * Position.AwaitingApproval} naming this stage (FR1 of make-checkpoint-gate-durable). The
-     * engine applies the stage's advancement mode to it — advancing to the next stage (history
+     * engine applies the stage's advancement mode to it — going on at the stage it names (history
      * reset, FR14), completing at the pipeline end, or pausing at the gate with this state
      * unchanged (FR8).
+     *
+     * <p>A decided consult ends the stage's rounds the same way: {@code state} is the one its decision
+     * commit recorded, at the stage that asked, or at the target of the signal the decision gave (row
+     * 17 of add-signal-transitions).
      *
      * <p>{@code context} is the task context the stage ended with: the one it started with, plus
      * every decision an arbiter made during the stage, so the next stage is briefed with them as a
      * resume would be (FR5 of add-decision-arbiter).
      *
-     * @param state the passing round's recorded and persisted state; never null
+     * @param state the recorded and persisted state the run goes on from; never null
      * @param context the task context the stage ended with; never null
      */
     record Passed(TaskState state, TaskContext context) implements StageResult {}

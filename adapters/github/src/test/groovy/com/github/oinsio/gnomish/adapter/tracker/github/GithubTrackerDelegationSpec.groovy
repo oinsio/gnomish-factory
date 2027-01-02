@@ -71,9 +71,10 @@ class GithubTrackerDelegationSpec extends Specification implements GithubTracker
     }
 
     def "collectDecisions returns the decisions collaborator's non-empty replies, not a substituted empty list"() {
-        given: 'the thread carries one plain operator reply (no structural marker)'
+        given: 'the thread carries a park and one plain operator reply to it (no structural marker)'
         stubGet(COMMENTS_URL,
-                '[{"id":1,"body":"please retry the build","created_at":"2026-07-20T10:00:00Z"}]')
+                '''[{"id":1,"created_at":"2026-07-20T09:00:00Z","body":"<!-- gnomish {\\"kind\\":\\"park\\",\\"instance\\":\\"gnomish-factory-a1\\",\\"at\\":\\"2026-07-20T09:00:00Z\\",\\"version\\":1,\\"reason\\":\\"infra\\"} -->\\n🤖 parked"},
+                {"id":2,"body":"please retry the build","created_at":"2026-07-20T10:00:00Z"}]''')
 
         when:
         def result = newTracker().collectDecisions(ref())

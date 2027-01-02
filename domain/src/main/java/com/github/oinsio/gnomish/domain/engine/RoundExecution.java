@@ -20,8 +20,8 @@ import java.util.List;
  *
  * <ul>
  *   <li>{@link AttemptAccounting.Proceed} runs the verify chain through the {@link
- *       VerifyOrchestrator} and captures the round with its {@link Verdict} ({@link
- *       RoundOutcome.Judged}, design D4);
+ *       VerifyOrchestrator} and records the round with its {@link Verdict} ({@link
+ *       RoundRecords#verified}, design D4);
  *   <li>{@link AttemptAccounting.BurnAttempt} runs NO verify chain and records the round with the
  *       executor's findings as its one failed check result ({@link RoundRecords#qualityFailed});
  *   <li>{@link AttemptAccounting.EndStage} runs NO verify chain and records the round unburned
@@ -50,7 +50,7 @@ import java.util.List;
  * fix-denial-report-attachment; FR1 of fix-denial-attribution-durability; FR5 of split-logtext-leaves; FR5 of
  * make-checkpoint-gate-durable; FR20 of fix-terminal-receipt-convergence; FR7 of define-executor-contract; FR20 of
  * migrate-verify-to-executor-contract; FR10, NFR-O2, UX3 of extract-agent-round-runner; FR14 of
- * harden-verification-integrity; FR4 of add-subscription-limit-gate.
+ * harden-verification-integrity; FR4 of add-subscription-limit-gate; FR5, FR12 of add-signal-transitions.
  */
 final class RoundExecution {
 
@@ -86,10 +86,11 @@ final class RoundExecution {
      * {@code failed/infrastructure} result it stands for (FR10, NFR-O1), with no denials — but a {@link
      * RunEndingRefusal}, which is rethrown first (D3 of add-subscription-limit-gate). {@code state} is the last persisted state: the round's
      * and the verify chain's pending writes carry it unchanged but for their entries (D21 item 12 of
-     * migrate-verify-to-executor-contract).
+     * migrate-verify-to-executor-contract). The request of every round, a poll's and a resumed one's included,
+     * carries what {@link EntryReading} answers for the current visit (D13 of add-signal-transitions).
      *
      * <p>Implements FR4, FR6, FR10, FR12, FR13, NFR-O1 of add-stage-engine; FR7 of
-     * define-executor-contract; FR10 of extract-agent-round-runner.
+     * define-executor-contract; FR10 of extract-agent-round-runner; FR12 of add-signal-transitions.
      *
      * @param context the task's identity and human decisions; never null
      * @param state the last persisted state this round resumes from; never null
@@ -98,6 +99,7 @@ final class RoundExecution {
      * @param startedAt the Clock reading taken by the loop when this round began; carried onto
      *     the round's {@link AttemptRecord} verbatim (FR15 of add-manual-run, design D11); never null
      * @return the executed round shaped as a sealed outcome; never null
+     * @throws IllegalStateException when the visit names a decision the task does not record
      */
     RoundOutcome execute(
             TaskContext context, TaskState state, Workspace workspace, StageDefinition stage, Instant startedAt) {
@@ -106,20 +108,25 @@ final class RoundExecution {
                 stage.name(),
                 Engine.resumedFrom(state).attempts().size());
         var feedback = RoundRecords.priorFailures(Engine.resumedFrom(state));
+        // Read outside the try: a record that names a missing decision is no failure of the executor.
+        var entry = EntryReading.of(context, state.visit());
         var token = new RoundTokenTake(rounds);
         PendingRun run;
         try {
             run = transform.run(
-                    new StageExecutor.Request(context, stage, workspace, key.attempt(), feedback), key, state, token);
+                    new StageExecutor.Request(context, stage, workspace, key.attempt(), feedback, entry),
+                    key,
+                    state,
+                    token);
         } catch (RunEndingRefusal refused) {
             throw refused; // the run's refusal, never the round's failure (D3 of add-subscription-limit-gate)
         } catch (RuntimeException ex) {
             var failed = RoundFailures.thrown(key, ex);
             var thrown = new PendingRun(failed, null, null, List.of(failed.usage()));
-            var round = new Round(key, startedAt, token, ExecutorOutcomeClassifier.classify(failed));
+            var round = new Round(key, startedAt, token, ExecutorOutcomeClassifier.classify(failed, stage));
             return shape(context, state, workspace, stage, round, thrown);
         }
-        var accounting = ExecutorOutcomeClassifier.classify(run.result());
+        var accounting = ExecutorOutcomeClassifier.classify(run.result(), stage);
         RoundFailures.reported(key, accounting);
         return shape(context, state, workspace, stage, new Round(key, startedAt, token, accounting), run);
     }
@@ -154,8 +161,11 @@ final class RoundExecution {
                 new EngineEvent.ExecutionFinished(
                         key, executed.getLast(), executor, result.status(), run.pendingKey(), run.resumedKey()));
         return switch (round.accounting()) {
-            case AttemptAccounting.Proceed ignored ->
-                verified(context, state, workspace, stage, identity(round, executed), result);
+            case AttemptAccounting.Proceed(var signal) -> {
+                var recorded = identity(round, executed);
+                var verification = verifyOrchestrator.verify(stage, context, workspace, key, state, recorded.token());
+                yield RoundRecords.verified(recorded, result, verification, signal);
+            }
             case AttemptAccounting.BurnAttempt burn ->
                 RoundRecords.qualityFailed(identity(round, executed), stage, result, burn);
             case AttemptAccounting.EndStage end -> RoundRecords.stopped(identity(round, executed), result, end);
@@ -166,35 +176,5 @@ final class RoundExecution {
     /** The recorded round's identity: key, start instant, the one take's token, executor entries. */
     private static RecordedRound identity(Round round, List<ParticipantUsage> executed) {
         return new RecordedRound(round.key(), round.token().token(), round.startedAt(), executed);
-    }
-
-    /**
-     * Runs the verify chain for a {@code completed} round with no answer, derives its overall
-     * {@link Verdict} from the chain (design D4), and captures it as an {@link AttemptRecord} with the
-     * executor's and the judge votes' participant entries and the verdict's {@link
-     * AttemptRecord.Result} (FR13, design D5); the verdict is computed once for both.
-     */
-    private RoundOutcome.Judged verified(
-            TaskContext context,
-            TaskState state,
-            Workspace workspace,
-            StageDefinition stage,
-            RecordedRound round,
-            ExecutionResult completed) {
-        var key = round.key();
-        var verification = verifyOrchestrator.verify(stage, context, workspace, key, state, round.token());
-        var verdict = RoundRecords.overallVerdict(verification);
-        // FR5 of make-checkpoint-gate-durable: a CannotVerify round carries its stop — the check
-        // that broke the chain (its last result) with the verdict's reason and details.
-        var stop = verdict instanceof Verdict.CannotVerify cv
-                ? new Stop.CannotVerify(verification.results().getLast().checkRef(), cv.reason(), cv.details())
-                : Stop.none();
-        var record = round.record(
-                RoundRecords.resultOf(verdict),
-                verification.results(),
-                verification.votes(),
-                completed.denials(),
-                stop);
-        return new RoundOutcome.Judged(key, record, verdict, completed.trace());
     }
 }

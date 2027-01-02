@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
@@ -28,7 +29,9 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.FixtureCommits
@@ -151,7 +154,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         repository.createTask(sampleContext(), baseCommit(), CONFIGURED_PIN, StartStates.at('implement'))
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then:
         def afterDecision = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -226,7 +229,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def before = gitOutput(bareDir, 'rev-list', '--count', refFor('PROJ-1')) as Integer
 
         when: 'the human answer is appended with the reset it implies'
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+        repository.apply('PROJ-1', Replies.returned(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then: 'exactly one commit was added — the two tree edits are one transition'
         (gitOutput(bareDir, 'rev-list', '--count', refFor('PROJ-1')) as Integer) == before + 1
@@ -265,7 +268,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         where:
         transition | writesState | write
         'decision append' | true | { GitObjectsTaskRepository r ->
-            r.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+            r.apply('PROJ-1', Replies.returned(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         }
         'resumed commit' | true | { GitObjectsTaskRepository r ->
             r.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
@@ -375,7 +378,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision))
+        repository.apply('PROJ-1', Replies.returned(decision, RuleFreeLaw.DEFINITION))
 
         then:
         gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) ==
@@ -389,7 +392,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
 
     def "FR25: a return with a reply throws when no branch exists for the taskId"() {
         when:
-        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('go', 'implement', 'op', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', Replies.returned(new Decision('go', 'implement', 'op', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
 
         then:
         thrown(GitTaskRepositoryException)
@@ -415,10 +418,10 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY) | TaskLifecycleEvent.COMPLETED | RecordedOutcome.Completed
         new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement') | TaskLifecycleEvent.PAUSED | RecordedOutcome.Paused
         new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')
-                ])) | TaskLifecycleEvent.ESCALATED | RecordedOutcome.Escalated
+                ]))) | TaskLifecycleEvent.ESCALATED | RecordedOutcome.Escalated
         new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
                 new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom')) | TaskLifecycleEvent.ABORTED | RecordedOutcome.Aborted
     }
@@ -427,10 +430,10 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR25: recordOutcome for Escalated populates lastEscalation and the tracker-write pending marker"() {
         given:
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
 
         when:
         repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
@@ -500,10 +503,10 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR10: confirmTerminalWrite clears the pending marker a park recorded"() {
         given:
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         when:
@@ -576,7 +579,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR25/M4: finishCleanup adds the cleanup commit removing .gnomish-task/ from the tip, history preserved"() {
         given: 'a task with an extra lifecycle commit before completion, to prove earlier history stays reachable'
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
         def commitsBefore = commitCount()
 
         when:
@@ -616,10 +619,10 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         outcome << [
             new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'),
             new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-            new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+            new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), ConsultOptions.ofGnome([
                 UntrustedText.agent('yes'),
                 UntrustedText.agent('no')
-            ])),
+            ]))),
             new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
             new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom')),
         ]

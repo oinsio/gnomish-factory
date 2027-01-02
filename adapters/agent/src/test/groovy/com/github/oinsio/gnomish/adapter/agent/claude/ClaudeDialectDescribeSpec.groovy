@@ -34,13 +34,20 @@ class ClaudeDialectDescribeSpec extends Specification {
         ]
         describe.capabilities() == [
             Capability.STREAMS_PROGRESS,
-            Capability.CANCEL
+            Capability.CANCEL,
+            Capability.SIGNALS
         ]
         !describe.capabilities().contains(Capability.POLL)
         describe.enforcementLevel() == EnforcementLevel.TOOL_GATE
         describe.reportsUsage()
         !describe.checkIdIsPinnedPath()
         describe.version().forLog() == '2.1.0'
+    }
+
+    // Scenario: executor/claude-dialect / Describe declares that Claude can give a signal
+    def "FR5 of add-signal-transitions: describe declares the capability signals"() {
+        expect:
+        over([:]).capabilities().contains(Capability.SIGNALS)
     }
 
     // Scenario: executor/claude-dialect / Describe names the credentials, the egress host and the config isolation

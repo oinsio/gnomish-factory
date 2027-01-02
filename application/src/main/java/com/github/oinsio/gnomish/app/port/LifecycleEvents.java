@@ -26,8 +26,8 @@ public interface LifecycleEvents {
      * so a decision is always made on the run the write replaces.
      *
      * <p>The answer is the run's own: {@link RunChange.Applied} was recorded (on a task branch, in one
-     * commit); {@link RunChange.Unchanged} and {@link RunChange.StillAsked} recorded nothing. A
-     * {@link RunChange.Refused} is never returned: it records nothing and is thrown as the refusal
+     * commit); {@link RunChange.Unchanged}, {@link RunChange.StillAsked} and {@link
+     * RunChange.Mismatched} recorded nothing. A {@link RunChange.Refused} is never returned: it records nothing and is thrown as the refusal
      * of the event, the exception {@link LifecycleRefusal#of} names.
      *
      * <p>Implements FR14, G7 of model-task-run-aggregate.

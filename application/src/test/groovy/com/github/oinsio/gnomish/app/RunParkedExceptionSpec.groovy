@@ -33,14 +33,14 @@ class RunParkedExceptionSpec extends Specification {
                 'task manual-1 stopped escalated; To continue: gnomish run --dir=/work/clone --resume=manual-1 [--decision="..."]'
     }
 
-    def "a checkpoint stop records the resume command without a decision"() {
+    def "a checkpoint stop records the resume command with an optional decision"() {
         given:
         def stop = new RunParkedException(new TaskOutcome.Paused(STATE, FinalContextFixture.ANY, 'build'), RETURN_PATH)
 
         expect:
         stop.checkpoint()
         stop.message == 'run stopped: paused'
-        stop.stopRecord() == 'task manual-1 stopped paused; To continue: gnomish run --dir=/work/clone --resume=manual-1'
+        stop.stopRecord() == 'task manual-1 stopped paused; To continue: gnomish run --dir=/work/clone --resume=manual-1 [--decision="..."]'
     }
 
     def "an in-place stop records that there is nothing to resume"() {

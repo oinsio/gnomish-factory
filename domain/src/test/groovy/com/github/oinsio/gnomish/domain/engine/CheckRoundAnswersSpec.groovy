@@ -35,6 +35,8 @@ class CheckRoundAnswersSpec extends Specification {
                 UntrustedText.factory('the check round completed with no verdict answer'))
         'a decision request is no verdict' | result(new ExecutionResult.Completed(), new ExecutionResult.DecisionRequest(
                         UntrustedText.agent('q'), [])) || new VerdictAnswer.Malformed(UntrustedText.factory('the check round completed with no verdict answer'))
+        'a signal is no verdict' | result(new ExecutionResult.Completed(), new ExecutionResult.SignalReply(
+                        UntrustedText.agent('needs-revision'), [])) || new VerdictAnswer.Malformed(UntrustedText.factory('the check round completed with no verdict answer'))
         'a quality failure keeps its findings' | failed(ExecutionResult.FailureClass.QUALITY, null) || new VerdictAnswer.QualityFailure([RED])
         'an infrastructure failure keeps its reason and details' | failed(ExecutionResult.FailureClass.INFRASTRUCTURE,
                 UntrustedText.subprocess('d')) || new VerdictAnswer.InfrastructureFailure(UntrustedText.subprocess('why'), UntrustedText.subprocess('d'))

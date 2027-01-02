@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.LifecycleEvents
 import com.github.oinsio.gnomish.app.take.AdvisoryNote
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -11,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.RunRefusal
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -33,10 +35,10 @@ class DecisionLogSpec extends Specification {
     // FR8, D12: the decision commit lands first, the note second, each once
     def "FR8: recording applies the arbiter's decision, then posts the note, and returns the applied run"() {
         when:
-        def run = new DecisionLog(events, note).record('PROJ-1', DECISION)
+        def run = new DecisionLog(events, note).record('PROJ-1', DECISION, RuleFreeLaw.DEFINITION)
 
         then:
-        1 * events.apply('PROJ-1', new RunCommand.ArbiterDecided(DECISION)) >> new RunChange.Applied(APPLIED)
+        1 * events.apply('PROJ-1', new RunCommand.ArbiterDecided(DECISION, RuleFreeLaw.DEFINITION)) >> new RunChange.Applied(APPLIED)
 
         then:
         1 * note.post('PROJ-1')
@@ -54,7 +56,7 @@ class DecisionLogSpec extends Specification {
         }
 
         when:
-        new DecisionLog(events, note).record('PROJ-1', DECISION)
+        new DecisionLog(events, note).record('PROJ-1', DECISION, RuleFreeLaw.DEFINITION)
 
         then:
         thrown(IllegalStateException)
@@ -67,7 +69,7 @@ class DecisionLogSpec extends Specification {
         events.apply(*_) >> answer
 
         when:
-        new DecisionLog(events, note).record('PROJ-1', DECISION)
+        new DecisionLog(events, note).record('PROJ-1', DECISION, RuleFreeLaw.DEFINITION)
 
         then:
         def e = thrown(IllegalStateException)
@@ -77,14 +79,14 @@ class DecisionLogSpec extends Specification {
         where:
         kind | answer | detail
         'Unchanged' | new RunChange.Unchanged(APPLIED) | 'changed nothing'
-        'StillAsked' | new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('q?'), [], [])) | 'is still asked'
+        'StillAsked' | new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('q?'), ConsultOptions.ofGnome([]), [])) | 'is still asked'
         'Refused' | new RunChange.Refused(RunRefusal.OUTCOME_RECORDED) | 'was refused OUTCOME_RECORDED'
     }
 
     // D23: the Local Default of an assembly that attached none; the run's end is ConsultRoundRecordSpec's
     def "D23: the unattached log refuses to record and announces nothing"() {
         when:
-        DecisionLog.unattached().record('PROJ-1', DECISION)
+        DecisionLog.unattached().record('PROJ-1', DECISION, RuleFreeLaw.DEFINITION)
 
         then:
         def e = thrown(IllegalStateException)

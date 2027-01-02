@@ -403,7 +403,11 @@ sequenceDiagram
 The reply the factory acts on is always visible as an "acting on decision" ack
 comment, posted before the factory does anything else — that ack is also what
 anchors the next round of decision collection, so replying twice without an ack
-in between just means both replies are picked up together. If you move a
+in between just means both replies are picked up together. A comment counts as a
+reply only when it was posted after the factory parked the task: after the first
+park since its last acknowledgement, or after the first park of the task. What
+you wrote on the issue earlier, or while the task was running, is not taken as an
+answer, so write it again after the park when the factory should act on it. If you move a
 parked task back to `ready` without replying, and the parked reason was a
 pending question, the factory parks it again restating the question rather
 than guessing.
@@ -437,7 +441,8 @@ Decisions:
 Reply in the tracker and move the task back to ready to continue.
 ```
 
-The last line says whether a reply is required. A question ends as above. A task parked on a
+The last line says whether a reply is required. A question ends as above, and so does a
+[stopped transition](operator-guide-transitions.md#what-stops-a-loop). A task parked on a
 spent attempt limit or a spent budget ends with "Move the task back to ready to continue. A reply
 in the tracker is optional and is recorded as a decision.": moving it back is enough, and a
 reply, when you write one, reaches the gnome as a decision.
@@ -472,7 +477,9 @@ point does not grant a second fresh attempt budget to the next claim.
 ### Advisory notes: an arbiter's decision
 
 When a stage declares an arbiter and the arbiter decides a gnome's question, the task is not
-parked: the decision is committed to the task branch and the next round starts at once. The
+parked: the decision is committed to the task branch and the next round starts at once, or the task
+moves on when the arbiter chose
+[an option the pipeline added](operator-guide-arbiter.md#options-the-pipeline-adds). The
 factory announces each such decision with one comment on the task, the **advisory note**:
 
 ```text
@@ -662,19 +669,67 @@ round commit that records the passing round also records the position
 *awaiting approval*, and nothing moves the task past it except an approval.
 The checkpoint park report on the issue carries the task's status, where the
 stage line reads `Stage: awaiting approval after '<stage>'`, then the branch
-and these two lines:
+and these lines:
 
 ```
 Stage '<stage>' passed. Awaiting approval.
-Review the work, then move the task back to ready to continue.
+Review the work, then move the task back to ready to continue. A reply in the tracker is optional and is recorded as a decision.
 ```
+
+When the stage has rules that take a signal from a human, the report lists the `Signal:` lines a
+reply may open with between those two lines.
+
+Under the stage line the report names the current visit of the stage. A task that was sent to a stage
+by a signal also shows its transitions against their limits, and a gate that waits with a signal shows
+the signal and the stage your approval leads to:
+
+```
+Task: PROJ-1 — Fix the widget
+Stage: awaiting approval after 'review'
+Visit: 6 (opened advanced)
+Transitions since the last human act:
+  review/changes-needed: 2 of 5
+  task: 2 of 15
+  lifetime: 2
+Pending signal: changes-needed (from the stage); an approval leads to fix-code
+```
+
+The limits and the stage are those of the pipeline the reporting run used, so the report names no law
+commit. The finish report of a task that took transitions carries the same `Transitions` block, where
+`lifetime` counts every transition of the task and the other counts restart when a human acts. These
+lines are kept when a long report is shortened to the comment budget. `gnomish status` prints the same
+lines ([`operator-guide-inspect.md`](operator-guide-inspect.md)).
 
 Moving the task back to `ready` **is** the approval. The next `take` (or
 `serve` slot) that claims it — any instance, not only the one that paused it —
 first lands one branch commit, `gnomish: task approved`, which moves the
 position past the checkpoint stage and clears the recorded `paused` outcome,
-and only then runs the following stage. No reply is needed, and none is read
-as an answer. A run killed after the approval commit continues from the
+and only then runs the following stage.
+
+No reply is needed, and a comment older than the park is not taken for one. The
+last reply posted since the factory last acknowledged one is recorded as a decision by the approval commit, whose subject is then
+`gnomish: task resumed`, and is acknowledged before the next stage runs. When
+its first line is `Signal: <name>` with a signal the stage's rules take from a
+human, the task follows that rule. When its first line begins with the word
+`signal` and gives no such signal, the checkpoint is not approved: nothing is
+recorded, the task is parked as a checkpoint again, and the new report names
+the line. Post a corrected reply before you move the task back to `ready`,
+because a return without a new reply reads the same line again. The log carries
+one `[GF228]` warning each time.
+
+The pipeline may change while a checkpoint waits. When the rule of the pending
+signal is gone, or the stage itself is, no approval can open the checkpoint: the
+task is parked as an infrastructure problem, and the report names what is gone
+and the `Signal:` lines a reply may still open with. A reply is read after this
+report as after the checkpoint report. When its first line is one of those
+signals, the task follows that rule and the lost one no longer matters. Any other
+reply is neither recorded nor acknowledged while the pipeline stays as it is. It
+waits in the tracker, and the first return after you fix the pipeline records it
+as the approval. A mistyped `signal` line is reported as above, under the
+infrastructure park reason, because a plain approval cannot succeed there. When
+the stage itself is gone, no reply opens the checkpoint until the stage is back.
+
+A run killed after the approval commit continues from the
 approved position on the next claim; you are not asked to approve the same
 checkpoint twice.
 
@@ -697,6 +752,15 @@ parks every question for a human, as before. How to configure it, how to write t
 veto reaches the task, what consults cost and the operator lines they write are in
 [`operator-guide-arbiter.md`](operator-guide-arbiter.md). The advisory note and the
 `Supersedes: #<n>` reply are described above.
+
+## Transitions Between Stages
+
+A pipeline may send a task to another stage than the next one: back to the author when a review
+finds a defect, or to a side stage that corrects the plan. A stage, an arbiter or you give a named
+signal, and a rule in the stage's `stage.yaml` says where the task goes. How to declare such rules,
+the load errors with their fixes, the limits that stop a loop, the report of a stopped transition and
+the `Signal:` line of a reply are in
+[`operator-guide-transitions.md`](operator-guide-transitions.md).
 
 ## Finished Tasks Are Terminal
 
@@ -1391,7 +1455,7 @@ condition in force for it, and names the condition in its INFO line (see
 | 3    | pipeline load failure                                                                                                                                                                                               |
 | 8    | operator precondition unmet after the claim — the clone's ref backend, the container runtime, the image contract or the image's git floor; the claim is released plain and the `[GF171]` line carries the fix       |
 | 10   | parked as escalation — a decision is needed                                                                                                                                                                         |
-| 11   | parked as a manual checkpoint, awaiting approval — move the task back to ready to approve it                                                                                                                        |
+| 11   | parked as a manual checkpoint, awaiting approval — move the task back to ready to approve it, with a reply or with none                                                                                              |
 | 12   | infrastructure abort, below the abort threshold — task returned to `Ready`                                                                                                                                          |
 | 13   | parked as infra — abort threshold reached, or an infrastructure escalation                                                                                                                                          |
 | 14   | revoked — claim lost mid-run (issue closed or reassigned under a working gnome)                                                                                                                                     |

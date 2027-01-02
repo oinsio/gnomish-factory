@@ -67,7 +67,7 @@ class JudgeCheckRoundSpec extends Specification {
 
     static VerdictAnswer failing(String message) {
         new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding(message, null, null))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding(message, null, null), Optional.empty())
         ], null)
     }
 

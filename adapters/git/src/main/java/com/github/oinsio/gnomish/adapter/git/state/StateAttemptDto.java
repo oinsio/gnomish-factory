@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
@@ -46,9 +47,14 @@ import org.jspecify.annotations.Nullable;
  * and the field, never read as a round of no visit (FR4 of model-task-run-aggregate). It is boxed so
  * that the binder can hand an absent field over as {@code null} rather than as 0.
  *
+ * <p>{@code signal} is the name of the signal a passed round gave (design D5, D7 of
+ * add-signal-transitions). It is additive and omitted when the round gave none (NFR-R3), so a
+ * document of a run with no signal keeps its bytes. {@code status.json} carries no such field: its
+ * reader is shown the visit a signal opened and the pending signal of a gate.
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR4 of fix-denial-report-attachment; FR10 of
  * make-checkpoint-gate-durable; FR14, FR15, FR16, FR21 of define-executor-contract; FR2, FR4 of
- * model-task-run-aggregate.
+ * model-task-run-aggregate; FR5, FR6, NFR-R3 of add-signal-transitions.
  *
  * @param taskId the task the round belongs to; required
  * @param stage the stage that ran the round; required
@@ -64,6 +70,7 @@ import org.jspecify.annotations.Nullable;
  * @param stop the stop the round raised; {@code none} when it raised none or the document
  *     predates the field
  * @param visit the number of the stage visit the round ran in; required
+ * @param signal the name of the signal the round gave; {@code null} (omitted) when it gave none
  */
 public record StateAttemptDto(
         String taskId,
@@ -76,7 +83,8 @@ public record StateAttemptDto(
         List<StateDenialDto> denials,
         @JsonSetter(nulls = Nulls.AS_EMPTY) List<ParticipantUsageDto> usage,
         StateStopDto stop,
-        Integer visit) {
+        Integer visit,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String signal) {
 
     /**
      * Normalizes the additive fields and refuses a round with no visit.

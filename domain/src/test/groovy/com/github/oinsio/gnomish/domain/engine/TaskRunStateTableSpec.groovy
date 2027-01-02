@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
@@ -88,7 +90,7 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
     }
 
     // Row 2: at stage S --round passed, auto, S not last--> at next stage. The pass commit records the
-    // round AND the next position (StageAttemptLoop.newState via Advancement.positionAfter); the passed
+    // round AND the next position (VerdictTransition via Advancement.positionAfter); the passed
     // round stays in the list, and the next stage's first round replaces it.
     def "row 2: an auto pass of a stage that is not last records the round and moves to the next stage"() {
         given:
@@ -582,7 +584,7 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         def decision = arbiter.recorded[0].decision as Decision
 
         when:
-        def change = new TaskRun(CONTEXT, asking, null, null, false).handle(new RunCommand.ArbiterDecided(decision))
+        def change = new TaskRun(CONTEXT, asking, null, null, false).handle(new RunCommand.ArbiterDecided(decision, RuleFreeLaw.DEFINITION))
 
         then: 'the decision is recorded, in the visit the engine opened, at the same stage'
         change instanceof RunChange.Applied
@@ -602,7 +604,7 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         def taskRun = new TaskRun(CONTEXT, parked.finalState(), new RecordedOutcome.Escalated(parked.report()), parked.report(), true)
 
         when:
-        def change = taskRun.handle(new RunCommand.ReturnWithReply(REPLY))
+        def change = taskRun.handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION))
 
         then:
         change == new RunChange.Applied(new TaskRun(CONTEXT.withDecision(REPLY), parked.finalState().decided(), null,
@@ -728,17 +730,29 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         taskRun.state().is(parked.finalState())
     }
 
-    // A reply at a gate: forbidden whatever the outcome says (the state table's note of 2026-12-19).
-    // A gate asks no question, so the run refuses the reply before it reads the outcome, the
-    // escalation a gate can carry (a PipelineMismatch, EnginePreflight.admit) included.
-    // Scenario: pipeline/stage-engine / A reply at a gate is refused
-    def "a reply at a gate is refused whatever the run records: #what"() {
+    // A reply at a gate is judged by its first line, before the outcome is read, the escalation a gate
+    // can carry (a PipelineMismatch, EnginePreflight.admit) included (rows 21 and 23 of
+    // add-signal-transitions, which replace the note of 2026-12-19 that refused every reply there).
+    def "a reply at a gate whose first line is a mistyped signal is refused whatever the run records: #what"() {
         given:
         def gate = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def taskRun = new TaskRun(CONTEXT, gate, outcome, null, true)
 
         expect:
-        taskRun.handle(new RunCommand.ReturnWithReply(REPLY)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
+        taskRun.handle(Replies.returned(REPLY, new UnhonouredLine.OfSignal('Signal:build'), RuleFreeLaw.DEFINITION)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
+
+        where:
+        [what, outcome] << gateOutcomes()
+    }
+
+    def "a reply at a gate that opens with no signal line approves it whatever the run records: #what"() {
+        given:
+        def gate = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def taskRun = new TaskRun(CONTEXT, gate, outcome, null, true)
+
+        expect:
+        taskRun.handle(Replies.returned(REPLY, RuleFreeLaw.DEFINITION)) ==
+                new RunChange.Applied(new TaskRun(CONTEXT.withDecision(REPLY), gate.approved(RuleFreeLaw.DEFINITION), null, null, false))
 
         where:
         [what, outcome] << gateOutcomes()

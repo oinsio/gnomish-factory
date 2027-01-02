@@ -16,6 +16,12 @@
 [decision]
 {"status":"completed","answer":{"kind":"decision-request","question":"Which build tool?","options":["gradle","maven"]},"usage":{"provenance":"ABSENT"}}
 
+[signal]
+{"status":"completed","answer":{"kind":"signal","name":"needs-revision"},"usage":{"provenance":"ABSENT"}}
+
+[signal-findings]
+{"status":"completed","answer":{"kind":"signal","name":"needs-revision","findings":{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"review"}},"results":[{"ruleId":"missing-null-check","level":"error","message":{"text":"load may answer null"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/Foo.java"},"region":{"startLine":12}},"logicalLocations":[{"fullyQualifiedName":"Foo.load"}]}]},{"level":"note","message":{"text":"the changelog is not updated"}}]}]}},"usage":{"provenance":"ABSENT"}}
+
 [unknown-status]
 {"status":"done","usage":{"provenance":"ABSENT"}}
 
@@ -30,6 +36,9 @@
 
 [select]
 {"status":"completed","answer":{"kind":"select","chosen":"@chosen"},"usage":{"provenance":"ABSENT"}}
+
+[signal-offered]
+{"status":"completed","answer":{"kind":"signal","name":"@name"},"usage":{"provenance":"ABSENT"}}
 
 [pending]
 {"status":"pending","pendingKey":"reference-deferred","usage":{"provenance":"ABSENT"}}

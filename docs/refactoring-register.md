@@ -54,11 +54,11 @@ audit's report, so an entry can be traced to its report in the branch history.
 - Direction: "No outcome recorded" becomes a named case of what a run records, either a variant beside the four of `RecordedOutcome` or an `Optional` at the accessor, so that every reader's switch is exhaustive without `case null`. This revises D17, which gives the component as `@Nullable`, and D8, which moved `RecordedOutcome` "unchanged in shape".
 - Pickup: The change that adds a recorded outcome kind, or an engine step that must read the recorded outcome (the pickup condition of NG2).
 
-### model-task-run-aggregate O4: "The position is a gate" is tested again in the run and in four application classes
+### add-signal-transitions O1: The take order, the loaded branch and its state gained two more signatures
 
-- Found: 2026-12-21, by the audit of `model-task-run-aggregate` (at `domain/src/main/java/com/github/oinsio/gnomish/domain/engine/TaskRun.java:109`).
-- Sign: 1, a fact inferred again.
-- Evidence: `state.position() instanceof Position.AwaitingApproval` at `TaskRun.java:109`, `:173`, `:191`; `CheckpointApproval.java:46`, `:74`; `ContainerResumeRunner.java:139`; `GitResumeRunner.java:172`; `ResumeDecisionGuard.java:38`; `TaskState.java:312`. The change added the three in `TaskRun` and the one at `CheckpointApproval.java:46`; the others stood before it.
-- Cost: `TaskRun.runState` now owns the answer `AwaitingApproval`, and the application classes still ask the position themselves. A change to what counts as waiting at a gate is made in `TaskRun` and missed in the runners, with a green build.
-- Direction: One query on the state, `TaskState.atGate()`, serves the three tests in `TaskRun`, and the resume runners and `CheckpointApproval.continuePause` ask the run state they already load. The destructuring tests that need the gate's stage name (`CheckpointApproval.java:46`, `ResumeDecisionGuard.java:38`, `TaskState.java:312`) stay.
-- Pickup: The change that adds a position, or that gives a gate a second way to be left (`add-signal-transitions`).
+- Found: 2026-12-30, by the audit of `add-signal-transitions` (at `application/src/main/java/com/github/oinsio/gnomish/app/TakeCheckpointReturn.java:72`).
+- Sign: 2, a group that travels. This is the group of register entry "model-task-run-aggregate O2".
+- Evidence: `(TakeOrder order, B branch, TaskState finalState)` at `TakeCheckpointReturn.java:72` (`resumeWithReply`, new) and `TakeDecisionResume.java:124-125` (`reparkRestatingQuestion`, added or widened by this change), beside the eight the entry lists, now at `ResumeMechanics.java:73`, `TakeDecisionResume.java:74`, `:111`, `:137`, `TakeLoadedBranchRoutes.java:116`, `:144`, `:162`, `:194`.
+- Cost: Ten signatures now pass the state beside the branch that records it. NG10 kept `resumeAtGate` unchanged by putting the reply's route in a new class, which carries the same group.
+- Direction: As the entry says: the loaded branch carries the state it records, so the routes take `(order, branch)`. This changes the `ResumeMechanics` port. The entry's Evidence gains the two locations and its line numbers are refreshed.
+- Pickup: The change that adds a parameter to one of these ten signatures or a method to `ResumeMechanics`, or that takes up NG2 of `model-task-run-aggregate`.

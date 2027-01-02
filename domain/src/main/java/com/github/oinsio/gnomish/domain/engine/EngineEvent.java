@@ -1,12 +1,13 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn;
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The ten sealed events the engine emits synchronously as a run progresses — the
+ * The twelve sealed events the engine emits synchronously as a run progresses — the
  * "Events at a glance" stream (design D7). Two run-level bookends,
  * {@link RunStarted} and {@link TaskFinished}, frame every run: they fire even for a
  * position already at {@code PipelineEnd} (an immediate completion) or a pre-flight
@@ -20,7 +21,10 @@ import org.jspecify.annotations.Nullable;
  * extract-agent-round-runner) — so the engine's observability of a wait crosses the
  * listener port like every other event rather than a logger of its own. So does an arbiter
  * consult ({@link ArbiterConsulted}, NFR-O1 of add-decision-arbiter): the engine's timeline line
- * of a consult is written by the listener, not by a logger in the domain (design D17).
+ * of a consult is written by the listener, not by a logger in the domain (design D17). So are a
+ * signalled transition taken ({@link TransitionTaken}) and one a limit refused ({@link
+ * TransitionRefused}, NFR-O1 of add-signal-transitions): they carry {@code taskId} and the rule, not
+ * an {@link AttemptKey}, since a decision, not a round, may give the signal.
  *
  * <p>Every variant exposes {@link #taskId()} so a consumer can filter the whole
  * stream by task; key-carrying variants delegate to {@code key.taskId()} (UX2, the
@@ -28,7 +32,7 @@ import org.jspecify.annotations.Nullable;
  * position, attempt, per-check results, aggregate metrics (NFR-O2). Inert values.
  *
  * <p>Implements FR12 of add-stage-engine; NFR-O1, UX1 of migrate-verify-to-executor-contract; NFR-O2,
- * UX3 of extract-agent-round-runner; NFR-O1 of add-decision-arbiter.
+ * UX3 of extract-agent-round-runner; NFR-O1 of add-decision-arbiter; NFR-O1 of add-signal-transitions.
  */
 public sealed interface EngineEvent
         permits EngineEvent.RunStarted,
@@ -40,6 +44,8 @@ public sealed interface EngineEvent
                 EngineEvent.CheckFinished,
                 EngineEvent.AttemptFinished,
                 EngineEvent.ArbiterConsulted,
+                EngineEvent.TransitionTaken,
+                EngineEvent.TransitionRefused,
                 EngineEvent.TaskFinished {
 
     /**
@@ -298,6 +304,37 @@ public sealed interface EngineEvent
             return key.taskId();
         }
     }
+
+    /**
+     * A signalled transition was taken (NFR-O1 of add-signal-transitions): the task moved by {@code
+     * reason}'s rule to {@code target}, in the visit numbered {@code visit} that the transition
+     * opened. Built by {@link TransitionEvents#taken} from the state the write landed, and emitted
+     * once, after the write that records the transition; a pickup that continues from a recorded
+     * transition takes none and emits none.
+     *
+     * <p>Implements NFR-O1 of add-signal-transitions.
+     *
+     * @param taskId the task that moved; never blank
+     * @param reason the rule followed and who gave the signal; never null
+     * @param target the stage the rule moved the task to; never blank
+     * @param visit the number of the visit the transition opened; positive
+     */
+    record TransitionTaken(String taskId, EntryReason reason, String target, int visit) implements EngineEvent {}
+
+    /**
+     * A signalled transition was refused because one more would exceed a limit (NFR-O1 of
+     * add-signal-transitions): {@code refused} names the rule, which limit and its resolved value;
+     * {@code source} who gave the signal. Emitted once, where the refusal is first decided on the
+     * live path; a pickup that re-raises the stop from the record emits none.
+     *
+     * <p>Implements NFR-O1 of add-signal-transitions.
+     *
+     * @param taskId the task the transition was refused for; never blank
+     * @param refused the refused rule, the limit and its value; never null
+     * @param source who gave the signal; never null
+     */
+    record TransitionRefused(String taskId, PositionChoice.Refused refused, SignalSource source)
+            implements EngineEvent {}
 
     /**
      * The run terminated, carrying its terminal {@link TaskOutcome}. A run-level

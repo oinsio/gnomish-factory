@@ -82,7 +82,7 @@ class GithubActionsFindingsUnchangedSpec extends Specification {
 
         and: 'the engine derives a failing check carrying the provider findings'
         VerdictDerivation.derive(new VerdictAnswer.Sarif(carried.collect {
-            new VerdictAnswer.Result(ResultLevel.ERROR, it)
+            new VerdictAnswer.Result(ResultLevel.ERROR, it, Optional.empty())
         }, null), Threshold.DEFAULT) == new Verdict.Fail(findings)
     }
 }

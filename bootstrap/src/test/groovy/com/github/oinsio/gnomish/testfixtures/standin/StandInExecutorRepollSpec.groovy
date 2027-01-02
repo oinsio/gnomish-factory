@@ -94,7 +94,7 @@ class StandInExecutorRepollSpec extends Specification {
 
     private String request(String kase) {
         def written = new ExecutorRequest(Role.TRANSFORM, new Workspace(tempDir.resolve('cases').resolve(kase).toString()),
-                new Policy.WorkspaceWrite(), RoleInputs.transform('Implement the task.'),
+                new Policy.WorkspaceWrite(), RoleInputs.transform('Implement the task.', []),
                 ExecutorContractJson.settingsTree([defer: true]), Bounds.none(), [], null)
         ExecutorContractJson.writer().writeValueAsString(written)
     }

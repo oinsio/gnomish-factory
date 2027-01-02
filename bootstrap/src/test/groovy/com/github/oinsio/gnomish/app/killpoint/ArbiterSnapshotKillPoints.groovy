@@ -10,12 +10,14 @@ import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.*
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -138,15 +140,15 @@ final class ArbiterSnapshotKillPoints {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
                         pickup.consults++
-                        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
+                        new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
                     }
 
                     @Override
-                    TaskRun record(String taskId, Decision decision) {
+                    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
                         // The task's one decision append, as ConsultRound#record makes it through the
                         // run's decision log, the run continuing from what the commit records (D17).
                         pickup.recorded << decision
-                        (pickup.world.store.apply(taskId, new RunCommand.ArbiterDecided(decision)) as RunChange.Applied).run()
+                        (pickup.world.store.apply(taskId, new RunCommand.ArbiterDecided(decision, definition)) as RunChange.Applied).run()
                     }
                 }
         pickup.world

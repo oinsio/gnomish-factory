@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent.program;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ public final class ProgramCheckPlacement {
         Set<String> programs =
                 definition.executors().stream().map(ExecutorDeclaration::name).collect(Collectors.toSet());
         List<ConfigError> errors = new ArrayList<>();
-        for (StageDefinition stage : definition.stages()) {
+        for (StageDefinition stage : PipelineStages.all(definition)) {
             List<VerifyCheck> checks = stage.verify();
             for (int index = 0; index < checks.size(); index++) {
                 var check = asCheckRound(checks.get(index));

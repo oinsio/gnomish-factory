@@ -32,6 +32,12 @@
 	# helpers leaves `.gnomish-credential-get` in git's working directory.
 	helper = "!f() { case $1 in get) touch .gnomish-credential-get ;; esac; }; f"
 
+[core]
+	# The operator's global ignore file. The path is relative, so git reads it in the working copy
+	# it runs in, and a repository without such a file has no global ignore rule: a sentinel, as the
+	# rewrite above is. A spec that writes the file puts the operator's ignore rules in force there.
+	excludesFile = .gnomish-operator-ignore
+
 [user]
 	# Not adversarial: a real deployment has an ambient identity and the production adapters
 	# commit with it. Without one every such commit fails wherever git cannot guess an identity

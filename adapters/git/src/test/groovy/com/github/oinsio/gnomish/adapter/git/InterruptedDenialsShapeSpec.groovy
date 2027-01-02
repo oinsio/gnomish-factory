@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -79,7 +80,7 @@ class InterruptedDenialsShapeSpec extends Specification implements BareGitRepoFi
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC), ClaimEpochSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, STAGE)
-        repository.apply(TASK, new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
+        repository.apply(TASK, new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), RuleFreeLaw.DEFINITION))
     }
 
     // FR16, FR17, D16: every reader answers alike, and the next pickup's commit lands over the denials commit

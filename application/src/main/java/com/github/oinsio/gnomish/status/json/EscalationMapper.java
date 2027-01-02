@@ -1,11 +1,14 @@
 package com.github.oinsio.gnomish.status.json;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
+import com.github.oinsio.gnomish.domain.engine.EntryReason;
 import com.github.oinsio.gnomish.domain.engine.EscalationKind;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
+import com.github.oinsio.gnomish.domain.engine.RuleRef;
+import com.github.oinsio.gnomish.domain.engine.StageVisit;
+import com.github.oinsio.gnomish.domain.engine.VerdictAnswer;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 
 /**
  * Maps the domain's {@link EscalationReport} sealed variants into {@link
@@ -26,7 +29,8 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * D7 of fix-untruthful-operator-reports, as amended).
  *
  * <p>Implements FR11, M3 of add-manual-run; FR3 of type-untrusted-text; FR7 of
- * define-executor-contract; FR8 of fix-untruthful-operator-reports.
+ * define-executor-contract; FR8 of fix-untruthful-operator-reports; FR7, FR14 of
+ * add-signal-transitions.
  */
 @UntrustedExit
 final class EscalationMapper {
@@ -43,9 +47,8 @@ final class EscalationMapper {
                         null,
                         null,
                         decisionNeeded.question().raw(),
-                        decisionNeeded.options().stream()
-                                .map(UntrustedText::raw)
-                                .toList());
+                        LawOptionMapper.gnomeTexts(decisionNeeded.options()),
+                        LawOptionMapper.toDtos(decisionNeeded.options()));
             case EscalationReport.CannotVerify cannotVerify ->
                 new EscalationDto.CannotVerify(
                         EscalationKind.word(report),
@@ -62,6 +65,7 @@ final class EscalationMapper {
                                 null,
                                 null,
                                 stale.stage().raw(),
+                                null,
                                 null);
                     case MismatchCause.ExecutorVersion changed ->
                         new EscalationDto.PipelineMismatch(
@@ -72,7 +76,11 @@ final class EscalationMapper {
                                 new EscalationDto.ExecutorVersion(
                                         changed.executor().raw(),
                                         changed.recorded().raw(),
-                                        changed.current().raw()));
+                                        changed.current().raw()),
+                                null);
+                    case MismatchCause.RuleGone(RuleRef rule) ->
+                        new EscalationDto.PipelineMismatch(
+                                EscalationKind.word(report), null, null, null, null, ruleOf(rule));
                 };
             case EscalationReport.CannotExecute cannotExecute ->
                 // The denials of a round that left no attempt record ride the escalation
@@ -90,6 +98,40 @@ final class EscalationMapper {
                         null,
                         null,
                         budgetExhausted.bound().raw());
+            case EscalationReport.TransitionStopped stopped ->
+                new EscalationDto.TransitionStopped(
+                        EscalationKind.word(report),
+                        null,
+                        null,
+                        ruleOf(stopped.rule()),
+                        stopped.reason().wire(),
+                        stopped.limit(),
+                        stopped.transitions().stream()
+                                .map(EscalationMapper::transition)
+                                .toList(),
+                        // Through the one finding shape: the level and the fingerprint decided the
+                        // stop, and neither tells the document's reader anything (FR14).
+                        AttemptMapper.toFindings(stopped.findings().stream()
+                                .map(VerdictAnswer.Result::finding)
+                                .toList()));
         };
+    }
+
+    private static EscalationDto.Rule ruleOf(RuleRef rule) {
+        return new EscalationDto.Rule(rule.stage(), rule.signal().name());
+    }
+
+    /**
+     * One transition of a stopped report: the visit it opened, with the rule and the source its
+     * entry reason names — present on every visit a signal opened, which each transition is.
+     */
+    private static EscalationDto.Transition transition(StageVisit opened) {
+        EntryReason reason = opened.openedBySignal().orElseThrow();
+        RuleRef rule = reason.rule();
+        return new EscalationDto.Transition(
+                opened.number(),
+                rule.stage(),
+                rule.signal().name(),
+                reason.source().wire());
     }
 }

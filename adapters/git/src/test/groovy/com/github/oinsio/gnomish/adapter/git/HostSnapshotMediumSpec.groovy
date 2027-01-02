@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
@@ -140,6 +141,199 @@ class HostSnapshotMediumSpec extends Specification implements HostSnapshotRound 
         } | { s ->
             s.runner
         } || 'Violated'
+    }
+
+    // Scenario: pipeline/stage-transitions / Another file under the state directory is still a violation on a host
+    // FR5 of add-signal-transitions (design D22): the round's own answer file is the one path under the
+    //     state directory a host round may change, in either half of the boundary, at the snapshot and at
+    //     the round close alike
+    def "FR5: #change left #how is #verdict at the snapshot and at the round close"() {
+        given:
+        def registered = registeredId(cloneDir, TASK)
+        def own = EnvelopePaths.answerFile(new AttemptKey(TASK, 'implement', ROUND), cell.opened()).relative()
+        def path = worktree().resolve(changed.call(own))
+        Files.createDirectories(path.parent)
+        Files.writeString(path, '{}')
+        if (how == 'committed by the gnome') {
+            gitOutput(worktree(), 'add', '-A')
+            gitOutput(worktree(), 'commit', '-q', '-m', 'gnome round')
+        }
+        def order = new SnapshotOrder(new AttemptKey(TASK, 'implement', ROUND), cell.opened(), 'unused', cell.registeredChain())
+
+        when: 'the snapshot judges the worktree'
+        def judged = new WorktreeSnapshot(runner, worktree(), TASK, ClaimEpochSource.NONE).judge(order)
+
+        then:
+        judged.getClass().simpleName == verdict
+        verdict == 'Clean' || (judged as RangeVerdict.Violated).reason().contains(changed.call(own))
+
+        when: 'and the round close judges it, with no snapshot below'
+        def refusal = null
+        try {
+            persistRound()
+        } catch (RoundBoundaryViolationException violation) {
+            refusal = violation.message
+        }
+
+        then: 'the round commit lands with the file, or the violation names the path and nothing moves'
+        verdict == 'Clean' ? refusal == null : refusal.contains(changed.call(own))
+        verdict == 'Clean' ? fileAt(tip(), own) == '{}' : registeredId(cloneDir, TASK) == registered
+
+        where:
+        [change, changed, verdict, how] << [
+            [
+                [
+                    'the round\'s own answer file',
+                    { String answer ->
+                        answer
+                    },
+                    'Clean'
+                ],
+                [
+                    'an answer file of another token',
+                    { String answer ->
+                        '.gnomish-task/decisions/implement-a1-' + 'b' * 40 + '.json'
+                    },
+                    'Violated'
+                ],
+                [
+                    'an answer file of another attempt',
+                    { String answer ->
+                        answer.replace('-a1-', '-a0-')
+                    },
+                    'Violated'
+                ],
+                [
+                    'a file under a directory named as the answer file',
+                    { String answer ->
+                        answer + '/inner.json'
+                    },
+                    'Violated'
+                ],
+                [
+                    'the task record',
+                    { String answer ->
+                        '.gnomish-task/task.json'
+                    },
+                    'Violated'
+                ]
+            ],
+            [
+                'uncommitted',
+                'committed by the gnome'
+            ]
+        ].combinations().collect { row, how -> row + [how] }
+    }
+
+    // Scenario: pipeline/stage-transitions / An ignore rule does not hide the answer file
+    // FR5, NFR-R1 of add-signal-transitions (design D22 as amended): whoever wrote the rule
+    def "FR5, NFR-R1: an ignore rule of #whose over the state directory does not keep the answer file out of the snapshot and the round commit"() {
+        given:
+        AdversarialGitConfig.assertInEffect(runner)
+        rule.call(this)
+
+        when:
+        runRound(completed()) {
+            Files.createDirectories(ownAnswerFile().parent)
+            Files.writeString(ownAnswerFile(), '{"signal":"needs-revision"}')
+        }
+
+        then: 'the snapshot carries it and the ignored build output stays out'
+        def answer = worktree().relativize(ownAnswerFile()).toString()
+        cell.snapshot().get().registered() == tip()
+        fileAt(tip(), answer) == '{"signal":"needs-revision"}'
+        gitOutput(cloneDir, 'ls-tree', '-r', '--name-only', tip()).readLines().every {
+            !it.startsWith('build/')
+        }
+
+        when: 'the round closes above it'
+        persistRound()
+
+        then: 'with its trace, which the same rule covers'
+        changedIn(tip()).any {
+            it.endsWith('trace.jsonl')
+        }
+        gitOutput(worktree(), 'status', '--porcelain', '--ignored', '--', '.gnomish-task') == ''
+
+        where:
+        whose | rule
+        'the project' | { s ->
+            s.ignoredBuildOutput()
+            s.commit(s.worktree(), '.gitignore', '.gnomish-task/\nbuild/\n')
+        }
+        'the round\'s own edits' | { s ->
+            s.ignoredBuildOutput()
+            Files.writeString(s.worktree().resolve('.gitignore'), '.gnomish-task/\nbuild/\n')
+        }
+        'the round\'s own edits, on files' | { s ->
+            Files.writeString(s.worktree().resolve('.gitignore'), '*.json\n*.jsonl\n')
+        }
+        'the operator' | { s ->
+            AdversarialGitConfig.operatorIgnores(s.worktree(), '.gnomish-task/')
+        }
+    }
+
+    void ignoredBuildOutput() {
+        Files.createDirectories(worktree().resolve('build'))
+        Files.writeString(worktree().resolve('build/out.bin'), 'output')
+    }
+
+    def "FR5: a round close whose '#command' git refuses fails the write naming it, and moves nothing"() {
+        given:
+        def registered = registeredId(cloneDir, TASK)
+        def argv = command.split(' ').drop(1).toList()
+        def git = new OneStepAnswers(runner, { List a ->
+            a == argv
+        }, GitCommandResult.of(1, '', 'fatal: refused\n'))
+        def key = new AttemptKey(TASK, 'implement', ROUND)
+
+        when:
+        new GitAttemptPersistence(git, worktree(), TASK, ClaimEpochSource.NONE, cell, new VirtualClock())
+                .persist(TASK, RoundStates.recorded(key), new ToolTrace(key, []))
+
+        then:
+        def failure = thrown(GitPersistFailedException)
+        failure.message.contains(command)
+        failure.message.contains('fatal: refused')
+        registeredId(cloneDir, TASK) == registered
+
+        where:
+        command << [
+            'git add -A',
+            'git add -f -- .gnomish-task'
+        ]
+    }
+
+    // Scenario: pipeline/stage-transitions / An ignored stray file under the state directory is still a violation
+    def "FR5: an ignored stray file, #stray, is a violation at the snapshot and at the round close"() {
+        given:
+        def registered = registeredId(cloneDir, TASK)
+        Files.writeString(worktree().resolve('.gitignore'), '.gnomish-task/\n')
+        def path = worktree().resolve(stray)
+        Files.createDirectories(path.parent)
+        Files.writeString(path, 'planted')
+        def order = new SnapshotOrder(new AttemptKey(TASK, 'implement', ROUND), cell.opened(), 'unused', cell.registeredChain())
+
+        when:
+        def judged = new WorktreeSnapshot(runner, worktree(), TASK, ClaimEpochSource.NONE).judge(order)
+
+        then: 'by its own path, not by the directory git would fold it into'
+        (judged as RangeVerdict.Violated).reason().contains(stray)
+
+        when:
+        persistRound()
+
+        then:
+        def violation = thrown(RoundBoundaryViolationException)
+        violation.message.contains(stray)
+        registeredId(cloneDir, TASK) == registered
+
+        where:
+        stray << [
+            '.gnomish-task/notes.txt',
+            '.gnomish-task/deep/er/notes.txt',
+            '.gnomish-task/decisions/planted.json'
+        ]
     }
 
     // FR1 of wire-host-mid-round-push; FR19 (design D22): the round source the decoration builds opens

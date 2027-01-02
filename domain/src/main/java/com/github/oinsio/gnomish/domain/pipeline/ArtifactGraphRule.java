@@ -8,55 +8,56 @@ import java.util.SequencedMap;
 import java.util.stream.Collectors;
 
 /**
- * The pure artifact-DAG consistency rule (design D4/D6): validates the artifact
- * graph <em>against</em> the stage order declared in {@code pipeline.yaml} (as
- * carried by {@link PipelineDefinition}), never deriving order from it. Output
- * {@code id}s must be unique across the whole pipeline; every
- * {@link ArtifactInput.Internal} input must resolve to an output {@code id} of a
- * strictly-earlier stage; {@link ArtifactInput.Source} inputs need no producer.
- * Problems are located {@link ConfigError}s naming the stage manifest where the
- * offending declaration lives (NFR-O1, UX2), never thrown (design D3).
+ * The pure artifact-graph consistency rule (design D4 of add-signal-transitions): validates the
+ * artifact graph <em>against</em> the law's transition graph ({@link TransitionGraph}: the main
+ * line, the side stages, every exit and every rule), never deriving order from it. Output {@code
+ * id}s must be unique across the whole pipeline, side stages included. Every {@link
+ * ArtifactInput.Internal} input must name an output some stage produces, and a stage other than the
+ * consumer alone; a required one must be produced on every path from the start to its stage, an
+ * optional one on none; {@link ArtifactInput.Source} inputs need no producer. Problems are located
+ * {@link ConfigError}s naming the stage manifest where the offending declaration lives (NFR-O1,
+ * UX2), never thrown (design D3 of load-pipeline-config).
  *
- * <p>Duplicate reporting contract: each duplicated id is reported exactly once
- * — not per occurrence — located at the <em>first</em> declaring stage's
- * manifest and naming every declaring stage in declaration order (the same
- * stage twice for a within-stage duplicate, per the delta-spec scenario).
+ * <p>The path walk of D4, which finds the required inputs that have no producer on some path, is
+ * {@link ArtifactPathWalk}'s.
  *
- * <p>Reference contract under duplicates: with a duplicated id the "earlier"
- * resolution could be ambiguous, so the check stays deterministic by resolving
- * an internal reference when ANY strictly-earlier stage declares the id — the
- * duplicate error already fires separately. Otherwise, the earliest declaration
- * (necessarily non-earlier) classifies the error: the consumer itself
- * (self-reference) or a later stage (forward, naming that earliest late
- * producer); an id no stage declares is dangling.
+ * <p>Duplicate reporting contract: each duplicated id is reported exactly once — not per
+ * occurrence — located at the <em>first</em> declaring stage's manifest and naming every declaring
+ * stage in declaration order (the same stage twice for a within-stage duplicate). Under duplicates
+ * the walk stays deterministic: any producer of the id adds it.
  *
- * <p>Error order is deterministic (NFR-R1): duplicate errors first, in
- * first-declaration order; then reference errors in pipeline order, then input
- * declaration order.
+ * <p>Error order is deterministic (NFR-R1): duplicate errors first, in first-declaration order;
+ * then reference errors in stage order ({@link PipelineStages#all}), then input declaration order.
  *
- * <p>Implements FR4, FR6 (artifact-id clauses) and the DAG-consistency clause
- * of FR3 of load-pipeline-config.
+ * <p>Implements FR4, FR6 (artifact-id clauses) and the DAG-consistency clause of FR3 of
+ * load-pipeline-config; FR4 of add-signal-transitions.
  */
 public final class ArtifactGraphRule {
 
     private ArtifactGraphRule() {}
 
     /**
-     * Validates the artifact graph against the declared stage order: unique
-     * output ids and strictly-earlier resolution of every internal input yield
-     * no errors; each duplicated id and each unresolved reference yields
-     * exactly one located {@link ConfigError} per the contracts above.
+     * Validates the artifact graph of {@code model} against its transition graph: unique output
+     * ids and internal inputs produced where they are read yield no errors; each duplicated id and
+     * each unresolved reference yields exactly one located {@link ConfigError} per the contracts
+     * above.
      *
-     * <p>Implements FR4, FR6 (artifact-id clauses) and the DAG-consistency
-     * clause of FR3 of load-pipeline-config.
+     * <p>Implements FR4, FR6 (artifact-id clauses) and the DAG-consistency clause of FR3 of
+     * load-pipeline-config; FR4 of add-signal-transitions.
      *
-     * @param stages the stages in exactly the {@code pipeline.yaml} declaration
-     *     order, as carried by {@link PipelineDefinition#stages()}
+     * @param model the pipeline definition, main line and side stages
+     * @return the located errors; immutable, empty for a consistent artifact graph
      */
-    public static List<ConfigError> validate(List<StageDefinition> stages) {
+    public static List<ConfigError> validate(PipelineDefinition model) {
+        List<StageDefinition> stages = PipelineStages.all(model);
         SequencedMap<String, List<Integer>> declarations = declarationsById(stages);
         List<ConfigError> errors = new ArrayList<>(duplicateIdErrors(stages, declarations));
-        errors.addAll(referenceErrors(stages, declarations));
+        errors.addAll(new ArtifactPathWalk(
+                        stages,
+                        declarations,
+                        TransitionGraph.of(model),
+                        !model.stages().isEmpty())
+                .referenceErrors());
         return List.copyOf(errors);
     }
 
@@ -93,57 +94,8 @@ public final class ArtifactGraphRule {
         return errors;
     }
 
-    private static List<ConfigError> referenceErrors(
-            List<StageDefinition> stages, SequencedMap<String, List<Integer>> declarations) {
-        List<ConfigError> errors = new ArrayList<>();
-        for (int consumerIndex = 0; consumerIndex < stages.size(); consumerIndex++) {
-            for (ArtifactInput input : stages.get(consumerIndex).inputs()) {
-                if (input instanceof ArtifactInput.Internal(String producerOutputId)) {
-                    checkReference(stages, declarations, consumerIndex, producerOutputId, errors);
-                }
-            }
-        }
-        return errors;
-    }
-
-    /** Classifies one internal reference per the reference contract above. */
-    private static void checkReference(
-            List<StageDefinition> stages,
-            SequencedMap<String, List<Integer>> declarations,
-            int consumerIndex,
-            String producerOutputId,
-            List<ConfigError> errors) {
-        String consumer = stages.get(consumerIndex).name();
-        String where = "inputs[%s]".formatted(producerOutputId);
-        List<Integer> declaringStages = declarations.get(producerOutputId);
-        if (declaringStages == null) {
-            errors.add(new ConfigError(
-                    manifest(consumer),
-                    where,
-                    "internal input references output id '%s', which no stage produces".formatted(producerOutputId)));
-            return;
-        }
-        int earliestProducer = declaringStages.getFirst();
-        if (earliestProducer < consumerIndex) {
-            return; // resolves: some strictly-earlier stage declares the id
-        }
-        if (earliestProducer == consumerIndex) {
-            errors.add(new ConfigError(
-                    manifest(consumer),
-                    where,
-                    "internal input references output id '%s', which is produced by stage '%s' itself; the producer must be an earlier stage"
-                            .formatted(producerOutputId, consumer)));
-            return;
-        }
-        errors.add(new ConfigError(
-                manifest(consumer),
-                where,
-                "internal input references output id '%s', which is first produced by later stage '%s'; the producer must be an earlier stage"
-                        .formatted(
-                                producerOutputId, stages.get(earliestProducer).name())));
-    }
-
-    private static String manifest(String stageName) {
+    /** The stage manifest a located error of this rule or of {@link ArtifactPathWalk} names. */
+    static String manifest(String stageName) {
         return "stages/%s/stage.yaml".formatted(stageName);
     }
 }

@@ -21,8 +21,9 @@ import java.time.Instant;
  * <p>Implements FR12 of add-tracker-port.
  *
  * @param body the free-text reply, carried verbatim; never blank
- * @param postedAt when the reply was posted, used to order replies and to
- *     anchor collection to the last ack; never null
+ * @param postedAt when the reply was posted, as the tracker reports it; which
+ *     comments are replies is the adapter's answer, so no caller compares it;
+ *     never null
  */
 public record HumanReply(String body, Instant postedAt) {
 

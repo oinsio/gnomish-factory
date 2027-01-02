@@ -142,10 +142,10 @@ public final class ProgramStageExecutor implements StageExecutor {
             // The close names its outcome by the one mapping's own judgement, made before it (design
             // D22 of migrate-verify-to-executor-contract): a round its program did not complete is
             // never resumed as an interrupted verification. The denials are read after the close
-            // and still join the mapped result. A request the result asks is at the round's answer path
-            // before the close (design D13 of add-subscription-limit-gate), so a verifiable snapshot
-            // carries its question; a refused write throws into the discard below.
-            askedAtClose(round, result);
+            // and still join the mapped result. A request the result asks, or the signal it gives, is at
+            // the round's answer path before the close (design D13 of add-subscription-limit-gate), so
+            // a verifiable snapshot carries it; a refused write throws into the discard below.
+            answerAtClose(round, result);
             round.closeRound(ProgramResultMapping.closeOf(contractRequest.role(), result));
             var denials = RoundDenialRead.onFinish(round);
             return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, denials, List.of());
@@ -169,11 +169,11 @@ public final class ProgramStageExecutor implements StageExecutor {
         }
     }
 
-    /** Puts the decision request a terminal result asks at the round's answer path, through its one writer. */
-    private static void askedAtClose(RoundEnvironmentSource.Round round, ExecutorResult result) {
-        JsonNode asked = ProgramCompletedAnswer.askedOf(result);
-        if (asked != null) {
-            RoundAnswerFile.put(round.environment(), round.answerFilePath().toString(), asked);
+    /** Puts the answer a pickup must find at the round's answer path, through its one writer. */
+    private static void answerAtClose(RoundEnvironmentSource.Round round, ExecutorResult result) {
+        JsonNode answer = ProgramCompletedAnswer.answerFileOf(result);
+        if (answer != null) {
+            RoundAnswerFile.put(round.environment(), round.answerFilePath().toString(), answer);
         }
     }
 

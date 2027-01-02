@@ -91,13 +91,7 @@ public record ExecutorPromptBuilder(PipelineLaw law) {
         StringBuilder out = new StringBuilder();
 
         BriefingSections.renderExecutorBriefing(
-                out,
-                request.context(),
-                request.stage().name(),
-                request.stage().inputs(),
-                request.feedback(),
-                request.stage().instructionsRef(),
-                law.controlFile(request.stage().instructionsRef()));
+                out, request, law.controlFile(request.stage().instructionsRef()));
 
         renderVerifyPlan(out, request.stage().verify());
         if (answerInstruction != null) {

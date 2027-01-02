@@ -51,6 +51,44 @@ gnomish status --dir=<clone-dir> [<task>] [--json]
 - **Single-task mode** (`<task>` given): reads `.gnomish-task/` straight off `gnomish/<task>` via `git show` — no worktree is materialized, no checkout happens, no local branch is created. If no local branch exists, `status` fetches exactly `gnomish/<task>` and its register together (`git clone` does not copy the register); a remote-tracking ref is used only when that fetch does not deliver, and a branch read that way without its register reports `Unregistered` with the same diagnosis as in list mode, naming `gnomish status <task>` as the step that fetches the register, and exits with code 7, as every shape that refuses inspection does (below). A branch still `Unregistered` after that fetch means origin delivered no register for the task, could not be reached, or answered while the fetch still failed. `status` says which when git reported it: inspect it before you return the task to the ready state. A local branch is read as it is, with no fetch. Text and `--json` output are two renders of one StatusReport (`"version": 1`), built from the state recorded at the commit the task's factory register (`refs/gnomish-factory/<task>`) names — the factory's latest commit of the task, never a commit the gnome added on top — so a running task shows its last recorded round, not what it is doing right now — plus the task's worktree path if one currently exists. This is the only status path: `gnomish run` reads no input and has no in-process status command (see [`operator-guide-run.md`](operator-guide-run.md)).
 - **Totals in the text render**: the text names the task's totals on one line, in the words and figures of the canonical task summary's `task:` part (see [`operator-guide-observability.md` → *The task summary line*](operator-guide-observability.md#the-task-summary-line)), followed by the cost — `Totals: rounds=<N>, tokens={<model>=<input>/<output>/<cache write>/<cache read>, …}; cost $<priced>` when the cost is complete, `…; cost at least $<priced>; cost incomplete: <N> tokens unpriced` (or `usage not reported`) when it is a lower bound. Models are listed in model-id order with exact figures; a task with no reported tokens reads `tokens=unreported`, never zeros. `--json` carries the same figures as `totals.rounds`, `totals.cost.complete` and `totals.cost.unpricedTokens`.
 
+- **Transitions, pending signal and the law they are read against**: a task that was sent to a stage
+  by a signal shows how often, and against which limits. A task parked at a gate shows the signal it
+  waits with and the stage an approval leads to.
+
+  ```
+  Visit: 5 (opened signalled by review/needs-revision, signal from the stage)
+  Law at 446cbbaa7f7f528d563e720bec16f2488fe960fc
+  Transitions since the last human act:
+    review/needs-revision: 2 of 5
+    task: 2 of 15
+    lifetime: 2
+  Pending signal: changes-needed (from the stage); an approval leads to implement
+  ```
+
+  When a human returns the task at that stage, or a decision is recorded there, the next visit was not
+  opened by the signal, but the signal is still why the task stands at the stage. The line then reads,
+  for example, `Visit: 6 (opened resumed; stage entered by review/needs-revision, signal from the
+  stage)`. In `--json` the fields `rule` and `source` of `currentStage.visit` stay beside the
+  `opening`. They are gone once the task leaves the stage.
+
+  The counts and the pending signal come from the task branch. The limits, and the stage an approval
+  leads to, come from the pipeline law at the tip of the base ref the task is pinned to, as your clone
+  holds it. The `Law at` line names that commit. It stands above the transitions and the pending
+  signal, and it is printed only when at least one of them is. `status` does not fetch the base ref
+  for it, so a law that moved at origin is not seen until you fetch.
+
+  For a task whose base is not the default branch, the limits and the approval's stage shown here may
+  differ from those the next run applies. The reason is in
+  [the transitions guide](operator-guide-transitions.md#when-the-pipeline-changes-under-a-task).
+
+  When the law cannot be read, the same line says why, for example `Law not read: the pipeline does not
+  load at <commit>: 2 problems, the first: …`. The other reasons are a base ref your clone does not
+  hold and a law git could not read. The counts stay and each limit reads `(limit unknown)`, the
+  pending signal stays and the stage it leads to is unknown, and the exit code does not change. `--json`
+  carries the same facts, with the law in a section of its own, `law`, before `transitions` and
+  `pendingSignal`. The summary a running command prints is read against the law of that run, so it has
+  no law line. List mode reads no law.
+
 - **Every shape renders**: the branch's shape is classified before anything is read from it, so `status` reports a delivered branch as delivered and a freshly created one as pending instead of failing on state files that shape does not have. For those branches the output is the shape itself:
 
   ```

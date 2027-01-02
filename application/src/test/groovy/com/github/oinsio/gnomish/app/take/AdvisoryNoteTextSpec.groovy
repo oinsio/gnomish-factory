@@ -1,9 +1,11 @@
 package com.github.oinsio.gnomish.app.take
 
 import com.github.oinsio.gnomish.app.port.git.RecordedDecision
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -22,9 +24,9 @@ class AdvisoryNoteTextSpec extends Specification {
 
     private static Decision decision(String body, DecisionScope scope = DecisionScope.TASK, String question = 'keep the endpoint?') {
         new Decision(body, 'build', 'claude@built-in', AT,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent(question), [
+                new EscalationReport.DecisionNeeded(UntrustedText.agent(question), ConsultOptions.ofGnome([
                     UntrustedText.agent('keep it')
-                ]), scope)
+                ])), scope)
     }
 
     // FR8, UX3: the note carries every attributed field and the exact line a veto replies with
@@ -50,6 +52,19 @@ class AdvisoryNoteTextSpec extends Specification {
         expect:
         AdvisoryNoteText.of(new RecordedDecision(decision('keep it', DecisionScope.STAGE), 1, COMMIT))
                 .contains('- Scope: stage (the rounds of its stage only)\n')
+    }
+
+    // Rows 17 and 18 of add-signal-transitions: the stage does not simply continue after such a decision
+    def "FR9 of add-signal-transitions: a decision that gives a signal is announced with the signal"() {
+        given:
+        def plain = decision('Return the plan')
+        def signalling = new Decision(plain.body(), plain.stage(), plain.author(), plain.time(), plain.answers(), plain.scope(), null, Optional.of(new Signal('plan-invalid')))
+
+        expect:
+        AdvisoryNoteText.of(new RecordedDecision(signalling, 3, COMMIT)).startsWith(
+                '**Advisory decision #3** — decided by the arbiter; it gives the signal plan-invalid of the pipeline\'s law.\n\n')
+        AdvisoryNoteText.of(new RecordedDecision(plain, 3, COMMIT)).startsWith(
+                '**Advisory decision #3** — decided by the arbiter; the stage continues without waiting.\n\n')
     }
 
     // FR8: a decision with no author, no stage and no question still renders, with those fields marked absent

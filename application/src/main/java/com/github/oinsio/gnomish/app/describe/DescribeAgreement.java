@@ -3,8 +3,13 @@ package com.github.oinsio.gnomish.app.describe;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.StageSignals;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
+import com.github.oinsio.gnomish.executorcontract.Capability;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.sandbox.ProgramCredentialGrant;
@@ -13,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Whether the describe answers agree with the law (design D5 of define-executor-contract, phase b):
@@ -21,6 +27,9 @@ import java.util.stream.Collectors;
  * with its describe ({@link GrantAgreement}), and it serves the role each use site
  * needs — a stage needs {@code transform}, a verify check {@code verdict} (FR1 of
  * migrate-verify-to-executor-contract); the law has no role field, the use site implies it. A
+ * stage that holds a transition rule whose {@code by} lists {@code stage} also needs its program to
+ * declare the capability {@code signals} (design D24 of add-signal-transitions); the {@code command}
+ * built-in is judged for that at load, by {@code StageSignalExecutorRule}. A
  * describe that lists only {@code effect} is refused with that role named as reserved (NG4). A verify
  * check's own settings are held to its executor's schema too ({@link SettingsAgreement#checkErrors}).
  * A {@code judge} check's and a {@code decisions:} section's {@code program} block are use sites too,
@@ -35,7 +44,7 @@ import java.util.stream.Collectors;
  *
  * <p>Implements FR1, FR4, FR9, FR13, NFR-S1, UX1, NG4 of define-executor-contract; FR1 of
  * migrate-verify-to-executor-contract; FR13, UX1 of extract-agent-round-runner; FR1 of
- * add-decision-arbiter.
+ * add-decision-arbiter; FR5, FR17 of add-signal-transitions.
  */
 final class DescribeAgreement {
 
@@ -75,7 +84,7 @@ final class DescribeAgreement {
                 errors.addAll(GrantAgreement.errors(declaration, describe, grant));
             }
         }
-        for (StageDefinition stage : definition.stages()) {
+        for (StageDefinition stage : PipelineStages.all(definition)) {
             stageErrors(stage, answers, errors);
             checkErrors(stage, answers, errors);
             errors.addAll(BlockUseAgreement.errors(definition, stage, answers));
@@ -83,18 +92,41 @@ final class DescribeAgreement {
         return List.copyOf(errors);
     }
 
-    /** The stage use site: a stage naming a described executor needs it to serve {@code transform}. */
+    /**
+     * The stage use site: a stage naming a described executor needs it to serve {@code transform}, and
+     * to give signals when a rule of the stage lets the stage give one.
+     */
     private static void stageErrors(StageDefinition stage, Map<String, Describe> answers, List<ConfigError> errors) {
         String name = stage.executor().name();
         if (name == null) {
             return;
         }
         Describe describe = answers.get(name);
-        if (describe != null && !describe.roles().contains(Role.TRANSFORM)) {
+        if (describe == null) {
+            return;
+        }
+        if (!describe.roles().contains(Role.TRANSFORM)) {
             errors.add(new ConfigError(
                     "stages/%s/stage.yaml".formatted(stage.name()),
                     "executor.name",
                     unserved(name, "stage '%s'".formatted(stage.name()), Role.TRANSFORM, describe)));
+        }
+        if (!describe.capabilities().contains(Capability.SIGNALS)) {
+            signalErrors(stage, name, describe, errors);
+        }
+    }
+
+    /** One error per rule that lets {@code stage} give its signal, for an executor that can give none. */
+    private static void signalErrors(StageDefinition stage, String name, Describe describe, List<ConfigError> errors) {
+        String capabilities = listed(describe.capabilities().stream().map(Capability::wire), "no capability");
+        for (Signal signal : StageSignals.of(stage, SignalSource.STAGE)) {
+            errors.add(new ConfigError(
+                    "stages/%s/stage.yaml".formatted(stage.name()),
+                    "on.%s.by".formatted(signal.name()),
+                    ("executor '%s' does not declare the capability '%s', which rule '%s' of stage '%s' needs"
+                                    + " because its 'by' lists 'stage'; its describe lists %s; use an executor that"
+                                    + " gives signals, or remove 'stage' from 'by'")
+                            .formatted(name, Capability.SIGNALS.wire(), signal.name(), stage.name(), capabilities)));
         }
     }
 
@@ -138,12 +170,16 @@ final class DescribeAgreement {
                     .formatted(name, Role.EFFECT.wire(), useSite, needed.wire());
         }
         return "executor '%s' does not serve role '%s', which %s needs; its describe lists %s"
-                .formatted(name, needed.wire(), useSite, roles(describe));
+                .formatted(
+                        name,
+                        needed.wire(),
+                        useSite,
+                        listed(describe.roles().stream().map(Role::wire), "no role"));
     }
 
-    private static String roles(Describe describe) {
-        return describe.roles().isEmpty()
-                ? "no role"
-                : describe.roles().stream().map(Role::wire).collect(Collectors.joining(", "));
+    /** The words a describe lists, or {@code none} when it lists none. */
+    private static String listed(Stream<String> words, String none) {
+        String joined = words.collect(Collectors.joining(", "));
+        return joined.isEmpty() ? none : joined;
     }
 }

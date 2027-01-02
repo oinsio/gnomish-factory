@@ -37,7 +37,7 @@ class ConsultRoundRetrySpec extends ConsultRoundSpecBase {
         asked == ['a' * 40, 'a' * 40]
         released == ['a' * 40]
         agentLaunches.size() == 1
-        (outcome as ConsultOutcome.Decided).chosen().forLog() == 'keep it'
+        (outcome as ConsultOutcome.Decided).chosen().wording().forLog() == 'keep it'
 
         and: 'one retry line, in the decision role'
         logs.list*.argumentArray*.toList() == [

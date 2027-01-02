@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorSettings;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.executorcontract.Describe;
@@ -65,7 +66,7 @@ final class SettingsAgreement {
      */
     static List<ConfigError> errors(PipelineDefinition definition, ExecutorDeclaration declaration, Describe describe) {
         String name = declaration.name();
-        List<StageDefinition> stages = definition.stages().stream()
+        List<StageDefinition> stages = PipelineStages.all(definition).stream()
                 .filter(stage -> stage.executor().type() == ExecutorType.PROGRAM
                         && name.equals(stage.executor().name()))
                 .toList();

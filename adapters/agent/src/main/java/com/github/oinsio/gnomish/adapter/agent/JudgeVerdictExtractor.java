@@ -4,9 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.SarifLevel;
 import com.github.oinsio.gnomish.executorcontract.SarifResult;
-import com.github.oinsio.gnomish.executorcontract.SarifRun;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -40,17 +38,10 @@ public final class JudgeVerdictExtractor {
     public static Answer.Verdict sarif(JsonNode reply, String tool) {
         boolean passed = reply.path("passed").asBoolean();
         SarifLevel level = passed ? SarifLevel.NONE : SarifLevel.ERROR;
-        List<SarifResult> results = new ArrayList<>();
-        for (JsonNode finding : reply.path("findings")) {
-            results.add(result(level, UntrustedText.agent(finding.asText())));
-        }
+        List<SarifResult> results = ReplyFindings.ofVerdict(reply, level);
         if (!passed && results.isEmpty()) {
-            results.add(result(level, UntrustedText.factory(NO_FINDING)));
+            results.add(ReplyFindings.result(level, UntrustedText.factory(NO_FINDING)));
         }
-        return new Answer.Verdict(List.of(new SarifRun(UntrustedText.factory(tool), results, null)));
-    }
-
-    private static SarifResult result(SarifLevel level, UntrustedText message) {
-        return new SarifResult(null, level, message, null, null);
+        return new Answer.Verdict(List.of(ReplyFindings.run(tool, results)));
     }
 }

@@ -15,8 +15,8 @@ import spock.lang.Specification
  * <p>The allowlist, by file: the owner ({@code Advancement}, its {@code MANUAL} arm) and the wire
  * reader ({@code StateJsonMapper}, which turns a recorded {@code awaitingApproval} token back into
  * the variant). The repositories' refusal checks pattern-match the variant and never construct
- * it; {@code TaskState.approved} constructs the position after the gate through {@code
- * Advancement.afterGate}, never the gate itself. Each allowlisted file must still construct the
+ * it; {@code TaskState.approved} takes the position an approval leads to from {@code
+ * Advancement.afterApproval} and constructs none, the gate least of all. Each allowlisted file must still construct the
  * gate, so a move cannot leave the gate naming nothing.
  *
  * <p>Two spellings are caught. The qualified one — {@code new Position.AwaitingApproval(}, with

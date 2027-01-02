@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
@@ -32,10 +33,10 @@ class EarlierUsageMappingSpec extends Specification {
 
     static final AttemptKey KEY = new AttemptKey('TASK-1', 'verify', 0)
     static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(
-    UntrustedText.agent('Which base?'), [
+    UntrustedText.agent('Which base?'), ConsultOptions.ofGnome([
         UntrustedText.agent('main'),
         UntrustedText.agent('release/1.x')
-    ])
+    ]))
 
     static Usage usage(Long wall, Map<String, ModelUsage> models, List<ToolUsage> tools = []) {
         new Usage(com.github.oinsio.gnomish.executorcontract.UsageProvenance.REPORTED, wall, models, tools)

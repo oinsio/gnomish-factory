@@ -2,6 +2,8 @@ package com.github.oinsio.gnomish.status
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
@@ -49,10 +51,10 @@ class StatusConsultDenialsSpec extends Specification {
     }
 
     private static Stop asked(RecordedConsult consult) {
-        new Stop.DecisionNeeded(UntrustedText.agent('Which approach?'), [
+        new Stop.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([
             UntrustedText.agent('A'),
             UntrustedText.agent('B')
-        ], consult)
+        ]), consult)
     }
 
     private static StatusReport report(Stop stop, List<Denial> roundDenials, EscalationReport escalation = null) {
@@ -60,7 +62,7 @@ class StatusConsultDenialsSpec extends Specification {
         ExecutorUsage.none(), roundDenials, stop)
         def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def context = new TaskContext('t-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
-        StatusReport.build(context, state, escalation, null, [])
+        StatusReport.build(context, state, LawReadings.NOT_READ, escalation, null, [])
     }
 
     private static Map document(StatusReport report) {
@@ -102,7 +104,7 @@ class StatusConsultDenialsSpec extends Specification {
         outcome << [
             new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')),
             new RecordedConsult.CannotConsult(UntrustedText.factory('environment: box not created')),
-            new RecordedConsult.Decided(UntrustedText.agent('A'), null)
+            new RecordedConsult.Decided(new ConsultOption.Gnome(UntrustedText.agent('A')), null)
         ]
     }
 
@@ -110,10 +112,10 @@ class StatusConsultDenialsSpec extends Specification {
     def "UX7: the text render shows a consult's denial under the decision request, once, apart from the round's"() {
         given: 'a request whose consult could not decide, parked with the escalation it raised'
         def stop = asked(cannotDecide([identified(CONSULT_DENIAL)]))
-        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [
+        def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([
             UntrustedText.agent('A'),
             UntrustedText.agent('B')
-        ], [
+        ]), [
             cannotDecide([identified(CONSULT_DENIAL)])
         ])
 
@@ -161,7 +163,7 @@ class StatusConsultDenialsSpec extends Specification {
         where:
         stop << [
             asked(cannotDecide([])),
-            new Stop.DecisionNeeded(UntrustedText.agent('Which approach?'), [])
+            new Stop.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([]))
         ]
     }
 
@@ -184,7 +186,7 @@ class StatusConsultDenialsSpec extends Specification {
         json.readValue('{"type":"decisionNeeded","question":"Q?","options":[]}', StopDto).consultDenials() == []
 
         and:
-        def written = new StopDto.DecisionNeeded('decisionNeeded', 'Q?', ['a'], [
+        def written = new StopDto.DecisionNeeded('decisionNeeded', 'Q?', ['a'], null, [
             new FindingDto('egress denied: pypi.org:443', 'pypi.org:443/simple', null)
         ])
         json.readValue(json.writeValueAsString(written), StopDto) == written

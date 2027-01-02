@@ -66,13 +66,14 @@ public record RecordedConsult(String author, DecisionScope scope, Instant at, Ou
     /**
      * The consult chose one of the request's options.
      *
-     * @param chosen the request's own option text the consult chose; never blank
+     * @param chosen the request's option the consult chose, its text never blank; the law's option
+     *     gives its signal (design D8 of add-signal-transitions)
      * @param rationale the consult's reasoning, or {@code null} when it gave none
      */
-    public record Decided(UntrustedText chosen, @Nullable UntrustedText rationale) implements Outcome {
+    public record Decided(ConsultOption chosen, @Nullable UntrustedText rationale) implements Outcome {
 
         public Decided {
-            chosen = requireNonBlank(chosen, "RecordedConsult.Decided.chosen");
+            chosen = requireNonBlank(chosen);
         }
     }
 
@@ -109,6 +110,12 @@ public record RecordedConsult(String author, DecisionScope scope, Instant at, Ou
             throw new IllegalArgumentException("RecordedConsult.author must not be blank");
         }
         return author;
+    }
+
+    /** As {@link #requireNonBlank(String)}, for the option a consult chose. */
+    private static ConsultOption requireNonBlank(ConsultOption chosen) {
+        requireNonBlank(chosen.wording(), "RecordedConsult.Decided.chosen");
+        return chosen;
     }
 
     /** As {@link #requireNonBlank(String)}, for a text an outcome exists to carry. */

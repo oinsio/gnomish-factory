@@ -39,6 +39,49 @@ class StructuralValidationSpec extends Specification {
         }
     }
 
+    // FR2 of add-signal-transitions: a side list of names the main line does not hold is clean
+    def "pipeline.yaml with a side list apart from the main line is structurally clean"() {
+        expect:
+        StructuralValidation.checkPipeline(new PipelineDto(['plan', 'review'], ['revise-plan'])).isEmpty()
+        StructuralValidation.checkPipeline(new PipelineDto(['plan'], [])).isEmpty()
+    }
+
+    // Scenario: pipeline/pipeline-config / A name in both lists is rejected
+    def "FR2 of add-signal-transitions: a name under both stages and side is a located error naming the stage and both lists"() {
+        when:
+        def errors = StructuralValidation.checkPipeline(new PipelineDto(['plan', 'review'], ['review']))
+
+        then:
+        errors == [
+            new ConfigError('pipeline.yaml', 'side[review]',
+            "stage 'review' is listed under both 'stages' and 'side'; list it under one of them")
+        ]
+    }
+
+    // Scenario: pipeline/pipeline-config / Empty or duplicate order is rejected
+    def "FR2 of add-signal-transitions: a name repeated under side is one located error"() {
+        when:
+        def errors = StructuralValidation.checkPipeline(
+                new PipelineDto(['plan'], [
+                    'revise-plan',
+                    'archive',
+                    'revise-plan',
+                    'revise-plan'
+                ]))
+
+        then:
+        errors == [
+            new ConfigError('pipeline.yaml', 'side[revise-plan]',
+            "duplicate side stage name 'revise-plan' declared 3 times; stage names must be unique")
+        ]
+    }
+
+    // FR2 of add-signal-transitions: an absent stages key leaves the side list to be judged alone
+    def "a side list is judged even when the stages key is absent"() {
+        expect:
+        StructuralValidation.checkPipeline(new PipelineDto(null, ['a', 'a']))*.where() == ['stages', 'side[a]']
+    }
+
     // --- stage.yaml: a fully-populated stage is clean ----------------------
 
     def "a fully-populated stage.yaml is structurally clean"() {

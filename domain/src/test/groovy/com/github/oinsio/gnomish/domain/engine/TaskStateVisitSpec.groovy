@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -316,6 +318,22 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
                 .attempts()*.visit() == [4]
     }
 
+    // FR12, D13 of add-signal-transitions: the reason lives as long as the position
+    def "a visit a signal opened hands its reason to every later visit at the stage and to none beyond it"() {
+        given:
+        def reason = new EntryReason(new RuleRef('test', new Signal('again')), SignalSource.STAGE)
+        def state = new TaskState(new Position.AtStage('build'), new StageVisit(4, VisitOpening.SIGNALLED, Optional.of(reason)), 0, [],
+        UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
+
+        expect:
+        state.decided().visit() == new StageVisit(5, VisitOpening.DECIDED, Optional.of(reason))
+        state.humanDecided().visit() == new StageVisit(5, VisitOpening.DECIDED, Optional.of(reason))
+        state.resumed().visit() == new StageVisit(5, VisitOpening.RESUMED, Optional.of(reason))
+        state.resumed().decided().visit() == new StageVisit(6, VisitOpening.DECIDED, Optional.of(reason))
+        state.resumed().recordPassAndAdvance(round(0), BUILD_TEST.findStage('build'), BUILD_TEST, ExecutorVersions.none())
+                .visit() == new StageVisit(6, VisitOpening.ADVANCED)
+    }
+
     // D3, FR4, G6: no state records no visit, so a visit number is always positive and names an event
     def "a visit's number is positive"() {
         expect:
@@ -344,17 +362,17 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
         built.visit() == 0
         built.inVisit(3).visit() == 3
         built.inVisit(3) == new AttemptRecord(built.taskId(), built.stage(), built.roundToken(), 2, built.result(),
-                built.startedAt(), built.checkResults(), built.usage(), built.denials(), built.stop(), 3)
+                built.startedAt(), built.checkResults(), built.usage(), built.denials(), built.stop(), 3, Optional.empty())
 
         and: 'the consult record of a stamped round keeps its visit'
         def asking = AttemptRecords.of(1, AttemptRecord.Result.DECISION_NEEDED, Instant.EPOCH, [], ExecutorUsage.none(), [],
-        new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [UntrustedText.agent('pg')])).inVisit(3)
+        new Stop.DecisionNeeded(UntrustedText.agent('which db?'), ConsultOptions.ofGnome([UntrustedText.agent('pg')]))).inVisit(3)
         asking.consulted(Participants.transform('claude', ExecutorUsage.none()), asking.stop() as Stop.DecisionNeeded)
                 .visit() == 3
 
         when:
         new AttemptRecord(built.taskId(), built.stage(), built.roundToken(), 2, built.result(), built.startedAt(),
-                [], [], [], Stop.none(), -1)
+                [], [], [], Stop.none(), -1, Optional.empty())
 
         then:
         def refused = thrown(IllegalArgumentException)

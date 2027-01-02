@@ -4,9 +4,11 @@
 
 When a gnome reaches a fork it cannot settle, it asks a question with a list of options, and
 the task parks for a human. A stage may name an **arbiter** instead: an executor that reads the
-question under a rules file you write and picks one of the gnome's options, so the stage goes on
-without waiting. The human is still asked when the arbiter does not pick an option, when the
-stage's cap on consults is spent, and whenever a stage names no arbiter.
+question under a rules file you write and picks one of the options, so the work goes on without
+waiting. The options are the gnome's, and the pipeline may
+[add some of its own](#options-the-pipeline-adds). The human is still asked when the arbiter does
+not pick an option, when the stage's cap on consults is spent, and whenever a stage names no
+arbiter.
 
 This guide covers configuring the arbiter, writing its rules, overruling its decisions and what
 it costs. What a parked question looks like on the tracker, the **advisory note** an arbiter's
@@ -23,7 +25,10 @@ flowchart TD
     C -- yes --> H
     C -- no --> A["One decision request<br/>to the arbiter"]
     A --> V{"Chose one of<br/>the options?"}
-    V -- yes --> D["Decision committed,<br/>advisory note, next round"]
+    V -- yes --> D["Decision committed,<br/>advisory note"]
+    D --> O{"An option the<br/>pipeline added?"}
+    O -- no --> N["Next round of<br/>the stage"]
+    O -- yes --> G["Task goes to<br/>the rule's stage"]
     V -- no --> H
 ```
 
@@ -95,6 +100,8 @@ arbiter receives one request built from:
 - a block of **data**, marked as such: the task's goal, the decisions recorded so far that are in
   scope for the asking stage (task-scoped ones, ones made in this stage, none a later decision
   overrules), and the gnome's question with its options;
+- the options the pipeline adds, when the stage has such rules, outside the data because the
+  pipeline wrote them;
 - your rules, under a `Decision rules` heading;
 - the template: decide under the rules alone, read the working copy but never change it; when the
   rules settle the question, choose exactly one option copied verbatim and give a rationale that
@@ -107,9 +114,9 @@ arbiter must follow.
 
 What the arbiter can do:
 
-- **Pick one of the gnome's options.** Its answer is accepted only when the choice is exactly one
-  of the options the gnome listed. The decision recorded is the gnome's own option text with the
-  arbiter's rationale. The arbiter cannot write an option of its own.
+- **Pick one of the options.** Its answer is accepted only when the choice is exactly one of the
+  options it was offered. The decision recorded is that option's text with the arbiter's
+  rationale. The arbiter cannot write an option of its own.
 - **Decline when the rules do not settle the question.** The arbiter then answers that it cannot
   decide, with its analysis: what the rules say about the question and why that is not enough. The
   task parks for a human with the question and that analysis, the consult counts against
@@ -140,9 +147,52 @@ Practical guidance:
 - **Keep the gnome's options concrete.** The arbiter chooses among what the gnome wrote; a stage's
   instructions that ask for options naming concrete alternatives get better decisions.
 
+## Options the pipeline adds
+
+Sometimes none of the gnome's options is right, because the fault lies in an earlier stage. The gnome
+asks how to work around a plan that contradicts the code, and the good answer is to correct the plan.
+You can offer the arbiter that answer. A transition rule of the stage that lists `arbiter` under `by`
+carries the text in `option`:
+
+```yaml
+on:
+  plan-invalid:
+    goto: revise-plan
+    by: [arbiter, human]
+    option: "The plan is wrong: send it back for revision"
+```
+
+The rest of a rule is explained in [the transitions guide](operator-guide-transitions.md#declaring-rules).
+
+**What the arbiter sees.** Every such text of the stage follows the gnome's own options. When the gnome
+wrote the same text itself, it is listed once. The arbiter chooses under your decision rules, as always. So
+write a rule for the new option too, for example "R4: when the question exists only because the plan
+contradicts the code, send the plan back".
+
+**What a choice does.** The decision is recorded with the arbiter's rationale and announced by an advisory
+note, which says `it gives the signal plan-invalid of the pipeline's law`. The task then moves to the
+rule's stage, and the briefing there quotes the decision. A choice of a gnome's option continues the stage.
+The move counts against the [limits of transitions](operator-guide-transitions.md#what-stops-a-loop), and an
+arbiter's decision never resets those counts. When a limit is spent, the decision stays recorded, the task
+does not move, and it parks for you.
+
+**When a human decides instead.** The park report lists the options the pipeline offered below the gnome's,
+each with its signal. An option's text in your reply moves nothing. To move the task, open the reply with
+the `Signal:` line the report shows, which it does when the rule also lists `human`.
+
+Two load errors belong to these rules:
+
+| Place in `stage.yaml` | Message | Fix |
+|---|---|---|
+| `on.plan-invalid.by` | rule 'plan-invalid' lists 'arbiter' under 'by', but the stage declares no 'decisions' section, so no arbiter is consulted there; … | Declare `decisions:`, or remove `arbiter` from `by` and the `option` with it. |
+| `on.split-task.option` | rule 'split-task' declares the same 'option' text as rule 'plan-invalid', so a choice of it would give two signals; … | Give each rule of the stage a text of its own. |
+
+A missing `option`, and one with no `arbiter` under `by`, are in
+[the table of load errors](operator-guide-transitions.md#load-errors-and-their-fixes).
+
 ## Overruling a decision
 
-An arbiter's decision is **advisory**: the stage continues at once, and in a tracker-driven run
+An arbiter's decision is **advisory**: the work continues at once, and in a tracker-driven run
 (`take`, `serve`) one comment on the task, the advisory note, announces it with its number,
 author, stage, scope and the commit that recorded it. A manual `gnomish run` has no tracker; the
 consult's log line and `gnomish status` show the decision there.
@@ -153,8 +203,8 @@ line's exact form, and what happens when it is mistyped, are in
 [`operator-guide.md`](operator-guide.md#overruling-an-earlier-decision-supersedes-n).
 
 The factory reads that reply when the task returns from a park that asked for a human's answer —
-a question, or an exhausted attempt limit — and is moved back to `ready`. It has no way to
-interrupt a running stage to take a veto, a checkpoint return reads no reply, and a finished task
+a question, a stopped transition or an exhausted attempt limit — or from a manual checkpoint, and is moved back to
+`ready`. It has no way to interrupt a running stage to take a veto, and a finished task
 is terminal. So a veto lands at the task's next such park; once the task has finished, overruling
 a decision means opening a new task.
 

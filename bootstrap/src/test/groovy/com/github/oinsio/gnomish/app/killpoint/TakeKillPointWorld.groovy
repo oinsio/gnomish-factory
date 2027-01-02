@@ -64,6 +64,12 @@ class TakeKillPointWorld extends KillPointWorld {
     /** {@code (Path) -> Path}, host only: moves {@link #SECOND} onto its own clone of origin under the directory (D21). */
     Closure<Path> secondOnAnotherClone
 
+    /**
+     * {@code (PipelineDefinition) -> void}: {@link #SECOND} is started again over a changed law, so
+     * its next pickup reads that definition in the order and in the medium's mechanics alike.
+     */
+    Closure<Void> secondUnderLaw
+
     /** {@code () -> int}: agent rounds the engine started in this world, pickups included. */
     Closure<Integer> agentRounds
 

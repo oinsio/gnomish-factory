@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.LifecycleEvents
 import com.github.oinsio.gnomish.app.take.AdvisoryNote
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -21,6 +22,8 @@ import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -92,8 +95,8 @@ final class ArbiterResumePickup {
      * Applies an arbiter's decision through the world's store and notes the commit it made on the
      * worktree: the lifecycle port of the run's medium, as the run's decision log applies it.
      */
-    RunChange append(TakeKillPointWorld world, Decision decision) {
-        def change = world.store.apply(world.taskId, new RunCommand.ArbiterDecided(decision))
+    RunChange append(TakeKillPointWorld world, Decision decision, PipelineDefinition definition = RuleFreeLaw.DEFINITION) {
+        def change = world.store.apply(world.taskId, new RunCommand.ArbiterDecided(decision, definition))
         decisionCommits << world.gitOutput(world.worktree, 'rev-parse', 'HEAD').trim()
         change
     }
@@ -114,24 +117,25 @@ final class ArbiterResumePickup {
             roundDecisions << request.context().decisions()
             def trace = new ToolTrace(new AttemptKey(world.taskId, ArbiterKillPoints.STAGE, request.attempt()), [])
             request.context().decisions().isEmpty()
-                    ? ExecutionResult.decisionNeeded(ArbiterKillPoints.REQUEST.question(), ArbiterKillPoints.REQUEST.options(), ExecutorUsage.none(), trace, [])
+                    ? ExecutionResult.decisionNeeded(ArbiterKillPoints.REQUEST.question(), ArbiterKillPoints.REQUEST.options().gnome(), ExecutorUsage.none(), trace, [])
                     : ExecutionResult.completed(ExecutorUsage.none(), trace, [])
         } as StageExecutor
         def arbiter = new DecisionRound() {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
                         consults++
-                        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
+                        new ConsultOutcome.Decided(new ConsultOption.Gnome(UntrustedText.agent('keep it')), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
                     }
 
                     @Override
-                    TaskRun record(String taskId, Decision decision) {
+                    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
                         // The run's decision log over the store: the decision commit, then its
                         // announcement (D9, D12), the run continuing from what the commit records (D17).
                         def events = { String id, RunCommand command ->
-                            append(world, (command as RunCommand.ArbiterDecided).decision())
+                            def decided = command as RunCommand.ArbiterDecided
+                            append(world, decided.decision(), decided.definition())
                         } as LifecycleEvents
-                        def applied = new DecisionLog(events, note).record(taskId, decision)
+                        def applied = new DecisionLog(events, note).record(taskId, decision, definition)
                         resets << applied.state()
                         appliedAsRecorded << (applied.state() == world.tipState()
                                 && applied.context() == TaskJsonMapper.fromDto(world.tipTask()).context())

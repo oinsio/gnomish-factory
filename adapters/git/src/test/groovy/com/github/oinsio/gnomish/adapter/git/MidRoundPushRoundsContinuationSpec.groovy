@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.agent.TerminalClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -51,7 +52,7 @@ class MidRoundPushRoundsContinuationSpec extends Specification implements BareGi
                 new AutonomyLimits(3), AdvancementMode.AUTO)
         new StageExecutor.Request(
                 new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stage, new DirectoryWorkspace(repo), 0, [])
+                stage, new DirectoryWorkspace(repo), 0, [], new EntryExplanation.NoReason())
     }
 
     /** The cell as a resume restores it: a round open on {@code token}, its last snapshot {@code close}. */
@@ -92,6 +93,9 @@ class MidRoundPushRoundsContinuationSpec extends Specification implements BareGi
         then: 'a host environment of its own, and the cell still names the restored token'
         polled.environment().is(host.round.environment())
         cell.takeToken() == Optional.of(token)
+
+        and: 'FR5 of add-signal-transitions (design D22): the answer file is the one the round opened with, whatever the tip is now'
+        polled.answerFilePath().toString() == ".gnomish-task/decisions/implement-a0-${token.commit()}.json"
 
         and: 'the poll holds it: a second poll is handed the same round, a close lets it go'
         source.continueRound(request()).is(polled)

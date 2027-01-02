@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.e2e.paidsmoke
 
 import com.github.oinsio.gnomish.app.DecisionNeededRender
 import com.github.oinsio.gnomish.app.project.ProjectRegistry
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.e2e.E2eProcessHarness
 import com.github.oinsio.gnomish.e2e.E2eProcessResult
@@ -160,9 +161,9 @@ class PaidSmokeDecisionArbiterSpec extends Specification {
     /** The no-arbiter case sentence, from its one owner, over a request no arbiter was asked about. */
     private static String noArbiterSentence() {
         def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent(PaidSmokeArbiterFixture.COVERED.question),
-                PaidSmokeArbiterFixture.COVERED.options().collect {
+                ConsultOptions.ofGnome(PaidSmokeArbiterFixture.COVERED.options().collect {
                     UntrustedText.agent(it)
-                })
+                }))
         DecisionNeededRender.caseSentence(asked, ReportPlane.CONSOLE)
     }
 

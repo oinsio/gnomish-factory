@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine.fake
 
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
+import java.time.Instant
 import java.time.InstantSource
 
 /**
@@ -38,6 +39,16 @@ final class VirtualTimeEquipment {
     /** The equipment over {@code clock}, with a budgeted virtual sleeper advancing that clock. */
     static TimeEquipment on(VirtualClock clock) {
         new TimeEquipment(clock, new BudgetedVirtualSleeper(clock, SLEEP_BUDGET))
+    }
+
+    /**
+     * The equipment whose clock stands at {@code at} whatever is slept on it, within the same budget.
+     * For a spec that compares the durations two runs of a real process record: the wait on such a
+     * process sleeps one tick per real tenth of a second, so on {@link #on(VirtualClock)} the recorded
+     * time counts the ticks and follows the machine's load.
+     */
+    static TimeEquipment standing(Instant at) {
+        new TimeEquipment(new VirtualClock(at), new BudgetedVirtualSleeper(new VirtualClock(), SLEEP_BUDGET))
     }
 
     /**

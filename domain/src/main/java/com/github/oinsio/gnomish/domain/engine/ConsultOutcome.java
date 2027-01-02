@@ -43,20 +43,21 @@ public sealed interface ConsultOutcome {
     List<Denial> denials();
 
     /**
-     * The consult chose one of the request's options. {@code chosen} is the request's own option
-     * text — the carrier the gnome's request minted, never the arbiter's echo of it — so the decision
-     * the engine records names exactly one of the options it was asked about (D4).
+     * The consult chose one of the request's options. {@code chosen} is the request's own option,
+     * never the arbiter's echo of it, so the decision the engine records names exactly one of the
+     * options it was asked about (D4). Its origin says whether the choice gives a signal (design D8 of
+     * add-signal-transitions).
      *
      * @param chosen the request's option the consult chose; never blank
      * @param rationale the consult's reasoning, or {@code null} when it gave none
      * @param usage the consult's usage; never null
      * @param denials the egress denials of the consult's tries; defensively copied, possibly empty
      */
-    record Decided(UntrustedText chosen, @Nullable UntrustedText rationale, ExecutorUsage usage, List<Denial> denials)
+    record Decided(ConsultOption chosen, @Nullable UntrustedText rationale, ExecutorUsage usage, List<Denial> denials)
             implements ConsultOutcome {
 
         public Decided {
-            chosen = requireNonBlank(chosen, "ConsultOutcome.Decided.chosen");
+            chosen = requireNonBlank(chosen);
             denials = List.copyOf(denials);
         }
     }
@@ -92,6 +93,12 @@ public sealed interface ConsultOutcome {
             reason = requireNonBlank(reason, "ConsultOutcome.CannotConsult.reason");
             denials = List.copyOf(denials);
         }
+    }
+
+    /** As {@link #requireNonBlank(UntrustedText, String)}, for the option a consult chose. */
+    private static ConsultOption requireNonBlank(ConsultOption chosen) {
+        requireNonBlank(chosen.wording(), "ConsultOutcome.Decided.chosen");
+        return chosen;
     }
 
     /**

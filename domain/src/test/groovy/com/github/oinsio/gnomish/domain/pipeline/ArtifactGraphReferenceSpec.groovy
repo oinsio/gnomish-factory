@@ -5,21 +5,20 @@ import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import spock.lang.Specification
 
 /**
- * ArtifactGraphRule, reference-resolution contract (design D4): the artifact
- * DAG is validated against the pipeline.yaml order carried by
- * PipelineDefinition, never used to derive it. An Internal input must resolve
- * to an output id of a strictly-earlier stage; Source inputs need no
- * producer. Unresolved references are located ConfigErrors naming the
- * consuming stage's manifest (NFR-O1, UX2), classified by the earliest
- * declaration of the id: none anywhere → dangling; the consumer itself →
- * self; a later stage → forward, naming the earliest late producer. Under
- * duplicate ids resolution stays deterministic: a reference resolves when ANY
- * strictly-earlier stage declares the id, while the duplicate error (see
- * ArtifactGraphDuplicateIdSpec) fires separately. Error order is
- * deterministic (NFR-R1): duplicate errors first in first-declaration order,
- * then reference errors in pipeline order, then input declaration order.
- * Implements FR4, the earlier-stage clause of FR6 and the DAG-consistency
- * clause of FR3 of load-pipeline-config.
+ * ArtifactGraphRule, reference-resolution contract (design D4 of add-signal-transitions): the
+ * artifact graph is validated against the law's transition graph carried by PipelineDefinition
+ * (main line, side stages, rules, exits), never used to derive it. An Internal input must name an
+ * output id some stage produces (else dangling) other than the consumer alone (else
+ * self-reference), and a required one must be produced on every path from the start to its stage
+ * (else a path error naming the path, see ArtifactGraphPathSpec); an optional one needs no
+ * producer on any path; Source inputs need no producer. Errors are located ConfigErrors naming the
+ * consuming stage's manifest (NFR-O1, UX2). Under duplicate ids the walk stays deterministic: a
+ * reference resolves when any producer of the id lies on every path, while the duplicate error (see
+ * ArtifactGraphDuplicateIdSpec) fires separately. Error order is deterministic (NFR-R1): duplicate
+ * errors first in first-declaration order, then reference errors in stage order (main line, then
+ * side), then input declaration order.
+ * Implements FR4, the earlier-stage clause of FR6 and the DAG-consistency clause of FR3 of
+ * load-pipeline-config; FR4 of add-signal-transitions.
  */
 class ArtifactGraphReferenceSpec extends Specification {
 
@@ -35,8 +34,17 @@ class ArtifactGraphReferenceSpec extends Specification {
                 new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 
+    private static List<ConfigError> validate(List<StageDefinition> mainLine) {
+        ArtifactGraphRule.validate(new PipelineDefinition(
+                        SchemaVersionRule.SUPPORTED_VERSION, new AutonomyLimits(3), mainLine, null, []))
+    }
+
     private static ArtifactInput internal(String id) {
         new ArtifactInput.Internal(id)
+    }
+
+    private static ArtifactInput optional(String id) {
+        new ArtifactInput.Internal(id, true)
     }
 
     private static ArtifactInput source() {
@@ -58,13 +66,14 @@ class ArtifactGraphReferenceSpec extends Specification {
     private static ConfigError selfReference(String consumer, String id) {
         new ConfigError("stages/$consumer/stage.yaml", "inputs[$id]",
                 "internal input references output id '$id', which is produced by stage '$consumer' itself; " +
-                'the producer must be an earlier stage' as String)
+                'the producer must be another stage' as String)
     }
 
-    private static ConfigError forward(String consumer, String id, String lateProducer) {
+    private static ConfigError noProducerOnPath(String consumer, String id, String path, String producers) {
         new ConfigError("stages/$consumer/stage.yaml", "inputs[$id]",
-                "internal input references output id '$id', which is first produced by later stage " +
-                "'$lateProducer'; the producer must be an earlier stage" as String)
+                "required internal input '$id' of stage '$consumer' has no producer on the path $path: " +
+                "only $producers produces it; mark the input 'optional: true', or declare a producer of " +
+                "'$id' on that path" as String)
     }
 
     // FR4 delta-spec scenarios: internal inputs resolving to earlier outputs
@@ -74,7 +83,7 @@ class ArtifactGraphReferenceSpec extends Specification {
     // Scenario: pipeline/pipeline-config / Source input needs no producer
     def "a consistent artifact graph (#label) produces no errors"() {
         expect: 'validating the stages yields an empty error list'
-        ArtifactGraphRule.validate(stages) == []
+        validate(stages) == []
 
         where:
         label | stages
@@ -94,13 +103,15 @@ class ArtifactGraphReferenceSpec extends Specification {
         ]
     }
 
-    // FR4/FR6 delta-spec scenario: dangling or forward reference → located
-    // error identifying the input and the missing/late producer; a same-stage
-    // reference is not strictly earlier either
+    // FR4/FR6 delta-spec scenario: a dangling reference (kept, same error) or
+    // a forward one (a required input whose only producer is later: no
+    // producer on the main-line path to it, naming the late producer) is a
+    // located error identifying the input and the missing/late producer; a
+    // same-stage reference is a self-reference (kept)
     // Scenario: pipeline/pipeline-config / Dangling or forward reference is rejected
     def "a #label reference is a located error identifying the input and producer"() {
         expect: 'exactly the classified reference error'
-        ArtifactGraphRule.validate(stages) == expected
+        validate(stages) == expected
 
         where:
         label | stages || expected
@@ -109,26 +120,38 @@ class ArtifactGraphReferenceSpec extends Specification {
         ] || [
             dangling('implement', 'ghost')
         ]
+        'dangling optional' | [
+            stage('implement', [optional('ghost')], ['code'])
+        ] || [
+            dangling('implement', 'ghost')
+        ]
         'self' | [
             stage('plan', [internal('plan-doc')], ['plan-doc'])
         ] || [
             selfReference('plan', 'plan-doc')
         ]
+        'self optional' | [
+            stage('plan', [optional('plan-doc')], ['plan-doc'])
+        ] || [
+            selfReference('plan', 'plan-doc')
+        ]
         'forward' | [
+            stage('scope', [source()], ['scope-doc']),
             stage('implement', [internal('plan-doc')], ['code']),
             stage('plan', [source()], ['plan-doc']),
         ] || [
-            forward('implement', 'plan-doc', 'plan')
+            noProducerOnPath('implement', 'plan-doc', "'scope' -> 'implement'", "stage 'plan'")
         ]
     }
 
-    // FR4/FR6 interplay contract: with duplicate ids the reference check stays
-    // deterministic — resolves when ANY strictly-earlier stage declares the id
-    // (only the duplicate error fires); a non-earlier one is classified by the
-    // earliest declaration (self, or forward naming the earliest late producer)
+    // FR4/FR6 interplay contract: with duplicate ids the walk stays
+    // deterministic — a reference resolves when a producer lies on every path
+    // (only the duplicate error fires); otherwise the path error names every
+    // producer in declaration order; the self-reference is the consumer as the
+    // id's only producer
     def "with duplicate ids (#label) reference resolution stays deterministic"() {
         expect: 'the duplicate error, plus only genuinely unresolved references'
-        ArtifactGraphRule.validate(stages) == expected
+        validate(stages) == expected
 
         where:
         label | stages || expected
@@ -139,19 +162,25 @@ class ArtifactGraphReferenceSpec extends Specification {
         ] || [
             duplicate('api', ['plan', 'design'])
         ]
-        'forward names earliest late stage' | [
+        'the path error names every late producer' | [
             stage('implement', [internal('api')], ['code']),
             stage('plan', [source()], ['api']),
             stage('design', [source()], ['api']),
         ] || [
             duplicate('api', ['plan', 'design']),
-            forward('implement', 'api', 'plan')
+            noProducerOnPath('implement', 'api', "'implement'", "stages 'plan', 'design'")
         ]
-        'self wins over a later duplicate' | [
+        'a consumer that is one of two producers is no self-reference' | [
             stage('plan', [internal('api')], ['api']),
             stage('design', [source()], ['api']),
         ] || [
             duplicate('api', ['plan', 'design']),
+            noProducerOnPath('plan', 'api', "'plan'", "stages 'plan', 'design'")
+        ]
+        'a consumer declaring the id twice is a self-reference' | [
+            stage('plan', [internal('api')], ['api', 'api']),
+        ] || [
+            duplicate('api', ['plan', 'plan']),
             selfReference('plan', 'api')
         ]
     }
@@ -172,7 +201,7 @@ class ArtifactGraphReferenceSpec extends Specification {
         ]
 
         expect: 'duplicates first, then references in declaration order; the dup reference resolves'
-        ArtifactGraphRule.validate(stages) == [
+        validate(stages) == [
             duplicate('dup', ['plan', 'implement']),
             dangling('plan', 'missing-a'),
             dangling('implement', 'z-ghost'),

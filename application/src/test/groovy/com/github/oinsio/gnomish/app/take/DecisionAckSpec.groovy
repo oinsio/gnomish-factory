@@ -6,7 +6,12 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.MismatchCause
+import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.TaskContext
+import com.github.oinsio.gnomish.domain.engine.TaskRun
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -29,13 +34,18 @@ class DecisionAckSpec extends Specification {
                 })
     }
 
+    /** The answer of a write that recorded {@code decisions}. */
+    private static RunChange.Applied applied(String... decisions) {
+        new RunChange.Applied(new TaskRun(contextWith(decisions), StartStates.at('build'), null, null, false))
+    }
+
     Tracker tracker = Mock()
 
     // FR12: acknowledging first would consume the reply — the next collection starts after the ack —
     // while the branch still carried no answer, so the commit comes first.
     def "the decision is committed to the branch before the acknowledge posts"() {
         given:
-        def decided = contextWith('go ahead')
+        def decided = applied('go ahead')
         def steps = []
         tracker.acknowledgeDecision(REF, inert('go ahead')) >> {
             steps << 'acknowledge'
@@ -50,7 +60,35 @@ class DecisionAckSpec extends Specification {
         then: 'the branch commit is durable first, and no probe is spent on a fresh decision'
         steps == ['commit', 'acknowledge']
         0 * tracker.collectDecisions(*_)
-        result == decided
+        result.is(decided)
+    }
+
+    // D25 of add-signal-transitions: an unrecorded reply stays pending, so the next return collects it
+    def "an answer that recorded nothing (#answer.class.simpleName) is handed back and acknowledged nowhere"() {
+        when:
+        def result = DecisionAck.appendThenAcknowledge(tracker, REF, 'go ahead', {
+            answer
+        })
+
+        then:
+        0 * tracker._
+        result.is(answer)
+
+        where:
+        answer << [
+            new RunChange.Mismatched(new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('build')))),
+            new RunChange.Unchanged(applied('go ahead').run())
+        ]
+    }
+
+    def "an intent that hands back no answer is an internal fault"() {
+        when:
+        DecisionAck.appendThenAcknowledge(tracker, REF, 'go ahead', { null })
+
+        then:
+        def fault = thrown(IllegalStateException)
+        fault.message == 'the decision intent must hand back what its write answered'
+        0 * tracker._
     }
 
     // FR10, FR12: recovery verifies the effect at the target — a reply no longer pending means the
@@ -60,7 +98,7 @@ class DecisionAckSpec extends Specification {
         tracker.collectDecisions(REF) >> []
 
         when:
-        DecisionAck.redriveAcknowledge(tracker, REF, contextWith('go ahead'), 'go ahead')
+        DecisionAck.redriveAcknowledge(tracker, REF, 'go ahead')
 
         then:
         0 * tracker.acknowledgeDecision(*_)
@@ -75,7 +113,7 @@ class DecisionAckSpec extends Specification {
         ]
 
         when:
-        DecisionAck.redriveAcknowledge(tracker, REF, contextWith('go ahead'), 'go ahead')
+        DecisionAck.redriveAcknowledge(tracker, REF, 'go ahead')
 
         then:
         1 * tracker.acknowledgeDecision(REF, inert('go ahead'))
@@ -92,7 +130,7 @@ class DecisionAckSpec extends Specification {
         def logs = LogCaptureSupport.attach(DecisionAck)
 
         when:
-        DecisionAck.redriveAcknowledge(tracker, REF, contextWith('go ahead'), 'go ahead')
+        DecisionAck.redriveAcknowledge(tracker, REF, 'go ahead')
 
         then:
         1 * tracker.acknowledgeDecision(REF, inert('go ahead'))

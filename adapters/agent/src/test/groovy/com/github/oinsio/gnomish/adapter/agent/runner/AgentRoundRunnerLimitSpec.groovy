@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
+import com.github.oinsio.gnomish.status.LawReadings
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.status.StatusTextRenderer
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -63,6 +64,6 @@ class AgentRoundRunnerLimitSpec extends Specification {
 
     private static String report(EscalationReport escalation) {
         def context = new TaskContext('TASK-7', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
-        new StatusTextRenderer().renderFull(StatusReport.build(context, StartStates.at('build'), escalation, null, []))
+        new StatusTextRenderer().renderFull(StatusReport.build(context, StartStates.at('build'), LawReadings.NOT_READ, escalation, null, []))
     }
 }

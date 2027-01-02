@@ -25,7 +25,8 @@ import java.util.Map;
  * named to the agent in {@link ProgramChannel#ANSWER_FILE_VARIABLE}), outside the
  * workspace and gone with the round's scratch area (FR9 of
  * extract-agent-round-runner, design D3: the answer file has no transport of its
- * own). Rounds close with no snapshot: host mode keeps the single round commit
+ * own). That path serves the in-place run: a git-mode host round names the in-branch file
+ * instead, through the decoration described below (design D22 of add-signal-transitions). Rounds close with no snapshot: host mode keeps the single round commit
  * (FR21). The round's answer is read by its executor before the close; the close and the
  * discard each dispose the environment with its scratch area (design D14 of
  * extract-agent-round-runner).
@@ -42,7 +43,8 @@ import java.util.Map;
  * host run decorates it with {@code com.github.oinsio.gnomish.adapter.git.MidRoundPushRounds}, the
  * one piece of the host wiring that holds git, which mints the round token over the worktree tip
  * through the minting step it shares with the box source ({@code RoundTokenMint}) and names its own cell as the identity (FR21 of
- * define-executor-contract, design D13: the tip reader only the git-mode wiring passes).
+ * define-executor-contract, design D13: the tip reader only the git-mode wiring passes). The same
+ * decoration names the round's answer file in the envelope by that token, as the box source does.
  *
  * <p>Kept in sync with {@code com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource}
  * (no shared classpath between {@code adapters/agent} and {@code adapters/git}). What the two hold alike for every
@@ -52,9 +54,9 @@ import java.util.Map;
  * open is refused, a poll with no open round is refused, and a poll's round names the identity, the
  * environment and the answer path the round opened with (D14 as amended 2026-11-25) — is pinned by the port contract
  * {@code RoundEnvironmentSourceContract}, which both modules run. What stays in sync by hand is what
- * that contract does not hold: the answer path is one round's own, never read across rounds (here
- * by a per-round scratch directory disposed at the close or the discard, there by a path named after
- * the round token); it stays readable at the path the open named until the close, where the round's
+ * that contract does not hold: the answer path is one round's own, never read across rounds (here,
+ * for the in-place run, by a per-round scratch directory disposed at the close or the discard; there,
+ * and in this source's git-mode decoration, by a path named after the round token); it stays readable at the path the open named until the close, where the round's
  * executor reads it; and the close's durable effect is the mode's own (FR4, FR21 of
  * add-sandbox-core: none on the host, whose round commit is the persistence's; in the box the
  * snapshot commit and its harvest).

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent;
 
 import com.github.oinsio.gnomish.adapter.briefing.BriefingSections;
+import com.github.oinsio.gnomish.adapter.briefing.TaskDataBlock;
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException;
 import com.github.oinsio.gnomish.domain.engine.DecisionsInScope;

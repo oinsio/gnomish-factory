@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import java.time.Instant;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR13 of add-stage-engine; FR15 of add-manual-run; FR5 of
  * make-checkpoint-gate-durable; FR14 of define-executor-contract; FR2, FR4 of
- * model-task-run-aggregate.
+ * model-task-run-aggregate; FR5 of add-signal-transitions.
  */
 final class AttemptRecordChecks {
 
@@ -64,5 +66,17 @@ final class AttemptRecordChecks {
                     "AttemptRecord.stop " + stop.getClass().getSimpleName() + " does not match result " + result);
         }
         return stop;
+    }
+
+    /**
+     * Fails fast on a signal of a round that did not pass (FR5 of add-signal-transitions, design D5):
+     * such a signal is ignored, so no record carries one a reader could follow.
+     */
+    static Optional<Signal> requireSignalOfPass(AttemptRecord.Result result, Optional<Signal> signal) {
+        if (signal.isPresent() && result != AttemptRecord.Result.PASSED) {
+            throw new IllegalArgumentException(
+                    "AttemptRecord.signal belongs to a passed round, not to result " + result);
+        }
+        return signal;
     }
 }

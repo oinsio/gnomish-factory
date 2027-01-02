@@ -106,6 +106,10 @@ class UntrustedTextGateSpec extends Specification {
         // Joined at task 4.1 of migrate-verify-to-executor-contract (moved to the root
         //     `pendingPolls` array at task 4.1r, D21): each entry's check label is written verbatim
         //     into state.json — split out of StateJsonMapper, the same branch-document writer.
+        // Joined at task 7.2 of add-signal-transitions: the option texts of a decision request, the
+        //     gnome's and the law's, are written verbatim into state.json and task.json, one table for
+        //     the three records that hold them.
+        'com.github.oinsio.gnomish.adapter.git.state.StateLawOptionMapper',
         'com.github.oinsio.gnomish.adapter.git.state.StatePendingPollMapper',
         // Joined at task 2.1 of make-checkpoint-gate-durable: the attempt `stop` object's
         //     question, options, reason and details are written verbatim into state.json —
@@ -145,6 +149,8 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.serveobservability.json.SweepActionLineMapper',
         'com.github.oinsio.gnomish.status.json.AttemptMapper',
         'com.github.oinsio.gnomish.status.json.EscalationMapper',
+        // Joined at task 7.2 of add-signal-transitions: the same option texts in the status document.
+        'com.github.oinsio.gnomish.status.json.LawOptionMapper',
         'com.github.oinsio.gnomish.status.json.StatusReportJsonMapper',
         'com.github.oinsio.gnomish.untrustedtext.UntrustedText',
         'com.github.oinsio.gnomish.usage.json.UsageReportJsonMapper',
@@ -173,6 +179,10 @@ class UntrustedTextGateSpec extends Specification {
         'a describe answer\'s version into the verdict that it carries no control character',
         'com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch':
         'a failed harvest fetch\'s stderr into the failure class it belongs to',
+        // FR5 of add-signal-transitions (design D22): the host boundary's uncommitted half permits one path.
+        'com.github.oinsio.gnomish.adapter.git.EnvelopeRestore':
+        'git status -z entries into the state-directory paths changed in the worktree, compared whole with' +
+        ' the permitted path; a refused one goes back into a carrier through the log exit',
         // FR3, NFR-S1 of fix-torn-pair-read (design D2): what a touchpoint fetch itself said it landed.
         'com.github.oinsio.gnomish.adapter.git.FetchReport':
         'a fetch --porcelain line into the new object id of the one local ref asked for, held to the' +
@@ -349,7 +359,13 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.domain.engine.Verdict$CannotVerify': ['reason', 'details'],
         'com.github.oinsio.gnomish.domain.engine.ExecutionResult$DecisionRequest': ['question', 'options'],
         'com.github.oinsio.gnomish.domain.engine.ExecutionResult$Failed': ['reason'],
-        'com.github.oinsio.gnomish.domain.engine.EscalationReport$DecisionNeeded': ['question', 'options'],
+        'com.github.oinsio.gnomish.domain.engine.EscalationReport$DecisionNeeded': ['question'],
+        // Task 7.2 of add-signal-transitions: the options of a report, a stop and a decision are one
+        //     typed list; the texts are the gnome's part of it and each option's wording.
+        'com.github.oinsio.gnomish.domain.engine.ConsultOptions': ['gnome'],
+        'com.github.oinsio.gnomish.domain.engine.ConsultOption': ['wording'],
+        'com.github.oinsio.gnomish.domain.engine.ConsultOption$Gnome': ['wording'],
+        'com.github.oinsio.gnomish.domain.engine.ConsultOption$Law': ['wording'],
         'com.github.oinsio.gnomish.domain.engine.EscalationReport$CannotVerify': ['reason', 'details'],
         'com.github.oinsio.gnomish.domain.engine.EscalationReport$CannotExecute': ['cause'],
         // Task 4.4 of define-executor-contract: the mismatch's text moved onto its two causes.

@@ -20,8 +20,8 @@ final class PipelineDefinitionFixtures {
     private PipelineDefinitionFixtures() {
     }
 
-    static PipelineDefinition pipeline(StageDefinition stage) {
-        new PipelineDefinition('1', new AutonomyLimits(3), [stage])
+    static PipelineDefinition pipeline(StageDefinition... stages) {
+        new PipelineDefinition('1', new AutonomyLimits(3), stages as List)
     }
 
     static StageDefinition stage(String instructionsRef, List<VerifyCheck> checks) {

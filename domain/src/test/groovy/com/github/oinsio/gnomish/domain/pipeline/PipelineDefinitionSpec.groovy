@@ -190,4 +190,77 @@ class PipelineDefinitionSpec extends Specification {
         then:
         thrown(UnsupportedOperationException)
     }
+
+    // FR2 of add-signal-transitions: a law with no `side:` list has no side stage
+    def "the shorter constructors default the side stages to none"() {
+        expect:
+        pipelineWith([stage('plan')]).sideStages() == []
+        new PipelineDefinition('1', DEFAULT_LIMITS, [stage('plan')], null, [], []).sideStages() == []
+    }
+
+    // FR2 of add-signal-transitions: the side stages ride the model apart from the main line, in
+    //     declaration order, copied and unmodifiable
+    def "the side stages are carried apart from the main line and isolated from later mutation"() {
+        given:
+        def side = [
+            stage('revise-plan'),
+            stage('archive-notes')
+        ]
+
+        when:
+        def pipeline = new PipelineDefinition('1', DEFAULT_LIMITS, [stage('plan')], null, [], [], side)
+        side.clear()
+
+        then:
+        pipeline.stages() == [stage('plan')]
+        pipeline.sideStages() == [
+            stage('revise-plan'),
+            stage('archive-notes')
+        ]
+
+        when:
+        pipeline.sideStages() << stage('intruder')
+
+        then:
+        thrown(UnsupportedOperationException)
+    }
+
+    // FR2 of add-signal-transitions: a stage is found by name on the main line and among the side
+    //     stages, since a rule's target and a recorded position may name a side stage
+    def "findStage finds a main-line stage and a side stage, and nothing for an undeclared name: #name"() {
+        given:
+        def pipeline = new PipelineDefinition('1', DEFAULT_LIMITS, [
+            stage('plan'),
+            stage('review')
+        ], null, [], [],
+        [stage('revise-plan')])
+
+        expect:
+        pipeline.findStage(name)?.name() == found
+
+        where:
+        name | found
+        'plan' | 'plan'
+        'review' | 'review'
+        'revise-plan' | 'revise-plan'
+        'gone' | null
+    }
+
+    // FR7 of add-signal-transitions: a law that configures no transition limit carries the defaults
+    def "the shorter constructors default the transition limits to rule 5 and task 15"() {
+        expect:
+        pipelineWith([stage('plan')]).transitionLimits() == TransitionLimits.DEFAULTS
+        new PipelineDefinition('1', DEFAULT_LIMITS, [stage('plan')], null, [], [], []).transitionLimits() ==
+        TransitionLimits.DEFAULTS
+    }
+
+    // FR7 of add-signal-transitions: the configured limits ride the pipeline beside the attempt default
+    def "the pipeline carries its configured transition limits"() {
+        given:
+        def limits = new TransitionLimits(4, 9)
+
+        expect:
+        new PipelineDefinition('1', DEFAULT_LIMITS, [stage('plan')], null, [], [], [], limits)
+        .transitionLimits() == limits
+    }
 }

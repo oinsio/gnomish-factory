@@ -90,7 +90,9 @@ public final class SummaryAccumulatorListener implements EngineEventListener {
                     EngineEvent.PendingTimedOut _,
                     EngineEvent.CheckFinished _,
                     EngineEvent.AttemptFinished _,
-                    EngineEvent.ArbiterConsulted _ -> {}
+                    EngineEvent.ArbiterConsulted _,
+                    EngineEvent.TransitionTaken _,
+                    EngineEvent.TransitionRefused _ -> {}
         }
     }
 

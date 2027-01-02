@@ -132,7 +132,8 @@ final class TakeDisposition {
                 switch (reason) {
                     case ESCALATION -> ESCALATION_PARKED_RETURN_PATH;
                     case CHECKPOINT ->
-                        "A manual checkpoint is recorded; move the task back to ready to continue past it.";
+                        "A manual checkpoint is recorded; move the task back to ready to continue past it, with a reply"
+                                + " or with none.";
                     case INFRA ->
                         "An environment or pipeline problem is recorded; fix it, then move the task back to ready"
                                 + " to retry.";

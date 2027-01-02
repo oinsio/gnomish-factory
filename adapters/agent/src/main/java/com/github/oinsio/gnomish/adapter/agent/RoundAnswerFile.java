@@ -12,10 +12,10 @@ import java.nio.charset.StandardCharsets;
  * interrupted-verification resume raises from it the question the live round raised.
  *
  * <p>Two callers, each with a document it already holds: the round's one close in {@code
- * ProgramStageExecutor}, for a completed result whose answer reads as a decision request, before the
- * round closes verifiable; and an agent round's schema-enforced reply ({@code RoundJudgement}),
+ * ProgramStageExecutor}, for a completed result whose answer reads as a decision request or a signal, before
+ * the round closes verifiable; and an agent round's schema-enforced reply ({@code RoundJudgement}),
  * written before it is read back through the one answer read. A write the environment refuses throws
- * to the caller, which discards the round: a round never closes verifiable without its question.
+ * to the caller, which discards the round: a round never closes verifiable without its question or its signal.
  * {@code RoundAnswerOwnerSpec} in {@code :bootstrap} keeps it the only factory-side writer.
  *
  * <p>Implements FR17, NFR-R3 of add-subscription-limit-gate.

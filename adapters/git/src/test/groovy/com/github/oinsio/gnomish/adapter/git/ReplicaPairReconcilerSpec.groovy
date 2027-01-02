@@ -202,6 +202,30 @@ class ReplicaPairReconcilerSpec extends Specification implements BareGitRepoFixt
         Files.exists(env.worktree.resolve('c.txt'))
     }
 
+    // FR5, NFR-R1 of add-signal-transitions (design D22 as amended): the salvage after a resync commits an
+    //     ignored file under the state directory, so the resync drops it with the rest of the old line.
+    def "NFR-R1: the resync drops an ignored leftover under the state directory and keeps other ignored files"() {
+        given:
+        def env = setUpClonedBranch()
+        commit(env.seed, '.gitignore', '.gnomish-task/\nbuild/\n')
+        runner.run(env.seed, 'push', 'origin', branchName)
+
+        and: 'a killed round\'s answer file and a build output in the outdated worktree'
+        def answer = env.worktree.resolve('.gnomish-task/decisions/build-a0.json')
+        def output = env.worktree.resolve('build/out.bin')
+        [answer, output].each {
+            Files.createDirectories(it.parent)
+            Files.writeString(it, 'left')
+        }
+
+        when:
+        ReplicaPairReconciler.forWorktree(runner, env.worktree, underTenure).reconcile('PROJ-1', branchName)
+
+        then:
+        !Files.exists(answer)
+        Files.exists(output)
+    }
+
     // Scenario: git/git-task-persistence / Diverged histories resolve automatically under the claim
     // Scenario: tracker/tracker-take / Stale local branch is discarded and work continues
     // Scenario: lifecycle/task-branch-contract / Divergence resolves automatically under the lease

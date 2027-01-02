@@ -43,6 +43,8 @@ public sealed interface StateStopDto {
      * @param type the discriminator, always {@code "decisionNeeded"}
      * @param question the question the executor asked
      * @param options the answer options offered, free text
+     * @param lawOptions the options the law added, with the signal each gives (add-signal-transitions,
+     *     design D16); null and omitted when it added none, and in documents written before the field
      * @param consult the stage arbiter's recorded consult of the request, or null when none was
      *     issued; omitted when null, so a request no arbiter was asked about keeps its bytes (design
      *     D12 of add-decision-arbiter, as amended 2026-12-07)
@@ -51,6 +53,9 @@ public sealed interface StateStopDto {
             String type,
             String question,
             List<String> options,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            List<StateLawOptionDto> lawOptions,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
             StateConsultDto consult)

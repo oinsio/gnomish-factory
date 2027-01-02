@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.agent.TerminalClose
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -70,7 +71,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
     private StageExecutor.Request request(int attempt = 1) {
         new StageExecutor.Request(
                 new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                stageDefinition(), new DirectoryWorkspace(tempDir), attempt, [])
+                stageDefinition(), new DirectoryWorkspace(tempDir), attempt, [], new EntryExplanation.NoReason())
     }
 
     private SandboxRoundEnvironmentSource source() {

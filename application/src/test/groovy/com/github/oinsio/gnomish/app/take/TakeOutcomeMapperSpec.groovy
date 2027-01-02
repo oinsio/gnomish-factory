@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.TerminalOutcomeRender
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
@@ -79,10 +80,10 @@ class TakeOutcomeMapperSpec extends Specification {
         where:
         report || expectedReason
         new EscalationReport.AttemptsExhausted(3) || ParkReason.ESCALATION
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('proceed?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('proceed?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ]) || ParkReason.ESCALATION
+        ])) || ParkReason.ESCALATION
         new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('timeout'), UntrustedText.subprocess('')) || ParkReason.INFRA
         new EscalationReport.CannotExecute(UntrustedText.subprocess('executor crashed'), []) || ParkReason.INFRA
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale-stage'))) || ParkReason.INFRA
@@ -130,10 +131,10 @@ class TakeOutcomeMapperSpec extends Specification {
         where:
         kind | report
         'AttemptsExhausted' | new EscalationReport.AttemptsExhausted(3)
-        'DecisionNeeded' | new EscalationReport.DecisionNeeded(UntrustedText.agent('proceed?'), [
+        'DecisionNeeded' | new EscalationReport.DecisionNeeded(UntrustedText.agent('proceed?'), ConsultOptions.ofGnome([
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
-        ])
+        ]))
         'CannotVerify' | new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('timeout'), UntrustedText.subprocess('raw output'))
         'CannotExecute' | new EscalationReport.CannotExecute(UntrustedText.subprocess('executor crashed'), [])
         'PipelineMismatch' | new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale-stage')))

@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.adapter.agent.ExecutorPromptBuilder
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionBuilder
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.HumanAuthor
@@ -12,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
@@ -89,12 +92,12 @@ class ProgramRoundPromptSpec extends Specification {
         def asked = asking.answer() as ExecutionResult.DecisionRequest
 
         and: 'the decision recorded against the park report of that request'
-        def report = new EscalationReport.DecisionNeeded(asked.question(), asked.options())
-        def decision = DecisionBuilder.answering(
+        def report = new EscalationReport.DecisionNeeded(asked.question(), ConsultOptions.ofGnome(asked.options()))
+        def decision = DecisionBuilder.answering(RuleFreeLaw.DEFINITION,
                 new Position.AtStage('build'), report, [], REPLY, HumanAuthor.OPERATOR, Instant.EPOCH).decision()
         def first = ProgramFixtures.round(workspace)
         def answered = new StageExecutor.Request(first.context().withDecision(decision), first.stage(),
-                first.workspace(), 1, [])
+                first.workspace(), 1, [], new EntryExplanation.NoReason())
 
         when: 'the next round runs a program that keeps the request it read'
         def recorded = StandIn.recording(links, 'run-recorded')
@@ -120,7 +123,7 @@ class ProgramRoundPromptSpec extends Specification {
         given:
         def round = new StageExecutor.Request(
                 new TaskContext('TASK-7', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('It wobbles.'), []),
-                ProgramFixtures.stage(), ProgramFixtures.round(workspace).workspace(), 0, [])
+                ProgramFixtures.stage(), ProgramFixtures.round(workspace).workspace(), 0, [], new EntryExplanation.NoReason())
 
         when:
         def recorded = StandIn.recording(links, 'run-recorded')

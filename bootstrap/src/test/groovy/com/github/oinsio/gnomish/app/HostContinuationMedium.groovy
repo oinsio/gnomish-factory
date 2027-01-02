@@ -6,13 +6,16 @@ import com.github.oinsio.gnomish.adapter.git.AdversarialLocalConfig
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.GitOperatorAdmission
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.git.OperatorAdmission
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.project.RegisteredClone
+import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -77,9 +80,33 @@ class HostContinuationMedium implements ContinuationMedium, BareGitRepoFixture, 
         assert parked != null: "the run of ${taskId} did not park"
     }
 
+    @Override
+    void parkKilled(String taskId, PipelineDefinition definition, String scenario) {
+        boolean died = false
+        try {
+            new GitModeRunner(assembly(scenario), RunKills.killedBeforeParkRecord(TaskGitFixture.real()), registeredClone, LiveConsoleIO.onStdout())
+                    .run(order(definition), context(taskId), TaskState.atStart(definition))
+        } catch (RunKills.SimulatedKill ignored) {
+            died = true
+        }
+        assert died: "the run of ${taskId} did not reach its park"
+    }
+
     /** The registered factory clone the run and the resume work in; {@code status} reads it too. */
     RegisteredClone registeredClone() {
         registeredClone
+    }
+
+    @Override
+    void record(String taskId, TaskState state) {
+        TaskGitFixture.real().store().taskRepository(registeredClone)
+                .createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), state)
+    }
+
+    @Override
+    Path describing(String answer) {
+        def dir = Files.createDirectories(cloneDir.resolveSibling("executor-${answer}"))
+        StandIn.link(dir.resolve(answer), 'describe-as')
     }
 
     @Override
@@ -99,23 +126,32 @@ class HostContinuationMedium implements ContinuationMedium, BareGitRepoFixture, 
     }
 
     @Override
-    void resume(String taskId, PipelineDefinition definition, String scenario, String decision) {
+    ResumeEnd resume(String taskId, PipelineDefinition definition, String scenario, String decision) {
         resume(taskId, definition, scenario, decision, TaskGitFixture.real())
     }
 
+    @Override
+    void resumeKilledAt(ResumeKill kill, String taskId, PipelineDefinition definition, String scenario, String decision) {
+        resume(taskId, definition, scenario, decision, kill.host(TaskGitFixture.real()))
+    }
+
     /** {@link #resume} over {@code git} — a wrapped bundle, for a spec that kills the continuation. */
-    void resume(String taskId, PipelineDefinition definition, String scenario, String decision, TaskGit git) {
+    ResumeEnd resume(String taskId, PipelineDefinition definition, String scenario, String decision, TaskGit git) {
         resume(taskId, definition, FakeAgentSupport.propertiesFor(scenario), decision, git)
     }
 
     /** {@link #resume} with the agent {@code agent} names — a capturing binary, for a spec that reads the round. */
-    void resume(String taskId, PipelineDefinition definition, FactoryProperties agent, String decision, TaskGit git) {
+    ResumeEnd resume(String taskId, PipelineDefinition definition, FactoryProperties agent, String decision, TaskGit git) {
+        def out = new ByteArrayOutputStream()
+        RuntimeException stop = null
         try {
-            new GitResumeRunner(assembly(agent), git, registeredClone, 'taskId')
+            new GitResumeRunner(assembly(agent, out), git, registeredClone, 'taskId')
                     .run(order(definition), taskId, decision)
-        } catch (RunParkedException ignored) {
+        } catch (RunParkedException parked) {
             // The continued drive parked again; the continuation commit is already on origin.
+            stop = parked
         }
+        new ResumeEnd(stop, out.toString('UTF-8'))
     }
 
     private RunOrder order(PipelineDefinition definition) {
@@ -126,7 +162,7 @@ class HostContinuationMedium implements ContinuationMedium, BareGitRepoFixture, 
         assembly(FakeAgentSupport.propertiesFor(scenario))
     }
 
-    private ManualRunAssembly assembly(FactoryProperties agent) {
-        newAssembly(new ByteArrayInputStream(new byte[0]), new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8'), agent)
+    private ManualRunAssembly assembly(FactoryProperties agent, OutputStream out = new ByteArrayOutputStream()) {
+        newAssembly(new ByteArrayInputStream(new byte[0]), new PrintStream(out, true, 'UTF-8'), agent)
     }
 }

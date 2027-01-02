@@ -8,10 +8,13 @@ import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.ModelScope
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -56,7 +59,7 @@ class RunExitCodeMapperSpec extends Specification {
         // FR22 of harden-verification-integrity: a refused admission and an undelivered one
         row(AdmissionStoppedException.refused('PROJ-1'), 15),
         row(AdmissionStoppedException.undelivered('PROJ-1'), 16),
-        row(new InternalErrorException('mismatch'), 1),
+        row(new InternalErrorException('task.json is absent'), 1),
         // FR9 of supervise-daemon-loops-and-embed-dashboard: a disabled standalone watch exits 1
         row(new DashboardDisabledException(), 1),
         // FR6 of add-doctor-command: a doctor run with a fail result exits 1
@@ -96,6 +99,24 @@ class RunExitCodeMapperSpec extends Specification {
         row << MAPPING
         exception = row.exception
         expectedCode = row.code
+    }
+
+    // FR15, D25 of add-signal-transitions
+    // Scenario: cli/manual-run / A pipeline mismatch is an escalation, never an internal error
+    def "a run that ended on a pipeline mismatch (#cause.class.simpleName) exits 10, whether or not it has a branch"() {
+        given:
+        def outcome = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.PipelineMismatch(cause))
+
+        expect:
+        mapper.getExitCode(new RunParkedException(outcome, RETURN_PATH)) == 10
+        mapper.getExitCode(new RunParkedException(outcome, null)) == 10
+
+        where:
+        cause << [
+            new MismatchCause.StaleStage(UntrustedText.branchDocument('build')),
+            new MismatchCause.ExecutorVersion(UntrustedText.manifest('acme'), UntrustedText.branchDocument('1'), UntrustedText.subprocess('2')),
+            new MismatchCause.RuleGone(new RuleRef('build', new Signal('needs-revision')))
+        ]
     }
 
     // FR5, FR8 of remove-interactive-console: code 4 is retired. FR18, D15 of

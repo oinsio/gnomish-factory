@@ -5,14 +5,17 @@ import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
+import com.github.oinsio.gnomish.domain.engine.EntryReason
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.PositionChoice
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -20,6 +23,8 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.SignalSource
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -67,7 +72,7 @@ abstract class EngineEventListenerContract extends Specification implements Port
      */
     protected abstract List<EngineEvent> observedEvents(Object adapter)
 
-    /** One of each of the ten sealed {@link EngineEvent} variants, in a fixed order. */
+    /** One of each of the twelve sealed {@link EngineEvent} variants, in a fixed order. */
     static List<EngineEvent> everyVariant() {
         def key = new AttemptKey('TASK-1', 'build', 0)
         def state = StartStates.at('build')
@@ -87,6 +92,10 @@ abstract class EngineEventListenerContract extends Specification implements Port
             new EngineEvent.AttemptFinished(key, state, trace),
             new EngineEvent.ArbiterConsulted(key, new RecordedConsult('claude', DecisionScope.TASK, Instant.parse('2026-12-06T10:00:00Z'),
             new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), []), UntrustedText.agent('Keep it?')),
+            new EngineEvent.TransitionTaken('TASK-1', new EntryReason(new RuleRef('review', new Signal('needs-revision')), SignalSource.STAGE),
+            'build', 2),
+            new EngineEvent.TransitionRefused('TASK-1', new PositionChoice.Refused(new RuleRef('review', new Signal('needs-revision')),
+            PositionChoice.Limit.TASK, 15), SignalSource.HUMAN),
             new EngineEvent.TaskFinished('TASK-1', new TaskOutcome.Completed(state, FinalContextFixture.ANY)),
         ]
     }

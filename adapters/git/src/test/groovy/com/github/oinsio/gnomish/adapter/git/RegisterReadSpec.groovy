@@ -51,7 +51,7 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
         shape() == new BranchShape.Run(new RunState.InProgress())
         store.readRecordedTask(worktree(), TASK).get().record().outcome() == null
         store.readRecordedState(worktree(), TASK).get().position() == new Position.AtStage('implement')
-        ((branches.readState(cloneDir, TASK) as BranchStateResult.Found).report().outcome()) == null
+        ((branches.readState(cloneDir, TASK) as BranchStateResult.Found).record().outcome()) == null
 
         where:
         variant | withState

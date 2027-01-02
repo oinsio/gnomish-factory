@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryTaskRun
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 
 /**
  * The decision-round port of {@link ArbiterConsultLineSpec} (NFR-O1 of add-decision-arbiter): it
@@ -39,11 +40,11 @@ class KillableArbiter implements DecisionRound {
     }
 
     @Override
-    TaskRun record(String taskId, Decision decision) {
+    TaskRun record(String taskId, Decision decision, PipelineDefinition definition) {
         if (killOnRecord) {
             throw new Kill()
         }
         recorded++
-        run.record(taskId, decision)
+        run.record(taskId, decision, definition)
     }
 }

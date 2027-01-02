@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The structured answer a result may carry in its answer slot ({@code executor-answer.schema.json}):
- * a {@link Verdict}, a {@link Select} or a {@link DecisionRequest}. Wire shape: {@code {"kind":
- * "verdict" | "select" | "decision-request", ...}}.
+ * a {@link Verdict}, a {@link Select}, a {@link DecisionRequest} or a {@link Signal}. Wire shape:
+ * {@code {"kind": "verdict" | "select" | "decision-request" | "signal", ...}}.
  *
  * <p>A result carries its answer unread ({@link ExecutorResult#answer()}), so a malformed answer
  * never fails the read of the result; {@link #read(JsonNode, Function)} is the one way the written document
@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * reading ({@link AnswerJson}); there a malformed answer is a mapping error, and the family is the
  * one {@link ResultFileReader} opened the read with, so an answer read anywhere else fails.
  *
- * <p>Implements FR3, NFR-S2 of define-executor-contract; FR5 of migrate-verify-to-executor-contract.
+ * <p>Implements FR3, NFR-S2 of define-executor-contract; FR5 of migrate-verify-to-executor-contract;
+ * FR5 of add-signal-transitions.
  */
 @JsonSerialize(using = AnswerJson.Writer.class)
 @JsonDeserialize(using = AnswerJson.Reader.class)
@@ -74,7 +75,7 @@ public sealed interface Answer {
         /** Refuses a log of more than {@link #MAX_RESULTS} results. */
         public Verdict {
             runs = List.copyOf(runs);
-            VerdictCap.check(runs);
+            SarifResultCap.check(runs, "the verdict");
         }
     }
 
@@ -110,6 +111,27 @@ public sealed interface Answer {
             WireChecks.nonBlankTexts(options, "decision-request.options[]");
             WireChecks.atLeastItems(options, 2, "decision-request.options");
             WireChecks.nonBlankOrAbsent(continuationKey, "decision-request.continuationKey");
+        }
+    }
+
+    /**
+     * How a stage ended, said by a name: a {@code transform} run's answer that asks for the transition
+     * rule the law keeps under that name (design D5 of add-signal-transitions). The answer carries
+     * the name and never a rule or a target, so the text of an executor cannot add either. This type
+     * refuses only a blank name. Whether the law lets the stage give the signal is judged where the
+     * law is at hand, not in this module, which reaches no law.
+     *
+     * @param name the signal's name as the executor wrote it; never blank
+     * @param findings the runs of the SARIF log written with the signal, no more than {@link
+     *     Verdict#MAX_RESULTS} results over all of them; empty when it wrote none
+     */
+    record Signal(UntrustedText name, List<SarifRun> findings) implements Answer {
+
+        /** Refuses a blank name and findings of more than {@link Verdict#MAX_RESULTS} results. */
+        public Signal {
+            WireChecks.nonBlank(name, "signal.name");
+            findings = List.copyOf(findings);
+            SarifResultCap.check(findings, "the signal");
         }
     }
 }

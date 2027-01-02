@@ -81,6 +81,12 @@ public final class HeartbeatProgress implements EngineEventListener {
             case EngineEvent.ArbiterConsulted ignored -> {
                 // A consult answers the asking round, whose key is already recorded; nothing moves.
             }
+            case EngineEvent.TransitionTaken ignored -> {
+                // The target stage's first AttemptStarted records where the task moved.
+            }
+            case EngineEvent.TransitionRefused ignored -> {
+                // A refusal holds the position; nothing moves.
+            }
             case EngineEvent.TaskFinished ignored -> {
                 // The terminal bookend carries no (stage, attempt); the last snapshot stands.
             }

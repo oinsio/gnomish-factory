@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.agent.command;
 
+import com.github.oinsio.gnomish.adapter.agent.OfferedSignals;
 import com.github.oinsio.gnomish.adapter.agent.program.RoundExecutorFactory;
 import com.github.oinsio.gnomish.adapter.command.CommandRun;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
@@ -74,7 +75,7 @@ public final class CommandExecutorFactory implements RoundExecutorFactory {
                 Role.TRANSFORM,
                 new Workspace(WORKSPACE),
                 new Policy.WorkspaceWrite(),
-                RoleInputs.transform(command.value()),
+                RoleInputs.transform(command.value(), OfferedSignals.of(stage)),
                 ExecutorContractJson.settingsTree(stage.executor().settings()),
                 Bounds.none(),
                 List.of(),

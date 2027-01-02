@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine.port;
 import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation;
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
@@ -82,43 +83,42 @@ public interface StageExecutor {
     }
 
     /**
-     * The inputs of one execution round. Carries the task's {@link TaskContext}
-     * (identity and human decisions, passed through verbatim), the
-     * {@link StageDefinition} being run, the opaque {@link Workspace} the round
-     * operates on, the zero-based {@code attempt} number, and the
-     * {@code feedback} — the failed check results of <em>all</em> prior attempts
-     * of this stage, so the executor can act on why earlier rounds were rejected.
+     * The inputs of one execution round. Carries the task's {@link TaskContext} (identity and human
+     * decisions, passed through verbatim), the {@link StageDefinition} being run, the opaque {@link
+     * Workspace} the round operates on, the zero-based {@code attempt} number, and the {@code
+     * feedback} — the failed check results of <em>all</em> prior attempts of this stage, so the
+     * executor can act on why earlier rounds were rejected.
      *
-     * <p>The round's subject: a stage round has none beside its stage ({@code
-     * check} is {@code null}, the role {@code transform}); a check round names the
-     * check it judges, in role {@code verdict}, beside the stage it verifies,
-     * with the check's identity in the round ({@link CheckRef}: the subject the
-     * run's table of pending runs is keyed by) (design D14, as amended
-     * 2026-11-13, D18 of migrate-verify-to-executor-contract). The check and
-     * its identity are set together or not at all. The request carries no
-     * pending turn: a continuation is {@link StageExecutor#poll}, which takes
-     * the turn beside the request (D11 of extract-agent-round-runner, as amended
-     * 2026-11-25).
+     * <p>The round's subject: a stage round has none beside its stage ({@code check} is {@code
+     * null}, the role {@code transform}); a check round names the check it judges, in role {@code
+     * verdict}, beside the stage it verifies, with the check's identity in the round ({@link
+     * CheckRef}: the subject the run's table of pending runs is keyed by) (design D14, as amended
+     * 2026-11-13, D18 of migrate-verify-to-executor-contract). The check and its identity are set
+     * together or not at all. The request carries no pending turn: a continuation is {@link
+     * StageExecutor#poll}, which takes the turn beside the request (D11 of
+     * extract-agent-round-runner, as amended 2026-11-25).
      *
-     * <p>The {@code feedback} list is defensively copied and unmodifiable and may
-     * be empty (the first attempt has no prior feedback); its order is the order
-     * supplied by the caller and is preserved faithfully. Inert value data
-     * compared by content.
+     * <p>The {@code feedback} list is defensively copied and unmodifiable and may be empty (the
+     * first attempt has no prior feedback); its order is the order supplied by the caller and is
+     * preserved faithfully. Inert value data compared by content.
      *
-     * <p>Implements FR1, D2 of add-stage-engine; FR1, FR2 of
-     * migrate-verify-to-executor-contract.
+     * <p>The {@code entryExplanation} is what the stage is told about why the task stands at it
+     * (design D13 as amended of add-signal-transitions). Every caller states it: a stage round's is
+     * read from the task's current visit, and a request that briefs no stage says {@link
+     * EntryExplanation.NoReason} in words. No constructor supplies one for the caller.
      *
-     * @param context the task's identity and human decisions; passed through
-     *     verbatim
+     * <p>Implements FR1, D2 of add-stage-engine; FR1, FR2 of migrate-verify-to-executor-contract;
+     * FR12 of add-signal-transitions.
+     *
+     * @param context the task's identity and human decisions; passed through verbatim
      * @param stage the stage definition being run this round
      * @param workspace the opaque working copy the round operates on
      * @param attempt the zero-based attempt number of this round; never negative
      * @param feedback the failed check results of all prior attempts;
      *     defensively copied, unmodifiable, possibly empty
-     * @param check the check a check round judges, or {@code null} for a stage
-     *     round
-     * @param checkRef the check's identity in the round, set exactly when {@code
-     *     check} is
+     * @param entryExplanation why the task stands at the stage, for a stage round's briefing; never null
+     * @param check the check a check round judges, or {@code null} for a stage round
+     * @param checkRef the check's identity in the round, set exactly when {@code check} is
      */
     record Request(
             TaskContext context,
@@ -126,6 +126,7 @@ public interface StageExecutor {
             Workspace workspace,
             int attempt,
             List<CheckResult> feedback,
+            EntryExplanation entryExplanation,
             VerifyCheck.@Nullable Executor check,
             @Nullable CheckRef checkRef) {
 
@@ -143,14 +144,16 @@ public interface StageExecutor {
          * @param workspace the opaque working copy the round operates on
          * @param attempt the zero-based attempt number of this round
          * @param feedback the failed check results of all prior attempts
+         * @param entryExplanation why the task stands at the stage
          */
         public Request(
                 TaskContext context,
                 StageDefinition stage,
                 Workspace workspace,
                 int attempt,
-                List<CheckResult> feedback) {
-            this(context, stage, workspace, attempt, feedback, null, null);
+                List<CheckResult> feedback,
+                EntryExplanation entryExplanation) {
+            this(context, stage, workspace, attempt, feedback, entryExplanation, null, null);
         }
 
         /**

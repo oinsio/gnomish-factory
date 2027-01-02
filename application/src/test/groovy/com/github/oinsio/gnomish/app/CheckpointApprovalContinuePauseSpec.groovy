@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.TaskRepository
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
@@ -29,14 +30,15 @@ class CheckpointApprovalContinuePauseSpec extends Specification {
         def repository = new RunRepositoryDouble(RUN)
 
         when:
-        def continued = CheckpointApproval.continuePause(repository, 'PROJ-1', StartStates.at('build'), CheckpointMechanicsFixtures.gatedPipeline())
+        def continued = CheckpointApproval.continuePause(repository, RUN, CheckpointMechanicsFixtures.gatedPipeline(), Optional.empty()).run()
 
         then:
         repository.commands == [
             new RunCommand.ReturnWithoutReply()
         ]
         repository.commits == 1
-        continued == StartStates.at('build')
+        continued == repository.run
+        continued.state() == StartStates.at('build')
         repository.run.outcome() == null
     }
 
@@ -48,7 +50,7 @@ class CheckpointApprovalContinuePauseSpec extends Specification {
         }
 
         when:
-        CheckpointApproval.continuePause(repository, 'PROJ-1', StartStates.at('build'), CheckpointMechanicsFixtures.gatedPipeline())
+        CheckpointApproval.continuePause(repository, RUN, CheckpointMechanicsFixtures.gatedPipeline(), Optional.empty())
 
         then:
         def fault = thrown(IllegalStateException)
@@ -57,7 +59,7 @@ class CheckpointApprovalContinuePauseSpec extends Specification {
         where:
         answer | detail
         new RunChange.Unchanged(RUN) | 'changed nothing'
-        new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), [])) | 'is still asked'
+        new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('Q?'), ConsultOptions.ofGnome([]))) | 'is still asked'
         new RunChange.Refused(RunRefusal.NO_OUTCOME) | 'was refused NO_OUTCOME'
     }
 }

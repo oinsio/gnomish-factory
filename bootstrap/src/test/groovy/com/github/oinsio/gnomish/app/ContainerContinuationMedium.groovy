@@ -49,10 +49,12 @@ import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.testfixtures.TestLaws
+import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import java.util.Optional
+import java.util.function.UnaryOperator
 
 /**
  * The container medium of the identity specs (task 5.3 of make-checkpoint-gate-durable): a factory
@@ -108,15 +110,38 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
 
     @Override
     void park(String taskId, PipelineDefinition definition, String scenario) {
-        def objects = objects()
+        support(cloneDir, taskId).recordPark(drivenToPark(taskId, definition, scenario), TrackerWrite.NONE)
+    }
+
+    @Override
+    void parkKilled(String taskId, PipelineDefinition definition, String scenario) {
+        drivenToPark(taskId, definition, scenario)
+    }
+
+    /** The run up to its park, which the caller records or, dead by then, does not. */
+    private TaskOutcome drivenToPark(String taskId, PipelineDefinition definition, String scenario) {
         def first = TaskState.atStart(definition)
-        new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(objects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE),
-                runner, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock()).createTask(context(taskId),
-                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), first)
+        record(taskId, first)
         def outcome = drive(taskId, definition, FakeAgentSupport.propertiesFor(scenario), context(taskId), first)
         assert outcome instanceof TaskOutcome.Paused || outcome instanceof TaskOutcome.Escalated: "the run of ${taskId} did not park: ${outcome}"
-        support(cloneDir, taskId).recordPark(outcome, TrackerWrite.NONE)
+        outcome
+    }
+
+    @Override
+    void record(String taskId, TaskState state) {
+        new PushBestEffortTaskLifecycleStore(
+                new GitObjectsTaskRepository(objects(), new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE),
+                runner, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock()).createTask(context(taskId),
+                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), state)
+    }
+
+    /** The scripted box runs no program, so the answer is what its describe's result file reads as. */
+    @Override
+    Path describing(String answer) {
+        docker.boxFile = { String path ->
+            path.contains('describe') ? StandIn.data("executor-describe#${answer}") : null
+        }
+        Path.of('/opt/acme')
     }
 
     /**
@@ -168,19 +193,36 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
     }
 
     @Override
-    void resume(String taskId, PipelineDefinition definition, String scenario, String decision) {
+    ResumeEnd resume(String taskId, PipelineDefinition definition, String scenario, String decision) {
+        resume(taskId, definition, scenario, decision, UnaryOperator.identity())
+    }
+
+    @Override
+    void resumeKilledAt(ResumeKill kill, String taskId, PipelineDefinition definition, String scenario, String decision) {
+        resume(taskId, definition, scenario, decision, { ContainerSupportFactory it ->
+            kill.container(it)
+        } as UnaryOperator<ContainerSupportFactory>)
+    }
+
+    /** {@link #resume} over the supports {@code supports} makes of the real ones, for a resume that is killed. */
+    ResumeEnd resume(String taskId, PipelineDefinition definition, String scenario, String decision,
+            UnaryOperator<ContainerSupportFactory> supports) {
         def factory = { Path c, String t, d, List<String> creds ->
             support(c, t)
         } as ContainerSupportFactory
+        def out = new ByteArrayOutputStream()
+        RuntimeException stop = null
         def assembly = newAssembly(new ByteArrayInputStream(new byte[0]),
-                new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8'), FakeAgentSupport.propertiesFor(scenario))
+                new PrintStream(out, true, 'UTF-8'), FakeAgentSupport.propertiesFor(scenario))
         try {
-            new ContainerResumeRunner(assembly, TaskGitFixture.real(), 'taskId', factory)
+            new ContainerResumeRunner(assembly, TaskGitFixture.real(), 'taskId', supports.apply(factory))
                     .run(new RunOrder(cloneDir, null, definition, false), taskId, decision)
-        } catch (AbortedException | RunParkedException ignored) {
+        } catch (AbortedException | RunParkedException ended) {
             // The drive after the continuation ended (a scripted box never closes a round); the
             // continuation commit is already on origin.
+            stop = ended
         }
+        new ResumeEnd(stop, out.toString('UTF-8'))
     }
 
     private ContainerRunSupport support(Path clone, String taskId) {

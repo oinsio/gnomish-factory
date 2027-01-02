@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
+import com.github.oinsio.gnomish.domain.engine.ConsultOption;
 import com.github.oinsio.gnomish.domain.engine.DecisionScope;
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
@@ -21,6 +23,9 @@ import org.jspecify.annotations.Nullable;
  * denials map both ways through {@link StateDenialMapper}, the one denial shape attempts use, written
  * on every consult and an absent list read as empty (design D20, NFR-R2 of fix-egress-denial-channel).
  *
+ * <p>A decided consult that chose an option of the law writes the option's signal beside its text, and
+ * one that chose the gnome's writes none (FR9 of add-signal-transitions).
+ *
  * <p>Split out of {@link StateStopMapper}: the consult's outcome kinds are their own wire table.
  *
  * <p>An {@link UntrustedExit} for the same reason as {@link StateStopMapper}: it writes the consult's
@@ -40,7 +45,7 @@ final class StateConsultMapper {
     }
 
     static @Nullable RecordedConsult fromDto(@Nullable StateConsultDto dto) {
-        return dto == null ? null : read(dto);
+        return dto == null ? null : read(dto, EnvelopePaths.STATE_FILE);
     }
 
     /**
@@ -56,7 +61,14 @@ final class StateConsultMapper {
         return switch (consult.outcome()) {
             case RecordedConsult.Decided decided ->
                 new StateConsultDto.Decided(
-                        "decided", author, scope, at, decided.chosen().raw(), rawOrNull(decided.rationale()), denials);
+                        "decided",
+                        author,
+                        scope,
+                        at,
+                        decided.chosen().wording().raw(),
+                        signalOf(decided.chosen()),
+                        rawOrNull(decided.rationale()),
+                        denials);
             case RecordedConsult.CannotDecide cannot ->
                 new StateConsultDto.CannotDecide(
                         "cannotDecide", author, scope, at, cannot.reason().raw(), denials);
@@ -66,16 +78,22 @@ final class StateConsultMapper {
         };
     }
 
-    /** The present consult a wire form names, its texts re-minted as branch-document text. */
-    static RecordedConsult read(StateConsultDto dto) {
+    /**
+     * The present consult a wire form names, its texts re-minted as branch-document text.
+     *
+     * @param dto the wire form; never null
+     * @param file the name of the file the consult was read from, named in a refusal
+     * @return the consult; never null
+     * @throws MalformedStateFileException if a decided consult's signal is not a signal name
+     */
+    static RecordedConsult read(StateConsultDto dto, String file) {
         return switch (dto) {
             case StateConsultDto.Decided decided ->
                 new RecordedConsult(
                         decided.author(),
                         scopeOf(decided.scope()),
                         Instant.parse(decided.at()),
-                        new RecordedConsult.Decided(
-                                UntrustedText.branchDocument(decided.chosen()), textOrNull(decided.rationale())),
+                        new RecordedConsult.Decided(chosen(decided, file), textOrNull(decided.rationale())),
                         StateDenialMapper.fromDtos(decided.denials()));
             case StateConsultDto.CannotDecide cannot ->
                 new RecordedConsult(
@@ -92,6 +110,19 @@ final class StateConsultMapper {
                         new RecordedConsult.CannotConsult(UntrustedText.branchDocument(failed.reason())),
                         StateDenialMapper.fromDtos(failed.denials()));
         };
+    }
+
+    /** The signal the chosen option gives, written only for an option of the law (NFR-R3). */
+    private static @Nullable String signalOf(ConsultOption chosen) {
+        return chosen instanceof ConsultOption.Law law ? law.signal().name() : null;
+    }
+
+    /** The option a decided consult chose: the law's when a signal is recorded beside it, else the gnome's. */
+    private static ConsultOption chosen(StateConsultDto.Decided decided, String file) {
+        UntrustedText text = UntrustedText.branchDocument(decided.chosen());
+        return decided.signal() == null
+                ? new ConsultOption.Gnome(text)
+                : new ConsultOption.Law(text, StateVisitMapper.signal(decided.signal(), file, "consult.signal"));
     }
 
     /** An absent or unknown scope token reads as the default: shown too widely before it is lost (D8). */

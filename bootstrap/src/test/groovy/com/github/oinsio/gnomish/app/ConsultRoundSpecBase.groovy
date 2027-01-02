@@ -11,8 +11,10 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableExcep
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource
 import com.github.oinsio.gnomish.app.take.AdvisoryNote
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -46,10 +48,10 @@ abstract class ConsultRoundSpecBase extends JudgeDispatchSpecBase {
 
     static final String RULES = 'Prefer the option that keeps the public API unchanged.'
     static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(UntrustedText.agent('Keep the old endpoint?'),
-    [
+    ConsultOptions.ofGnome([
         UntrustedText.agent('keep it'),
         UntrustedText.agent('remove it')
-    ])
+    ]))
     static final DecisionsSection DECISIONS =
     new DecisionsSection(new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'opus', [effort: 'high']), 'rules.md', 3, DecisionScope.TASK)
 
@@ -81,9 +83,13 @@ abstract class ConsultRoundSpecBase extends JudgeDispatchSpecBase {
     } as ProcessLaunch
 
     ConsultRound consults(AgentCheckBinding checks, FakeDialect dialect, PipelineLaw law) {
-        def runners = runners(dialect)
+        consults(RegistryEntry.agent(runners(dialect), law, checks), law)
+    }
+
+    /** The same over a {@code claude} entry the spec built. */
+    ConsultRound consults(RegistryEntry agent, PipelineLaw law) {
         def registry = ExecutorRegistry.of(DescribedLaws.none(), new PipelineDefinition('1', new AutonomyLimits(1), [], null, []),
-        law, equipment(), BuiltInEntriesFixture.of(new VirtualClock()), null, RegistryEntry.agent(runners, law, checks))
+        law, equipment(), BuiltInEntriesFixture.of(new VirtualClock()), null, agent)
         new ConsultRound(registry, new DecisionPromptBuilder(law), DescribedExecutors.none(),
                 decisionLog == null ? DecisionLog.unattached() : new DecisionLog(decisionLog, AdvisoryNote.NONE),
                 new InfrastructureRetry(VirtualTimeEquipment.create()))
@@ -121,7 +127,7 @@ abstract class ConsultRoundSpecBase extends JudgeDispatchSpecBase {
     static StageExecutor.Request round(Workspace workspace, DecisionsSection decisions = DECISIONS) {
         def stage = new StageDefinition('plan', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
         'instructions.md', [], new AutonomyLimits(1), AdvancementMode.AUTO, false, decisions)
-        new StageExecutor.Request(CONTEXT, stage, workspace, 0, [])
+        new StageExecutor.Request(CONTEXT, stage, workspace, 0, [], new EntryExplanation.NoReason())
     }
 
     DirectoryWorkspace copy() {

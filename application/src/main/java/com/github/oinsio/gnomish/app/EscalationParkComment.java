@@ -4,7 +4,9 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TaskRun;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.status.DecisionLines;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import com.github.oinsio.gnomish.status.TrackerCommentFit;
@@ -61,17 +63,30 @@ final class EscalationParkComment {
     private EscalationParkComment() {}
 
     /**
-     * The park comment of {@code escalation} for a task whose decision list is {@code decisions}.
+     * The park comment of {@code escalation} for a task whose decision list is {@code decisions}. A
+     * stopped transition's report is followed by the {@code Signal:} lines a human may give at its
+     * stage, read from {@code definition} (design D11, FR7 of add-signal-transitions).
      *
      * @param escalation the escalation the task parks on; never null
-     * @param decisions the task's full decision list, in order — the list the numbers count in; never
+     * @param position where the task stopped, whose stage a question was asked at; never null
+     * @param definition the task's pipeline, whose rules name the signals; never null
+     * @param decisions the task's full decision list, in order: the list the numbers count in; never
      *     null
      * @param note the park's delivery note, a part after the return path, or an empty string for a
      *     write no delivery fence precedes; never null
      * @return the comment text; never null
      */
-    static String compose(EscalationReport escalation, List<Decision> decisions, String note) {
+    static String compose(
+            EscalationReport escalation,
+            Position position,
+            PipelineDefinition definition,
+            List<Decision> decisions,
+            String note) {
         List<Part> parts = new ArrayList<>(question(escalation));
+        String signals = TerminalOutcomeRender.humanSignals(escalation, position, definition);
+        if (!signals.isEmpty()) {
+            parts.add(Part.fixed(signals));
+        }
         parts.add(Part.fixed(SECTION_BREAK));
         parts.add(TrackerCommentFit.decisionList(decisions, ReportPlane.COMMENT, "\n"));
         parts.add(Part.fixed(returnPath(escalation)));
@@ -97,8 +112,9 @@ final class EscalationParkComment {
 
     /**
      * The last sentence, chosen from the park reason ({@link TakeOutcomeMapper#parkReason}, its one
-     * owner) and, for {@code ESCALATION}, from {@link TaskRun#replyRequired}: only a question requires
-     * a reply (design D16 of model-task-run-aggregate).
+     * owner) and, for {@code ESCALATION}, from {@link TaskRun#replyRequired}: only a question and a
+     * stopped transition require a reply (design D16 of model-task-run-aggregate; D11 of
+     * add-signal-transitions).
      */
     private static String returnPath(EscalationReport escalation) {
         if (TakeOutcomeMapper.parkReason(escalation) != ParkReason.ESCALATION) {

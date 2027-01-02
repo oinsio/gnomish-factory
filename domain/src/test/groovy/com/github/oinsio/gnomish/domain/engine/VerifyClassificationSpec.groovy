@@ -85,7 +85,7 @@ class VerifyClassificationSpec extends VerifyOrchestratorSpecBase {
 
     static VerdictAnswer failingVerdict() {
         new VerdictAnswer.Sarif([
-            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('criteria not met', null, null))
+            new VerdictAnswer.Result(ResultLevel.ERROR, new Finding('criteria not met', null, null), Optional.empty())
         ], null)
     }
 

@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.SideStageLaw
 import java.time.Duration
 import spock.lang.Specification
 
@@ -86,5 +87,18 @@ class DeclaredExecutorsSpec extends Specification {
         expect:
         of([], ['acme']).declares('acme')
         !of([], ['acme']).declares('claude')
+    }
+
+    // FR2 of add-signal-transitions: a rule may enter the side stage, so the law declares its executors
+    def "FR2: the executors a side stage names are declared"() {
+        given:
+        def law = new PipelineDefinition('1', new AutonomyLimits(3), [
+            stage(block(ExecutorType.PROGRAM, 'planner'), [check('sonar')])
+        ])
+
+        expect:
+        ['planner', 'sonar'].every {
+            DeclaredExecutors.of(SideStageLaw.aside(law)).declares(it)
+        }
     }
 }

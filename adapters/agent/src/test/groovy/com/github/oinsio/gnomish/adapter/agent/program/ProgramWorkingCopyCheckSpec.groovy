@@ -73,7 +73,7 @@ class ProgramWorkingCopyCheckSpec extends Specification implements LocalGitRepoF
     private static ExecutorRequest request(Role role, Policy policy = new Policy.ReadOnly()) {
         def inputs = [(Role.VERDICT): RoleInputs.verdict('the criteria'),
             (Role.DECISION): RoleInputs.decision('which one?', ['a', 'b']),
-            (Role.TRANSFORM): RoleInputs.transform('build it')][role]
+            (Role.TRANSFORM): RoleInputs.transform('build it', [])][role]
         new ExecutorRequest(role, new Workspace('.'), policy, inputs, JsonNodeFactory.instance.objectNode(),
                 ProgramBounds.DEFAULTS.hints(), [], null)
     }

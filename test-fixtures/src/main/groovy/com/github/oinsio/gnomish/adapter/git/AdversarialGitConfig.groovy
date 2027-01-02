@@ -32,6 +32,10 @@ import java.nio.file.Path
  *       {@code store} after a successful URL-token authentication, which the Gitea lane performs,
  *       so a helper marking every action would mark that lane itself. A container or seed
  *       transfer that consults the operator's helpers leaks a credential path into the box.
+ *   <li>{@code core.excludesFile=.gnomish-operator-ignore} — the operator's global ignore file. The
+ *       path is relative, so git reads it at the root of the working copy it runs in: without the file
+ *       no global rule is in force, and {@link #operatorIgnores} puts one in force for one working copy.
+ *       The factory's staging of the state directory must reach past it.
  *   <li>{@code user.name}, {@code user.email} — not adversarial: the ambient identity a real
  *       deployment has and the production adapters commit with ({@link #IDENTITY_NAME},
  *       {@link #IDENTITY_EMAIL}). Without it every such commit fails with "Author identity
@@ -80,6 +84,9 @@ final class AdversarialGitConfig {
     /** Left in git's working directory when the credential helper was asked to {@code get}. */
     static final String CREDENTIAL_GET_MARKER = '.gnomish-credential-get'
 
+    /** The operator's global ignore file, read at the root of the working copy git runs in. */
+    static final String OPERATOR_IGNORE_FILE = '.gnomish-operator-ignore'
+
     /** The committer identity the file supplies in place of the operator's own. */
     static final String IDENTITY_NAME = 'gnomish-factory test'
 
@@ -105,12 +112,21 @@ final class AdversarialGitConfig {
         'fetch.prune',
         "url.ext::touch ${EXT_RAN_MARKER} .insteadof".toString(),
         'credential.helper',
+        'core.excludesfile',
         'user.name',
         'user.email',
         'gc.autodetach',
     ] as Set
 
     private AdversarialGitConfig() {
+    }
+
+    /**
+     * Puts the operator's global ignore rule {@code pattern} in force in {@code workingCopy}. The file
+     * ignores itself, as the operator's real one lies outside every repository.
+     */
+    static void operatorIgnores(Path workingCopy, String pattern) {
+        Files.writeString(workingCopy.resolve(OPERATOR_IGNORE_FILE), "${pattern}\n${OPERATOR_IGNORE_FILE}\n")
     }
 
     /** The file the build handed git, resolved from the environment; fails if the build did not. */

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.adapter.git.HarvestFailedException
 import com.github.oinsio.gnomish.adapter.git.RoundBoundaryViolationException
 import com.github.oinsio.gnomish.adapter.git.WorktreeCreationFailedException
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException
+import com.github.oinsio.gnomish.app.GateReplyRefusedException
 import com.github.oinsio.gnomish.app.port.git.BoxGitVersionRefusedException
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException
@@ -302,6 +303,15 @@ class TypedExceptionMessageSpec extends Specification {
                 { String raw -> UntrustedText.manifest(raw) },
                 { UntrustedText carried ->
                     new UnreadableLawFileException('stages/verify/criteria.md', carried)
+                }
+            ],
+            [
+                // The first line of a human's reply at a gate, as the human typed it (row 23, NFR-S2
+                // of add-signal-transitions).
+                'GateReplyRefusedException',
+                { String raw -> UntrustedText.tracker(raw) },
+                { UntrustedText carried ->
+                    new GateReplyRefusedException('GF-1', carried, Optional.empty(), new IllegalStateException('refused'))
                 }
             ]
         ]

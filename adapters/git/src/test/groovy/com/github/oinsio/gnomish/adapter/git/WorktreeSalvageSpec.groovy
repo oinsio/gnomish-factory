@@ -131,6 +131,59 @@ class WorktreeSalvageSpec extends Specification implements BareGitRepoFixture {
         runner.run(repo, 'show', 'HEAD:.gnomish-task/decisions/build-a0.json').stdout().forParsing().trim() == '{"asked":true}'
     }
 
+    /** A task branch at a registered commit whose ignore rule covers the state directory it carries. */
+    private Path ignoringRepo(String name) {
+        def repo = initWorkingRepo(tempDir, name)
+        runner.run(repo, 'checkout', '-q', '-b', 'gnomish/PROJ-1')
+        Files.createDirectories(repo.resolve('.gnomish-task/decisions'))
+        Files.writeString(repo.resolve('.gnomish-task/state.json'), '{"recorded":true}')
+        commitAll(repo, 'started')
+        commit(repo, '.gitignore', '.gnomish-task/\n')
+        runner.run(repo, 'update-ref', 'refs/gnomish-factory/PROJ-1', 'HEAD')
+        repo
+    }
+
+    // FR5, NFR-R1 of add-signal-transitions (design D22 as amended): the answer file of an interrupted
+    //     round, left where it is because a rule hides it, would fail the boundary of the round run again.
+    def "NFR-R1: salvage() commits an interrupted round's ignored answer file and drops an ignored factory path"() {
+        given: 'the ignored files are the only leftovers'
+        def repo = ignoringRepo('ignored-leftovers')
+        Files.writeString(repo.resolve('.gnomish-task/decisions/build-a0.json'), '{"signal":"x"}')
+        Files.writeString(repo.resolve('.gnomish-task/planted.json'), 'stray')
+        def salvage = new WorktreeSalvage(runner, repo, ClaimEpochSource.NONE)
+
+        expect:
+        salvage.hasLeftovers()
+
+        when:
+        salvage.salvage('PROJ-1')
+
+        then:
+        gitOutput(repo, 'log', '-1', '--format=%s') == 'gnomish: salvage'
+        gitOutput(repo, 'show', '--name-only', '--format=', 'HEAD') == '.gnomish-task/decisions/build-a0.json'
+        !Files.exists(repo.resolve('.gnomish-task/planted.json'))
+        !salvage.hasLeftovers()
+    }
+
+    def "NFR-R1: discard() removes the ignored leftovers under the state directory and no other ignored file"() {
+        given:
+        def repo = ignoringRepo('ignored-discard')
+        commit(repo, '.gitignore', '.gnomish-task/\nbuild/\n')
+        Files.createDirectories(repo.resolve('build'))
+        Files.writeString(repo.resolve('build/out.bin'), 'output')
+        Files.writeString(repo.resolve('.gnomish-task/decisions/build-a0.json'), '{"signal":"x"}')
+        def salvage = new WorktreeSalvage(runner, repo, ClaimEpochSource.NONE)
+
+        when:
+        salvage.discard()
+
+        then:
+        !Files.exists(repo.resolve('.gnomish-task/decisions/build-a0.json'))
+        Files.readString(repo.resolve('.gnomish-task/state.json')) == '{"recorded":true}'
+        Files.exists(repo.resolve('build/out.bin'))
+        !salvage.hasLeftovers()
+    }
+
     // FR5: when the ONLY dirt was a factory file, the restore leaves nothing to salvage — and an
     // empty salvage commit is never made.
     def "salvage() makes no commit when the only leftover was a factory-owned file"() {

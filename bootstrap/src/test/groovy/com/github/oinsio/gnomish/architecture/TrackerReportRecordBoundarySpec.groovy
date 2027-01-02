@@ -18,13 +18,13 @@ class TrackerReportRecordBoundarySpec extends Specification {
 
     private static final String APP = 'application/src/main/java/com/github/oinsio/gnomish/app/'
 
-    private static final String GIT = 'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/'
+    private static final String STATUS = 'application/src/main/java/com/github/oinsio/gnomish/status/'
 
     /** The files that may build a report from a state's rounds, and why (design D5 as amended). */
     private static final Map<String, String> EXEMPT = [
         (APP + 'RunnerOutcomeLoop.java'): 'the console summary of gnomish run: no tracker publication, follows the round lines the console printed',
         (APP + 'CompletedResume.java') : 'the console summary of a completed gnomish run --resume: no tracker publication',
-        (GIT + 'BranchStateReader.java'): 'the gnomish status view of the current stage, read from the registered commit',
+        (STATUS + 'RecordedTaskReport.java'): 'the gnomish status view of the current stage, over what the registered commit records',
     ]
 
     def "FR24: StatusReport.build is called only by the console summaries and the status view, never by a tracker report"() {

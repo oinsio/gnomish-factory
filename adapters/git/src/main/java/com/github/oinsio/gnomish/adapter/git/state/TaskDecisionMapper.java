@@ -1,8 +1,10 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DecisionScope;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Instant;
@@ -72,11 +74,11 @@ final class TaskDecisionMapper {
                 decision.stage(),
                 decision.time() == null ? null : decision.time().toString(),
                 answers == null ? null : answers.question().raw(),
-                answers == null
-                        ? null
-                        : answers.options().stream().map(UntrustedText::raw).toList(),
+                answers == null ? null : StateLawOptionMapper.gnomeTexts(answers.options()),
+                answers == null ? null : StateLawOptionMapper.toDtos(answers.options()),
                 wireScope(decision.scope()),
-                decision.supersedes());
+                decision.supersedes(),
+                decision.signal().map(Signal::name).orElse(null));
     }
 
     /** The default scope is omitted, so a task-scoped entry keeps its pre-scope bytes (D8). */
@@ -109,18 +111,21 @@ final class TaskDecisionMapper {
      * {@code supersedes} is read against its {@code position} in the list, counted from one.
      */
     private static Decision fromDto(TaskDecisionDto dto, int position) {
+        String field = "decision #" + position;
         Instant at = dto.at() == null ? null : Instant.parse(dto.at());
         return new Decision(
                 dto.body(),
                 dto.stage(),
                 dto.author(),
                 at,
-                answers(dto),
+                answers(dto, field),
                 readScope(dto.scope(), dto.stage()),
-                readSupersedes(dto.supersedes(), position));
+                readSupersedes(dto.supersedes(), position),
+                Optional.ofNullable(dto.signal())
+                        .map(signal -> StateVisitMapper.signal(signal, EnvelopePaths.TASK_FILE, field + ".signal")));
     }
 
-    private static EscalationReport.@Nullable DecisionNeeded answers(TaskDecisionDto dto) {
+    private static EscalationReport.@Nullable DecisionNeeded answers(TaskDecisionDto dto, String field) {
         String question = dto.question();
         if (question == null) {
             return null;
@@ -128,6 +133,6 @@ final class TaskDecisionMapper {
         List<String> options = dto.options() == null ? List.of() : dto.options();
         return new EscalationReport.DecisionNeeded(
                 UntrustedText.branchDocument(question),
-                options.stream().map(UntrustedText::branchDocument).toList());
+                StateLawOptionMapper.fromDtos(options, dto.lawOptions(), EnvelopePaths.TASK_FILE, field));
     }
 }

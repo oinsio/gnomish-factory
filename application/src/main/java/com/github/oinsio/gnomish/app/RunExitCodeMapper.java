@@ -70,7 +70,8 @@ import org.springframework.stereotype.Component;
  *       its result maps to (FR9, FR10, FR15, D16 of add-tracker-port)</td></tr>
  *   <tr><td>{@link ServeExitCodeException}</td><td>the code it carries</td><td>{@code serve}: a
  *       startup gate that ended the daemon (FR12, D7 of add-factory-serve)</td></tr>
- *   <tr><td>{@link InternalErrorException}</td><td>1</td><td>unreachable-in-process internal error</td></tr>
+ *   <tr><td>{@link InternalErrorException}</td><td>1</td><td>internal error: the task's record is in a state
+ *       no path of the factory writes</td></tr>
  *   <tr><td>{@link DashboardDisabledException}</td><td>1</td><td>{@code dashboard --watch}: the render
  *       loop kept dying and was disabled (FR9 of supervise-daemon-loops-and-embed-dashboard)</td></tr>
  *   <tr><td>{@link UsageTotalsMismatchException}</td><td>1</td><td>{@code usage}: the fold of the

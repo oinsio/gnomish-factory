@@ -1,20 +1,23 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.Severity;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.Threshold;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Shapes a round that needed no verify chain — a {@link AttemptAccounting.BurnAttempt} or a
- * {@link AttemptAccounting.EndStage} the {@link ExecutorOutcomeClassifier} gave — into the {@link RoundOutcome} the {@link
- * StageAttemptLoop} routes, and reads the verdict-side facts {@link RoundExecution} needs: the
- * prior attempts' failures fed forward (FR4 of add-stage-engine), a chain's overall verdict
- * (design D4 of add-stage-engine) and its record classification (FR13). Pure functions over
- * values: it holds no collaborator and no state.
+ * Shapes a round that records itself into the {@link RoundOutcome} the {@link StageAttemptLoop}
+ * routes: a completed round with the results of its verify chain ({@link #verified}), and the two
+ * that needed no chain, a {@link AttemptAccounting.BurnAttempt} and a {@link
+ * AttemptAccounting.EndStage} the {@link ExecutorOutcomeClassifier} gave. It derives a chain's overall
+ * verdict (design D4 of add-stage-engine) and its record classification (FR13), and collects the
+ * prior attempts' failures fed forward (FR4 of add-stage-engine). Pure functions over values: it
+ * holds no collaborator and no state.
  *
  * <p>An executor-reported {@code failed/quality} round (FR7 of define-executor-contract) is
  * recorded as a {@link AttemptRecord.Result#QUALITY_FAILURE} whose one check result carries the
@@ -26,7 +29,7 @@ import java.util.List;
  * the result has no position in the stage's verify list.
  *
  * <p>Implements FR4, FR6, FR13 of add-stage-engine; FR5 of make-checkpoint-gate-durable; FR7 of
- * define-executor-contract.
+ * define-executor-contract; FR5 of add-signal-transitions.
  */
 final class RoundRecords {
 
@@ -50,8 +53,9 @@ final class RoundRecords {
                 List.of(new CheckResult(ref, verdict, Duration.ZERO, Severity.BLOCKING, List.of())),
                 List.of(),
                 result.denials(),
-                Stop.none());
-        return new RoundOutcome.Judged(round.key(), record, verdict, result.trace());
+                Stop.none(),
+                Optional.empty());
+        return new RoundOutcome.Judged(round.key(), record, verdict, result.trace(), Optional.empty());
     }
 
     /**
@@ -62,8 +66,31 @@ final class RoundRecords {
      * of define-executor-contract), so the round's commit carries the verdict with its usage.
      */
     static RoundOutcome.Stopped stopped(RecordedRound round, ExecutionResult result, AttemptAccounting.EndStage end) {
-        var record = round.record(end.result(), List.of(), List.of(), result.denials(), end.stop());
+        var record = round.record(end.result(), List.of(), List.of(), result.denials(), end.stop(), Optional.empty());
         return new RoundOutcome.Stopped(round.key(), record, result.trace());
+    }
+
+    /**
+     * Records a {@code completed} round after its verify chain ran: its overall {@link Verdict} (design
+     * D4), derived once for the record's {@link AttemptRecord.Result} (FR13, design D5) and the
+     * outcome alike, the chain's results and votes, and, for a {@link Verdict.CannotVerify}, the stop
+     * naming the check that broke the chain, its last result (FR5 of make-checkpoint-gate-durable).
+     * The record carries the round's signal only beside a pass: the signal of a round that failed
+     * verification, or reached no verdict, is ignored (FR5 of add-signal-transitions).
+     */
+    static RoundOutcome.Judged verified(
+            RecordedRound round,
+            ExecutionResult completed,
+            VerificationResult verification,
+            Optional<RoundSignal> given) {
+        var verdict = overallVerdict(verification);
+        var stop = verdict instanceof Verdict.CannotVerify cv
+                ? new Stop.CannotVerify(verification.results().getLast().checkRef(), cv.reason(), cv.details())
+                : Stop.none();
+        Optional<Signal> counted = verdict instanceof Verdict.Pass ? given.map(RoundSignal::signal) : Optional.empty();
+        var record = round.record(
+                resultOf(verdict), verification.results(), verification.votes(), completed.denials(), stop, counted);
+        return new RoundOutcome.Judged(round.key(), record, verdict, completed.trace(), given);
     }
 
     /**
@@ -71,7 +98,7 @@ final class RoundRecords {
      * Verdict.Pass} → {@code PASSED}, {@link Verdict.Fail} → {@code QUALITY_FAILURE}, {@link
      * Verdict.CannotVerify} → {@code CANNOT_VERIFY}. Exhaustive switch, no {@code default}.
      */
-    static AttemptRecord.Result resultOf(Verdict verdict) {
+    private static AttemptRecord.Result resultOf(Verdict verdict) {
         return switch (verdict) {
             case Verdict.Pass ignored -> AttemptRecord.Result.PASSED;
             case Verdict.Fail ignored -> AttemptRecord.Result.QUALITY_FAILURE;

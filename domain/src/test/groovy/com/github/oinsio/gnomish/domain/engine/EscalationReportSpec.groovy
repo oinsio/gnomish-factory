@@ -41,14 +41,14 @@ class EscalationReportSpec extends Specification {
         when: 'a DecisionNeeded report is created'
         def report = new EscalationReport.DecisionNeeded(
                 UntrustedText.agent('Which database?'),
-                [
+                ConsultOptions.ofGnome([
                     UntrustedText.agent('postgres'),
                     UntrustedText.agent('sqlite')
-                ])
+                ]))
 
         then: 'each component is exposed exactly as constructed'
         report.question().forLog() == 'Which database?'
-        report.options()*.forLog() == ['postgres', 'sqlite']
+        report.options().gnome()*.forLog() == ['postgres', 'sqlite']
     }
 
     // FR10: CannotVerify exposes the check, reason and details as constructed
@@ -151,7 +151,7 @@ class EscalationReportSpec extends Specification {
     // FR10: a decision that asks nothing cannot be answered — a blank question is rejected
     def "DecisionNeeded rejects a blank question with the component named"() {
         when: 'a DecisionNeeded is created with a blank question'
-        new EscalationReport.DecisionNeeded(UntrustedText.agent(question), [])
+        new EscalationReport.DecisionNeeded(UntrustedText.agent(question), ConsultOptions.ofGnome([]))
 
         then: 'construction fails and the message names the blank component'
         def failure = thrown(IllegalArgumentException)
@@ -164,10 +164,10 @@ class EscalationReportSpec extends Specification {
     // FR10: an open-ended decision carries no options — an empty options list is valid
     def "DecisionNeeded accepts an empty options list"() {
         when: 'a DecisionNeeded is created with no options'
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Open question?'), [])
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Open question?'), ConsultOptions.ofGnome([]))
 
         then: 'the options list is empty'
-        report.options().isEmpty()
+        report.options().gnome().isEmpty()
     }
 
     // FR10: options are copied on construction — later source mutation cannot leak in
@@ -176,21 +176,21 @@ class EscalationReportSpec extends Specification {
         def source = [UntrustedText.agent('a')]
 
         when: 'a DecisionNeeded is created and the source is then mutated'
-        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Pick one?'), source)
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Pick one?'), ConsultOptions.ofGnome(source))
         source.add(UntrustedText.agent('sneaked in'))
 
         then: 'the report keeps its original single option'
-        report.options()*.forLog() == ['a']
+        report.options().gnome()*.forLog() == ['a']
     }
 
     // FR10: the exposed options list is unmodifiable — it is carried verbatim
     def "DecisionNeeded options are unmodifiable"() {
         given: 'a DecisionNeeded report'
         def report = new EscalationReport.DecisionNeeded(
-                UntrustedText.agent('Pick one?'), [UntrustedText.agent('a')])
+                UntrustedText.agent('Pick one?'), ConsultOptions.ofGnome([UntrustedText.agent('a')]))
 
         when: 'a caller tries to add an option'
-        report.options().add(UntrustedText.agent('b'))
+        report.options().gnome().add(UntrustedText.agent('b'))
 
         then: 'the modification is rejected'
         thrown(UnsupportedOperationException)

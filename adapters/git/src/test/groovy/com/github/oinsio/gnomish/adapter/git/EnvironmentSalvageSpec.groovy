@@ -152,6 +152,22 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         gitOutput(cloneDir, 'show', tip + ':.gnomish-task/decisions/build-a0.json') == '{"asked":true}'
     }
 
+    // FR5, NFR-R1 of add-signal-transitions (design D22 as amended): the host twin is in WorktreeSalvageSpec
+    def "NFR-R1: salvage() commits an interrupted round's ignored answer file when it is the only leftover"() {
+        given:
+        def box = materializedBox(['.gnomish-task/state.json': '{"recorded":true}', '.gitignore': '*.json\n!state.json\n'])
+        def answer = box.workingCopy.resolve('.gnomish-task/decisions/build-a0.json')
+        Files.createDirectories(answer.parent)
+        Files.writeString(answer, '{"signal":"x"}')
+
+        when:
+        def outcome = new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-1')
+
+        then:
+        outcome == SalvageOutcome.LANDED
+        gitOutput(cloneDir, 'show', 'refs/heads/' + BRANCH + ':.gnomish-task/decisions/build-a0.json') == '{"signal":"x"}'
+    }
+
     // FR5, the container half of WorktreeSalvageSpec's twin scenario: a restore that FAILED must
     // fail the salvage. Tolerating its exit status lets the `git add -A` below stage the dying
     // round's half-written state.json into the salvage commit — the exact outcome the restore

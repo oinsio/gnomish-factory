@@ -134,7 +134,7 @@ class ReferenceRunSpec extends Specification {
         outcome1 instanceof TaskOutcome.Escalated
         def report = outcome1.report() as EscalationReport.DecisionNeeded
         report.question().forLog() == 'which db?'
-        report.options()*.forLog() == ['postgres', 'mysql']
+        report.options().gnome()*.forLog() == ['postgres', 'mysql']
         outcome1.finalState().attemptsUsed() == 0
 
         when: 'the human answers: the caller appends the decision and resumes from the design stage'

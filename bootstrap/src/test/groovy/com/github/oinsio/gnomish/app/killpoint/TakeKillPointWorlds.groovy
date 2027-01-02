@@ -48,6 +48,11 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
 
     static final String TAKE_TASK_ID = 'PROJ-1'
 
+    /** The take entries' builder; a spec that needs another slot time overrides it. */
+    KillPointTakeRoutes takeRoutes() {
+        new KillPointTakeRoutes()
+    }
+
     /** The host medium: worktrees, {@link GitTaskRepository}, the host take routes. */
     TakeKillPointWorld takeHostWorld(Path root, PipelineDefinition definition) {
         takeHostWorld(root, definition, [])
@@ -92,13 +97,17 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
             .persist(TAKE_TASK_ID, RoundStates.withRound(expected, trace(expected).key()), trace(expected))
         }
         seedClaim(world)
-        world.routes = new KillPointTakeRoutes().host(registered, git, world.tracker, definition, agent)
-        world.secondRoutes = new KillPointTakeRoutes().host(registered, world.secondGit, world.tracker, definition, agent)
+        world.routes = takeRoutes().host(registered, git, world.tracker, definition, agent)
+        world.secondRoutes = takeRoutes().host(registered, world.secondGit, world.tracker, definition, agent)
+        world.secondUnderLaw = { PipelineDefinition law ->
+            world.definition = law
+            world.secondRoutes = takeRoutes().host(registered, world.secondGit, world.tracker, law, agent)
+        }
         world.secondOnAnotherClone = { Path elsewhere ->
             Path other = seedClone(Files.createDirectories(elsewhere), clone.resolveSibling('origin.git').toString(), elsewhere.resolve('my-project'))
             def otherRegistered = RegisteredCloneFixture.registered(elsewhere.resolve('home'), other)
             world.secondGit = TaskGitFixture.real()
-            world.secondRoutes = new KillPointTakeRoutes().host(otherRegistered, world.secondGit, world.tracker, definition, agent)
+            world.secondRoutes = takeRoutes().host(otherRegistered, world.secondGit, world.tracker, definition, agent)
             // Every later read of the world, and the second instance's take order, names that clone.
             world.repoDir = other
         }
@@ -134,8 +143,12 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
             new ContainerRoundWriter(world, root, objects).write(expected)
         }
         seedClaim(world)
-        world.routes = new KillPointTakeRoutes().container(registered, git, world.tracker, definition, docker)
-        world.secondRoutes = new KillPointTakeRoutes().container(registered, world.secondGit, world.tracker, definition, docker)
+        world.routes = takeRoutes().container(registered, git, world.tracker, definition, docker)
+        world.secondRoutes = takeRoutes().container(registered, world.secondGit, world.tracker, definition, docker)
+        world.secondUnderLaw = { PipelineDefinition law ->
+            world.definition = law
+            world.secondRoutes = takeRoutes().container(registered, world.secondGit, world.tracker, law, docker)
+        }
         createTask(world)
     }
 

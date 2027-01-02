@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.pipeline;
 import com.github.oinsio.gnomish.app.LawBinding;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.verification.ProtectedGlob;
 import java.util.ArrayList;
@@ -80,7 +81,7 @@ final class ProtectedDeclarations {
             return List.of();
         }
         List<ConfigError> errors = new ArrayList<>();
-        for (StageDefinition stage : model.stages()) {
+        for (StageDefinition stage : PipelineStages.all(model)) {
             if (stage.allowsProtected()) {
                 errors.add(new ConfigError(
                         "stages/%s/stage.yaml".formatted(stage.name()),

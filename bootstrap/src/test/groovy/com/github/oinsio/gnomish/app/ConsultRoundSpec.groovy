@@ -2,9 +2,14 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.runner.FakeDialect
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
+import com.github.oinsio.gnomish.domain.engine.Stop
+import com.github.oinsio.gnomish.domain.pipeline.Signal
 import com.github.oinsio.gnomish.executorcontract.Policy
 import com.github.oinsio.gnomish.executorcontract.Role
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
  * The arbiter consult as one {@code decision} request through the registry's check half (FR7, NFR-S2,
@@ -42,7 +47,7 @@ class ConsultRoundSpec extends ConsultRoundSpecBase {
 
         and: 'the decision carries the request\'s own option and the rationale'
         def decided = outcome as ConsultOutcome.Decided
-        decided.chosen().is(REQUEST.options()[0])
+        decided.chosen().wording().is(REQUEST.options().gnome()[0])
         decided.rationale().forLog() == 'rule 1'
     }
 
@@ -95,5 +100,25 @@ class ConsultRoundSpec extends ConsultRoundSpecBase {
         what | law | decisions || reason
         'unreadable rules' | [:] | DECISIONS || "the decision rules of stage 'plan' cannot be read"
         'a stage with no decisions section' | ['rules.md': RULES] | null || "stage 'plan' declares no decisions section"
+    }
+
+    // FR9 of add-signal-transitions, D16: the arbiter is offered the whole typed list, and its choice keeps its origin
+    def "FR9 of add-signal-transitions: the consult offers the law's options after the gnome's and a chosen one keeps its signal"() {
+        given:
+        def dialect = new FakeDialect()
+        def law = new ConsultOption.Law(UntrustedText.manifest('Return the plan'), new Signal('plan-invalid'))
+        def request = new Stop.DecisionNeeded(REQUEST.question(), new ConsultOptions(REQUEST.options().gnome(), [law]), null)
+        chosen = '{"kind":"select","chosen":"Return the plan"}'
+
+        when:
+        def outcome = consults(onHost(dialect), dialect, PipelineLaw.ofContent(['rules.md': RULES])).consult(round(copy()), request)
+
+        then:
+        dialect.rendered.first().roleInputs().options() == [
+            'keep it',
+            'remove it',
+            'Return the plan'
+        ]
+        (outcome as ConsultOutcome.Decided).chosen() == law
     }
 }

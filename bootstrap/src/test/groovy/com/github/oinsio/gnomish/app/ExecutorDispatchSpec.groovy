@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -85,7 +86,7 @@ class ExecutorDispatchSpec extends Specification {
 
     private static StageExecutor.Request request(StageDefinition stage) {
         new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        stage, new Workspace() {}, 0, [])
+        stage, new Workspace() {}, 0, [], new EntryExplanation.NoReason())
     }
 
     def "FR10: a program stage runs the executor its name resolves to, through the run's round source"() {

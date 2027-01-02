@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.ConsultOutcome;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Stop;
 import com.github.oinsio.gnomish.domain.engine.TaskRun;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 
 /**
  * The decision-round port (design D2 of add-decision-arbiter): the engine's one way to consult the
@@ -66,7 +67,9 @@ public interface DecisionRound {
      *
      * @param taskId the task the decision belongs to; never blank
      * @param decision the decision the consult made, built by the one decision builder; never null
+     * @param definition the pipeline the run drives, whose rule a decision's signal follows (design
+     *     D7 of add-signal-transitions); never null
      * @return the task run the write applied, which the answered stage continues from; never null
      */
-    TaskRun record(String taskId, Decision decision);
+    TaskRun record(String taskId, Decision decision, PipelineDefinition definition);
 }

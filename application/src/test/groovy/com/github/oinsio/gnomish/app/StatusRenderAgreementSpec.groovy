@@ -1,12 +1,14 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.SeededCloneFixture
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.status.RecordedTaskReport
 import com.github.oinsio.gnomish.status.StatusTextRenderer
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import java.nio.file.Path
@@ -34,7 +36,7 @@ class StatusRenderAgreementSpec extends Specification implements SeededCloneFixt
 
     private List<String> printed(String... flags) {
         def console = new ScriptedConsoleIO()
-        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console)
+        new StatusCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(registeredClone), console, TrackerValidatorStub.plainSource())
                 .run(new DefaultApplicationArguments([
                     'status',
                     '--dir=' + cloneDir,
@@ -49,8 +51,10 @@ class StatusRenderAgreementSpec extends Specification implements SeededCloneFixt
         given: 'a tip carrying a failed round, so both renders have something to say beyond the header'
         persistRound(TASK, StartStates.at('implement').recordQualityFailure(round(0, AttemptRecord.Result.QUALITY_FAILURE, 900, 40), ExecutorVersions.none()))
 
-        and: 'the one report the branch reader builds from that tip'
-        def report = (TaskGitFixture.realClaimless().branches().readState(cloneDir, TASK) as BranchStateResult.Found).report()
+        and: 'the one report built from what the branch reader reads at that tip'
+        def found = (TaskGitFixture.realClaimless().branches().readState(cloneDir, TASK) as BranchStateResult.Found)
+        def report = RecordedTaskReport.of(found.record(), found.state(),
+                new StatusLawReader(TrackerValidatorStub.plainSource()).read(cloneDir, found.record()))
 
         when:
         def text = printed()

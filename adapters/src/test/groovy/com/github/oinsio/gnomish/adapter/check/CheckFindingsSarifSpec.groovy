@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.check
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.check.SarifResultReading
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.FindingFingerprint
 import com.github.oinsio.gnomish.domain.engine.ResultLevel
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.executorcontract.Answer
@@ -56,8 +57,8 @@ class CheckFindingsSarifSpec extends Specification {
         ]
         results*.sarif()*.ruleId()*.forLog() == ['r1', null]
         results.collect { SarifResultReading.toDomain(it.asSarif()) } == [
-            new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('n', null, null)),
-            new VerdictAnswer.Result(ResultLevel.WARNING, new Finding('w', 'src/B.java', null))
+            new VerdictAnswer.Result(ResultLevel.NOTE, new Finding('n', null, null), FindingFingerprint.of(Optional.of('r1'), Optional.empty(), Optional.empty())),
+            new VerdictAnswer.Result(ResultLevel.WARNING, new Finding('w', 'src/B.java', null), Optional.empty())
         ]
         logs.list.every { it.level != Level.WARN }
 

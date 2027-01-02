@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Denial;
-import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.pipeline.Signal;
 import com.github.oinsio.gnomish.status.Outcome;
 import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
@@ -26,15 +26,12 @@ import org.jspecify.annotations.Nullable;
  * parser's input, so the tracker's own words go into it byte for byte — rendering them here
  * would corrupt the document {@code ConsoleIO.printMachine} exists to keep verbatim.
  *
- * <p>Kept in sync with {@code com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper}: both
- * write the one {@code type} word per {@link Position} variant by hand — {@code atStage} and
- * {@code awaitingApproval} with the stage, {@code pipelineEnd} with none ({@link PositionDto};
- * design D11 of model-task-run-aggregate). Neither document's word moves with the other's, and a
- * new variant gets its word in both. {@code :application} may not depend on {@code :adapters:git},
- * so the other end is named, not linked.
+ * <p>The position is mapped by {@link PositionMapper}, the visit, the law, the transitions and the
+ * pending signal by {@link StandingMapper}.
  *
  * <p>Implements FR11, M3 of add-manual-run; FR3 of type-untrusted-text; FR12 of
- * make-checkpoint-gate-durable; FR19, UX6 of fix-egress-denial-channel.
+ * make-checkpoint-gate-durable; FR19, UX6 of fix-egress-denial-channel; FR16, UX4 of
+ * add-signal-transitions.
  */
 @UntrustedExit
 public final class StatusReportJsonMapper {
@@ -73,23 +70,17 @@ public final class StatusReportJsonMapper {
         return new StatusReportDto(
                 1,
                 new TaskDto(report.taskId(), report.title().raw()),
-                toPosition(report),
+                PositionMapper.toDto(report.position()),
                 toOutcome(report.outcome()),
                 toCurrentStage(report),
+                StandingMapper.law(report.standing()),
+                StandingMapper.transitions(report.standing()),
+                StandingMapper.pendingSignal(report.standing()),
                 UsageSnapshotWire.toDto(report.totals()),
                 report.lastEscalation() == null ? null : EscalationMapper.toDto(report.lastEscalation()),
                 toDecision(report.lastDecision()),
                 // The task's own section, through the one finding shape: the identity stays out.
                 AttemptMapper.toFindings(Denial.findings(report.interruptedRoundDenials())));
-    }
-
-    private static PositionDto toPosition(StatusReport report) {
-        return switch (report.position()) {
-            case Position.AtStage(String name) -> new PositionDto.AtStage("atStage", name);
-            // FR12 of make-checkpoint-gate-durable: a gate is its own token, never "atStage".
-            case Position.AwaitingApproval(String stage) -> new PositionDto.AwaitingApproval("awaitingApproval", stage);
-            case Position.PipelineEnd() -> new PositionDto.PipelineEnd("pipelineEnd");
-        };
     }
 
     private static @Nullable OutcomeDto toOutcome(@Nullable Outcome outcome) {
@@ -113,7 +104,8 @@ public final class StatusReportJsonMapper {
         if (report.currentStage() == null) {
             return null;
         }
-        return new CurrentStageDto(report.attemptsUsed(), toAttempts(report.attempts()));
+        return new CurrentStageDto(
+                StandingMapper.visit(report.visit()), report.attemptsUsed(), toAttempts(report.attempts()));
     }
 
     private static List<AttemptDto> toAttempts(List<AttemptRecord> attempts) {
@@ -128,6 +120,7 @@ public final class StatusReportJsonMapper {
                 decision.body(),
                 decision.author(),
                 decision.stage(),
-                decision.time() == null ? null : decision.time().toString());
+                decision.time() == null ? null : decision.time().toString(),
+                decision.signal().map(Signal::name).orElse(null));
     }
 }

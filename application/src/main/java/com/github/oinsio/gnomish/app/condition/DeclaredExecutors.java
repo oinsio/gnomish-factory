@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.condition;
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import java.util.Set;
@@ -43,7 +44,7 @@ public final class DeclaredExecutors {
     public static DeclaredExecutors of(PipelineDefinition definition) {
         Set<String> names = new TreeSet<>();
         definition.executors().stream().map(ExecutorDeclaration::name).forEach(names::add);
-        for (StageDefinition stage : definition.stages()) {
+        for (StageDefinition stage : PipelineStages.all(definition)) {
             names.add(stage.executor().registryName());
             for (VerifyCheck check : stage.verify()) {
                 VerifyCheck.Executor request =

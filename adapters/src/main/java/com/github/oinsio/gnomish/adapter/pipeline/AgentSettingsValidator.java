@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineStages;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ public final class AgentSettingsValidator {
      */
     public static List<ConfigError> validate(PipelineDefinition pipeline, CheckSettingsValidator judge) {
         List<ConfigError> errors = new ArrayList<>();
-        for (StageDefinition stage : pipeline.stages()) {
+        for (StageDefinition stage : PipelineStages.all(pipeline)) {
             String manifest = "stages/%s/stage.yaml".formatted(stage.name());
             grade(manifest, "executor", stage.executor(), judge, errors);
             List<VerifyCheck> checks = stage.verify();

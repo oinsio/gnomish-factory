@@ -77,7 +77,7 @@ class ReferenceE2ESessionSpec extends AbstractE2eProcessSpec {
         then: 'FR1, FR7: the gnome\'s question parks the run — exit 10, the question, then the return path with the optional decision'
         first.exitCode() == 10
         first.stdout().contains('The gnome asked:\nRefactor or patch?\nOptions:\nrefactor\npatch')
-        first.stdout().contains(returnPath.line(true))
+        first.stdout().contains(returnPath.line())
         !first.stdout().contains(TerminalOutcomeRender.checkpointLine('work'))
 
         and: 'FR1: the escalation is parked on the branch before the exit'
@@ -92,7 +92,7 @@ class ReferenceE2ESessionSpec extends AbstractE2eProcessSpec {
 
         then: 'FR3, FR2, FR7: the checks pass on the retry and the manual checkpoint parks the run — exit 11, checkpoint line, return path'
         second.exitCode() == 11
-        second.stdout().contains(TerminalOutcomeRender.checkpointLine('work') + '\n' + returnPath.line(false))
+        second.stdout().contains(TerminalOutcomeRender.checkpointLine('work') + '\n' + returnPath.line())
 
         and: 'the question is not asked again'
         !second.stdout().contains('The gnome asked:')
@@ -114,7 +114,7 @@ class ReferenceE2ESessionSpec extends AbstractE2eProcessSpec {
         third.exitCode() == 0
         third.stdout().contains('Stage: pipeline complete')
         !third.stdout().contains(TerminalOutcomeRender.checkpointLine('work'))
-        !third.stdout().contains(returnPath.line(false))
+        !third.stdout().contains(returnPath.line())
 
         and: 'FR3: the operator decision is on the task record'
         third.stdout().contains('(by operator) [stage: work]\n    use approach A\n')

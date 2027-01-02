@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -89,6 +90,7 @@ final class GithubActionsResults {
                 UntrustedText.tracker(finding.message()),
                 location == null ? null : UntrustedText.tracker(location),
                 null,
+                Optional.empty(),
                 details == null || details.isBlank() ? null : UntrustedText.tracker(details));
     }
 

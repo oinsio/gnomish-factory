@@ -1,11 +1,16 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOption
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionCapReached
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.status.DecisionLines
 import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.status.TrackerCommentLimit
@@ -25,10 +30,10 @@ class EscalationParkCommentSpec extends Specification {
     private static final Instant AT = Instant.parse('2026-12-07T10:00:00Z')
 
     static final EscalationReport QUESTION = new EscalationReport.DecisionNeeded(
-    UntrustedText.agent('Which approach?'), [
+    UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([
         UntrustedText.agent('A'),
         UntrustedText.agent('B')
-    ])
+    ]))
 
     static final List<Decision> TWO = [
         new Decision('use postgres', 'plan', 'claude@built-in', AT, DecisionScope.TASK),
@@ -37,7 +42,7 @@ class EscalationParkCommentSpec extends Specification {
 
     def "FR8, D9: the question, then the decisions block, then the return path, a blank line between"() {
         when:
-        def comment = EscalationParkComment.compose(QUESTION, TWO, '')
+        def comment = EscalationParkComment.compose(QUESTION, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, TWO, '')
 
         then: 'exactly the three sections, the middle one the block a tracker report prints'
         comment == TerminalOutcomeRender.renderEscalation(QUESTION, ReportPlane.COMMENT) +
@@ -47,7 +52,7 @@ class EscalationParkCommentSpec extends Specification {
 
     def "FR8: a task with no decision gets the question and the return path only"() {
         expect:
-        EscalationParkComment.compose(QUESTION, [], '') ==
+        EscalationParkComment.compose(QUESTION, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, [], '') ==
         TerminalOutcomeRender.renderEscalation(QUESTION, ReportPlane.COMMENT) +
         '\n\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH
     }
@@ -58,7 +63,7 @@ class EscalationParkCommentSpec extends Specification {
                 UntrustedText.subprocess('timed out'), UntrustedText.subprocess(''))
 
         when:
-        def comment = EscalationParkComment.compose(infra, TWO, '')
+        def comment = EscalationParkComment.compose(infra, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, TWO, '')
 
         then:
         comment.endsWith('\n\n' + EscalationParkComment.INFRA_RETURN_PATH)
@@ -69,7 +74,7 @@ class EscalationParkCommentSpec extends Specification {
     // no question needs no reply; the return path says the reply is optional and is recorded.
     def "FR12: a #kind park ends with the sentence that makes a reply optional, the decisions still listed"() {
         when:
-        def comment = EscalationParkComment.compose(report, TWO, '')
+        def comment = EscalationParkComment.compose(report, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, TWO, '')
 
         then:
         comment == TerminalOutcomeRender.renderEscalation(report, ReportPlane.COMMENT) +
@@ -87,10 +92,10 @@ class EscalationParkCommentSpec extends Specification {
     // Scenario: observability/status-report / A long decision list is shortened before the question
     def "D16: a park whose decision list alone exceeds the budget keeps the whole question, its options and the newest decisions"() {
         given: 'a long question with long options, and a decision list over the budget on its own'
-        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('Q-START ' + 'q' * 5_000 + ' Q-END'), [
+        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('Q-START ' + 'q' * 5_000 + ' Q-END'), ConsultOptions.ofGnome([
             UntrustedText.agent('OPTION-A ' + 'a' * 2_000),
             UntrustedText.agent('OPTION-B ' + 'b' * 2_000)
-        ])
+        ]))
         def decisions = (1..60).collect {
             new Decision("decision ${it} " + 'd' * 600, 'build', 'tracker', AT, DecisionScope.TASK)
         }
@@ -98,7 +103,7 @@ class EscalationParkCommentSpec extends Specification {
         assert DecisionLines.block(decisions, ReportPlane.COMMENT).length() > TrackerCommentLimit.BUDGET_CHARS
 
         when:
-        def comment = EscalationParkComment.compose(question, decisions, '')
+        def comment = EscalationParkComment.compose(question, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, decisions, '')
         def lines = comment.readLines()
 
         then: 'within the budget, the question and its options whole, first'
@@ -122,12 +127,12 @@ class EscalationParkCommentSpec extends Specification {
     // UX2: the arbiter's analysis is part of the question's head, which the fit never shortens
     def "UX2: a park after a consult that could not decide carries the arbiter's analysis between the question and the decisions"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [UntrustedText.agent('A')], [
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([UntrustedText.agent('A')]), [
             new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), [])
         ])
 
         when:
-        def comment = EscalationParkComment.compose(asked, TWO, '')
+        def comment = EscalationParkComment.compose(asked, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, TWO, '')
 
         then:
         comment == TerminalOutcomeRender.renderEscalation(asked, ReportPlane.COMMENT) + '\n\n' +
@@ -143,7 +148,7 @@ class EscalationParkCommentSpec extends Specification {
         def decided = (1..9).collect {
             new Decision("choice ${it} " + 'c' * 2_000, 'plan', 'claude@built-in', AT, DecisionScope.STAGE)
         }
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [UntrustedText.agent('A')], [],
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([UntrustedText.agent('A')]), [],
         new DecisionCapReached(9, decided))
         def full = TerminalOutcomeRender.renderEscalation(asked, ReportPlane.COMMENT) + '\n\n' +
                 DecisionLines.block(decided, ReportPlane.COMMENT)
@@ -151,7 +156,7 @@ class EscalationParkCommentSpec extends Specification {
         assert DecisionLines.block(decided, ReportPlane.COMMENT).length() <TrackerCommentLimit.BUDGET_CHARS - 2_000
 
         when:
-        def comment = EscalationParkComment.compose(asked, decided, '')
+        def comment = EscalationParkComment.compose(asked, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, decided, '')
 
         then: 'the head whole, the history as its one line, every decision listed'
         comment.startsWith(DecisionNeededRender.head(asked, ReportPlane.COMMENT) + DecisionNeededRender.historyShort(asked) +
@@ -167,12 +172,64 @@ class EscalationParkCommentSpec extends Specification {
     // FR6: a cap park within the budget keeps the history whole
     def "FR6: a cap park within the budget carries the consult history whole"() {
         given:
-        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [UntrustedText.agent('A')], [],
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), ConsultOptions.ofGnome([UntrustedText.agent('A')]), [],
         new DecisionCapReached(1, [TWO[0]]))
 
         expect:
-        EscalationParkComment.compose(asked, TWO, '').startsWith(
+        EscalationParkComment.compose(asked, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, TWO, '').startsWith(
                 TerminalOutcomeRender.renderEscalation(asked, ReportPlane.COMMENT) + '\n\nDecisions:\n')
         TerminalOutcomeRender.renderEscalation(asked, ReportPlane.COMMENT).contains("Consult history, the arbiter's decisions")
+    }
+
+    // D11 of add-signal-transitions: the re-park of a stopped transition names the signals a human may give
+    def "FR7 of add-signal-transitions: a stopped transition's comment is its report, the Signal: lines, the decisions and the reply-required path"() {
+        when:
+        def comment = EscalationParkComment.compose(TransitionStoppedRenderSpec.STOPPED, new Position.AtStage('build'), TransitionStoppedRenderSpec.LAW, TWO, '')
+
+        then:
+        comment == TransitionStoppedRender.head(TransitionStoppedRenderSpec.STOPPED, ReportPlane.COMMENT) +
+                '\nA reply may name one of these signals on its first line:\nSignal: again\nSignal: rework' +
+                '\n\n' + DecisionLines.block(TWO, ReportPlane.COMMENT) +
+                '\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH
+    }
+
+    def "a law that gives a human signals adds none to the comment of a kind that names no signal: #report.class.simpleName"() {
+        expect:
+        EscalationParkComment.compose(report, new Position.AtStage('build'), TransitionStoppedRenderSpec.LAW, TWO, '') == EscalationParkComment.compose(report, new Position.AtStage('build'), RuleFreeLaw.DEFINITION, TWO, '')
+
+        where:
+        report << [
+            new EscalationReport.AttemptsExhausted(3)
+        ]
+    }
+
+    // Scenario: pipeline/decision-arbiter / A human sees the law's options in the park report
+    def "FR9, UX3 of add-signal-transitions: the park of a question the arbiter could not decide lists the gnome's options, the law's and the signals a human may give"() {
+        given:
+        def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), new ConsultOptions([
+            UntrustedText.agent('patch it'),
+            UntrustedText.agent('rewrite it')
+        ], [
+            new ConsultOption.Law(UntrustedText.manifest('Return the plan'), new Signal('replan'))
+        ]), [
+            new RecordedConsult('claude@built-in', DecisionScope.TASK, Instant.EPOCH, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), [])
+        ])
+
+        when:
+        def comment = EscalationParkComment.compose(asked, new Position.AtStage('build'), TransitionStoppedRenderSpec.LAW, TWO, '')
+
+        then:
+        comment == DecisionNeededRender.head(asked, ReportPlane.COMMENT) +
+                '\nA reply may name one of these signals on its first line:\nSignal: again\nSignal: rework' +
+                '\n\n' + DecisionLines.block(TWO, ReportPlane.COMMENT) +
+                '\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH
+        [
+            'patch it',
+            'rewrite it',
+            'Return the plan',
+            'replan'
+        ].every {
+            comment.contains(it)
+        }
     }
 }

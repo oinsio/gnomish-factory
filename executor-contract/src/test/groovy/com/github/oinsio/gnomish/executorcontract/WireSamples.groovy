@@ -26,7 +26,8 @@ final class WireSamples {
 
     static List<ExecutorRequest> requests() {
         [
-            request(Role.TRANSFORM, RoleInputs.transform('Implement it.'), new Policy.WorkspaceWrite()),
+            request(Role.TRANSFORM, RoleInputs.transform('Implement it.', []), new Policy.WorkspaceWrite()),
+            request(Role.TRANSFORM, RoleInputs.transform('Review it.', ['needs-revision', 'approved']), new Policy.WorkspaceWrite()),
             request(Role.VERDICT, RoleInputs.verdict('Every method has a javadoc.')),
             request(Role.VERDICT, RoleInputs.verdict('Thresholds stay as the law set them.', [
                 new ProtectedChange('config/thresholds.yaml', 'config/**', ChangeKind.MODIFIED),
@@ -35,7 +36,7 @@ final class WireSamples {
             request(Role.DECISION, RoleInputs.decision('Which base?', ['main', 'release/1.x'])),
             request(Role.EFFECT, RoleInputs.none(), new Policy.WriteExactly('out/report.json')),
             new ExecutorRequest(Role.TRANSFORM, new Workspace('/w'), new Policy.WorkspaceWrite(),
-            RoleInputs.transform('Again.'), object('{}'),
+            RoleInputs.transform('Again.', []), object('{}'),
             new Bounds(40L, 100000L, new BigDecimal('2.5'), 30000L, 600000L, 3600000L),
             [
                 new Finding('test failed', 'FooSpec.groovy:12', 'expected 1'),
@@ -83,11 +84,11 @@ final class WireSamples {
         [
             new Answer.Verdict([
                 new SarifRun(t('judge'), [
-                    new SarifResult(t('javadoc'), SarifLevel.WARNING, t('Foo has no javadoc'), t('src/Foo.java'), 12),
-                    new SarifResult(null, SarifLevel.ERROR, t('tests red'), null, null),
-                    new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, t('the output tail')),
-                    new SarifResult(null, SarifLevel.NOTE, t('only a file'), t('build.gradle'), null),
-                    new SarifResult(null, SarifLevel.NONE, t('only a line'), null, 3)
+                    new SarifResult(t('javadoc'), SarifLevel.WARNING, t('Foo has no javadoc'), t('src/Foo.java'), 12, Optional.empty(), null),
+                    new SarifResult(null, SarifLevel.ERROR, t('tests red'), null, null, Optional.empty(), null),
+                    new SarifResult(null, SarifLevel.ERROR, t('exited 1'), null, null, Optional.empty(), t('the output tail')),
+                    new SarifResult(null, SarifLevel.NOTE, t('only a file'), t('build.gradle'), null, Optional.empty(), null),
+                    new SarifResult(null, SarifLevel.NONE, t('only a line'), null, 3, Optional.empty(), null)
                 ], null),
                 new SarifRun(t('lint'), [], null)
             ]),
@@ -99,7 +100,14 @@ final class WireSamples {
                 t('keep'),
                 t('remove'),
                 t('deprecate')
-            ], 'k-7f3a')
+            ], 'k-7f3a'),
+            new Answer.Signal(t('needs-revision'), []),
+            new Answer.Signal(t('needs-revision'), [
+                new SarifRun(t('review'), [
+                    new SarifResult(t('missing-test'), SarifLevel.ERROR, t('Foo.bar has no test'), t('src/Foo.java'), 12, Optional.of(t('Foo.bar')), null),
+                    new SarifResult(t('naming'), SarifLevel.NOTE, t('only a symbol'), null, null, Optional.of(t('Foo.load')), null)
+                ], null)
+            ])
         ]
     }
 

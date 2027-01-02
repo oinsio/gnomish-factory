@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
+import com.github.oinsio.gnomish.domain.engine.EntryExplanation
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
@@ -127,7 +128,7 @@ class AgentRoundIsolationSpec extends Specification {
 
     private StageExecutor.Request request(int attempt) {
         def request = FakeAgentSupport.requestFor(workspaceDir)
-        new StageExecutor.Request(request.context(), request.stage(), new DirectoryWorkspace(workspaceDir), attempt, [])
+        new StageExecutor.Request(request.context(), request.stage(), new DirectoryWorkspace(workspaceDir), attempt, [], new EntryExplanation.NoReason())
     }
 
     /** The entries each round found in its configuration directory, in round order. */

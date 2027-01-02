@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -8,13 +9,16 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RuleRef
 import com.github.oinsio.gnomish.domain.engine.RunChange
-import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.Replies
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
+import com.github.oinsio.gnomish.domain.pipeline.Signal
+import com.github.oinsio.gnomish.domain.pipeline.fixture.RuleFreeLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -25,8 +29,9 @@ import spock.lang.Specification
  * run's: a return with a reply is refused where {@code TaskRun.handle(ReturnWithReply)} refuses
  * it. This spec asserts, over every pair of recorded outcome and position a branch can carry, that
  * the guard refuses exactly where the run refuses, so the wording cannot drift from the rule
- * unseen. No pair is set aside: the run refuses a reply at a gate itself, whatever the outcome
- * says (the state table's note of 2026-12-19), as the guard does.
+ * unseen. No pair is set aside: the run admits a reply at a gate whatever the outcome says (row 21 of
+ * add-signal-transitions), as the guard does. The one refusal the guard leaves to the run is a
+ * mistyped signal line at a gate (row 23), which is judged by the line and not by the pair.
  */
 class ResumeDecisionGuardRuleSpec extends Specification {
 
@@ -40,15 +45,17 @@ class ResumeDecisionGuardRuleSpec extends Specification {
 
     private static final List<EscalationReport> KINDS = [
         new EscalationReport.AttemptsExhausted(3),
-        new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
+        new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), ConsultOptions.ofGnome([
             UntrustedText.agent('postgres')
-        ]),
+        ])),
         new EscalationReport.CannotVerify(
         new CheckRef(0, UntrustedText.manifest('command:./gradlew test')),
         UntrustedText.subprocess('timeout'), UntrustedText.subprocess('trace')),
         new EscalationReport.CannotExecute(UntrustedText.subprocess('agent crashed'), []),
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('stale'))),
         new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 1000')),
+        new EscalationReport.TransitionStopped(
+        new RuleRef('build', new Signal('again')), EscalationReport.TransitionStopped.Reason.TASK_LIMIT, 15, []),
     ]
 
     def "the kinds hold one report per permitted subclass"() {
@@ -121,7 +128,7 @@ class ResumeDecisionGuardRuleSpec extends Specification {
 
     private static boolean guardRefuses(RecordedOutcome outcome, Position position) {
         try {
-            ResumeDecisionGuard.requireEscalatedFor('manual-1', outcome, position, DECISION.body())
+            ResumeDecisionGuard.requireReplyAdmitted('manual-1', outcome, position, DECISION.body())
             false
         } catch (UsageException ignored) {
             true
@@ -131,6 +138,6 @@ class ResumeDecisionGuardRuleSpec extends Specification {
     private static boolean runRefuses(RecordedOutcome outcome, Position position) {
         def state = StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def run = new TaskRun(CONTEXT, state, outcome, null, false)
-        run.handle(new RunCommand.ReturnWithReply(DECISION)) instanceof RunChange.Refused
+        run.handle(Replies.returned(DECISION, RuleFreeLaw.DEFINITION)) instanceof RunChange.Refused
     }
 }

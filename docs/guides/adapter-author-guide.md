@@ -105,6 +105,137 @@ macOS on the host and Linux in a container of the image named by
 joins the spec's list of dialects, and every one whose describe declares the
 capability is a row that must be green.
 
+### Giving a signal from a stage program
+
+<!-- implements FR5, FR13, FR17 of add-signal-transitions -->
+
+A stage can end in more than one way. A review, for example, passes or finds a defect that the
+implementation stage has to fix. The stage's executor says which with a **signal**, which is only a
+name. The pipeline holds the rule that sends the task somewhere for that name. The operator writes the
+rules as [the transitions guide](operator-guide-transitions.md#declaring-rules) describes. This section is
+about a program that gives signals.
+
+**What the request offers.** A `transform` request names the signals the stage may give in
+`roleInputs.signals`:
+
+```json
+{
+  "role": "transform",
+  "workspace": { "path": "/workspace" },
+  "policy": { "kind": "workspaceWrite" },
+  "roleInputs": {
+    "instructions": "Review the implementation and write the report.",
+    "signals": ["needs-revision", "plan-invalid"]
+  },
+  "settings": {},
+  "bounds": {},
+  "feedback": []
+}
+```
+
+The names come from the stage's rules whose `by` lists `stage`, in the order the manifest declares them. When
+no rule does, the request has no such field. An absent field means the same as an empty list: the stage may give
+no signal.
+
+**The answer.** Write a `signal` answer to the file `GNOMISH_ANSWER_FILE` names, or put it into the `answer`
+slot of the result. The status of the result is `completed`:
+
+```json
+{
+  "kind": "signal",
+  "name": "needs-revision",
+  "findings": {
+    "version": "2.1.0",
+    "runs": [
+      {
+        "tool": { "driver": { "name": "acme-review" } },
+        "results": [
+          {
+            "ruleId": "null-safety",
+            "level": "error",
+            "message": { "text": "load may answer null, and the caller does not check it" },
+            "locations": [
+              {
+                "physicalLocation": {
+                  "artifactLocation": { "uri": "src/Foo.java" },
+                  "region": { "startLine": 12 }
+                },
+                "logicalLocations": [{ "fullyQualifiedName": "Foo.load" }]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- The name must be one of the offered names, exactly as written. The factory judges it against the pipeline and
+  not against the request. Any other name is a malformed answer. The round then fails and burns one of the
+  stage's attempts, and the next attempt reads in its feedback which names it may give.
+- An answer that breaks the contract itself, such as one with a blank name or with findings that are no SARIF
+  log, is an infrastructure failure of the program. It burns no attempt.
+- The signal counts only when the round then passes every check of the stage. A round that fails a check is run
+  again, and its signal is ignored.
+- Give no answer when the stage simply passed. The task then takes the stage's ordinary exit.
+- Only a `transform` request takes a signal. An answer of this kind to a `verdict` or a `decision` request is
+  not accepted.
+
+**Declaring `signals`.** List `signals` among the capabilities of your `describe` answer when the program can
+answer with a signal. A program that does not list it owes nothing more: it never has to read
+`roleInputs.signals`. In return a pipeline may not let its stage give a signal. The factory refuses such a
+pipeline when a run starts, before the first round, with an error at `on.<signal>.by` of the stage's manifest:
+
+```text
+executor 'acme-review' does not declare the capability 'signals', which rule 'needs-revision' of stage 'review' needs because its 'by' lists 'stage'; its describe lists poll; use an executor that gives signals, or remove 'stage' from 'by'
+```
+
+The refusal goes by the declaration alone, so a program that gives signals and forgets the word is refused too.
+A rule for the arbiter or for a human needs nothing of the program.
+
+**Proving it.** The kit case `signal` of `gnomish executor verify` sends a `transform` request that offers one
+name, `conformance-signal`. It passes only when the program completes with a `signal` answer of that name. So a
+program must read the name from the request and may not hold a fixed list of its own. For a program that does not
+declare the capability, or does not serve the role `transform`, the case is not applicable, and that is no
+failure:
+
+```text
+n/a  signal: the describe declares no signals capability
+```
+
+**The findings of a signal.** They are optional, and they form a SARIF 2.1.0 log of at most 1000 results. They
+judge nothing, because whether the round passed is for the stage's checks to say. The factory hands them to the
+stage the signal leads to. It also uses them to stop a loop that makes no progress: when one rule keeps firing
+with the same finding at level `error`, the task is parked for a human
+([What stops a loop](operator-guide-transitions.md#what-stops-a-loop)).
+
+The factory recognises a finding in a later round by its **finding fingerprint**, which it computes from three
+parts of the result:
+
+| Part | Where it is read | When it is absent |
+|---|---|---|
+| The rule identifier | `ruleId`, or `rule.id` when `ruleId` is absent or blank | The finding has no fingerprint and takes no part in the stop for no progress. |
+| The file | `physicalLocation.artifactLocation.uri` of the first entry of `locations` | The fingerprint is made without it. |
+| The symbol | `fullyQualifiedName` of the first entry of `logicalLocations` in that same location, or its `name` when that is absent or blank | The fingerprint is made without it. |
+
+The message and the line take no part. For the stop to work, a program owes four things:
+
+- **It keeps the rule identifier the same between rounds.** One kind of defect always gets the same `ruleId`. The
+  stage's instructions should list the identifiers a reviewer may use, and a program that runs a model passes
+  them on. The advice to the operator is in
+  [Findings and their names](operator-guide-transitions.md#findings-and-their-names).
+- **It writes `level` itself.** A result with no `level` reads as `warning`, whatever level the tool's
+  configuration gives the rule. Only `error` counts for the stop.
+- **It writes the path the same way every time.** Use the path from the repository root with forward slashes. The
+  factory drops the segments `.`, so `./src/Foo.java` is `src/Foo.java`. It changes nothing else: letter case
+  matters, and `a/../b` differs from `b`.
+- **It gives the full name of the symbol.** Two classes of one file may both have a method `load`, and `name`
+  alone does not tell them apart.
+
+The factory does not read `partialFingerprints`, `uriBaseId`, an artifact named by its index only, or any location
+after the first. The name of the tool takes no part in the fingerprint either.
+
 ## 1. The state dictionary and the three-level distinction
 
 The factory reasons about a task at three levels that must never be confused.
@@ -202,14 +333,14 @@ below the table).
 |--------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `List<ReadyTask> listReady(int limit)`                                               | Returns unclaimed tasks in **your adapter's own queue order**, each paired with `AbortFacts`. This is the raw feed only — it must **never** filter by abort backoff. Deciding whether an entry with unexpired backoff should be skipped is core policy applied over the facts you report; filtering it yourself breaks the contract. Each entry also carries `heldBy`: the `ConditionIdentity` named by the task's latest held marker (`markHeld`) when no claim followed that marker, `null` otherwise — derived from the history the listing already reads, never by an extra request. A condition task is never an entry.                                                                                                                                                                                                                                                                                                                                                                          |
 | `TrackerTask fetchTask(TaskRef ref)`                                                 | Returns the full fact set: frozen `TaskSnapshot`, current `TrackerTaskState` (with holder for `Working`, reason for `AwaitingHuman`), `AbortFacts`, and the whole-thread facts `finished` and `tenureBoundary` (§5). A closed/nonexistent task returns `TrackerTaskState.Gone` — never an exception.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `List<HumanReply> collectDecisions(TaskRef ref)`                                     | Returns human reply comments/replies posted **after the last `acknowledgeDecision` call**, in posting order. Empty means either nobody replied yet, or the most recent reply was already consumed — these two cases are indistinguishable by design.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `List<HumanReply> collectDecisions(TaskRef ref)`                                     | Returns the human comments posted **after the first `park` that follows the last `acknowledgeDecision` call**, or after the task's first `park` when there was no such call, in posting order. A task that was never parked has no reply. Empty means either nobody replied yet, or the most recent reply was already consumed: these two cases are indistinguishable by design. |
 | `ClaimResult claim(TaskRef ref, String instanceId)`                                  | Must be **observably atomic**: under a concurrent race, exactly one caller receives `Acquired`, every other caller receives `Held(winner)` naming the actual winner. This is the hardest operation to implement correctly — see §3.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `void release(TaskRef ref)`                                                          | Drops the caller's claim **without changing the logical state otherwise** — used on a revoked/abandoned task, leaving it for a human to inspect as-is. Do not transition state here.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `void park(TaskRef ref, ParkReason reason, String report)`                           | Transitions to `AwaitingHuman(reason)`, publishing `report` as finished text. `report` is already-rendered prose — your adapter never receives an engine domain object.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `void finish(TaskRef ref, String summary)`                                           | Transitions to `Finished`, publishing `summary` as the final report. Once finished, a task is never touched again by the factory.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `void recordAbort(TaskRef ref, AbortRecord record)`                                  | **One operation**: persist a structural abort marker (cause, instance, time) **and** return the task to `Ready`. The facts must be reconstructable by any instance from the tracker alone — a fresh `fetchTask`/`listReady` call from a different instance must observe the updated count and last-abort time. Your adapter reports facts; it must **never** apply backoff or the abort-threshold policy itself — that is core's job.                                                                                                                                                                                                                                                                         |
 | `void recordProgress(TaskRef ref)`                                                   | Persists a structural durable-progress marker **without changing the logical state or claim holder** — it is the anchor from which a fresh `fetchTask`/`listReady` reconstructs `AbortFacts` as "aborts since this marker". Emission is idempotent within a claim: a second marker is harmless, since reconstruction always anchors to the latest one. Your adapter persists the marker only; core decides when to emit it and how the reset arithmetic works.                                                                                                                                                                                                                                                |
-| `void acknowledgeDecision(TaskRef ref, String decisionText)`                         | Posts an "acting on decision" marker such that a subsequent `collectDecisions` is empty until a new reply arrives. This is the single mechanism that both records what was acted on and anchors future collection.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `void acknowledgeDecision(TaskRef ref, String decisionText)`                         | Posts an "acting on decision" marker such that a subsequent `collectDecisions` is empty until the next `park` and a reply after it. This is the single mechanism that both records what was acted on and anchors future collection.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `void postNote(TaskRef ref, String text)`                                            | Posts free text without changing logical state — the catch-all for anything that is neither a park report, a finish summary, nor a decision ack.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `List<OpenTask> listOpen()`                                                          | Returns the **open** tasks — `Working` and `AwaitingHuman` only — each with its logical state; a `Working` entry additionally carries its holder (read from `Working(holder)` inside the state, not duplicated on `OpenTask`) and an opaque **claim version** `ClaimVersion(markerId, updatedAt)`. Never returns `Ready`/`Finished`/`Gone`, and never non-task artifacts (e.g. GitHub pull requests). A `Working` task whose claim marker is missing is reported with an **absent (null)** claim version — core decides what that means. Report version **facts only**; the TTL/staleness policy and observation memory live in core. There is **no `limit`** parameter — the reaper needs the full open set. |
 | `HeartbeatResult heartbeat(TaskRef ref, String progressPayload)`                     | Updates the caller's **existing** claim marker in place — refreshing its version and the human-readable `progressPayload` — with **no new coordination artifact**, one write. Returns `Beaten(newVersion)` on success or `ClaimGone()` when the claim was reaped or taken over — a protocol **signal**, a distinct result, **not** an exception. A task the tracker **no longer holds at all** is the strongest form of this and also returns `ClaimGone()`, never an exception. An infrastructure failure (network, 5xx) is retryable and is signalled by **throwing**; do **not** model it as `ClaimGone`, so a transient outage is never confused with a lost claim.                                       |
@@ -290,23 +421,25 @@ lease round.
 ## 3. The contract suite is law
 
 The abstract Spock base classes under
-`src/test/groovy/com/github/oinsio/gnomish/app/port/tracker/contract/` form one
-chain — `TrackerContract → TrackerMarkerContract → TrackerFetchContract →
-TrackerLeaseContract → TrackerHeartbeatContract → TrackerReapContract` — that is
+`test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/port/tracker/contract/`
+form one chain. It begins with `TrackerContract` and ends with
+`TrackerConditionContract`, and each class extends the one before it. The chain is
 the **single, authoritative** specification of adapter behavior. Every shipped
 adapter is required to pass the exact same suite with zero adapter-specific
 exemptions. If your adapter passes this suite, it is a conforming `Tracker`
 adapter; if it does not, no amount of prose documentation makes it one.
 
-To bind your adapter to the suite, extend the **most-derived**
-`TrackerReapContract` (which transitively pulls in the whole chain — not
-`TrackerFetchContract`, which stops short of the lease properties) and implement
-its four seams:
+To bind your adapter to the suite, extend the **last** link,
+`TrackerConditionContract`, which pulls in the whole chain. An earlier link stops
+short of the properties declared after it. Both shipped adapter specs,
+`InMemoryTrackerContractSpec` and `GithubTrackerContractSpec`, extend that last
+link. Implement the sixteen seams the chain leaves abstract. The first four are:
 
 ```groovy
 abstract class TrackerContract extends Specification implements PortContractSupport {
     protected abstract Optional<Tracker> arrange()
-    protected abstract void seedTask(Tracker adapter, TaskRef ref, TrackerTaskState state, AbortFacts abortFacts)
+    protected abstract void seedTask(
+        Tracker adapter, TaskRef ref, TaskSnapshot snapshot, TrackerTaskState state, AbortFacts abortFacts)
     protected abstract void seedReply(Tracker adapter, TaskRef ref, HumanReply reply)
 }
 
@@ -321,9 +454,11 @@ abstract class TrackerLeaseContract extends TrackerFetchContract {
   gracefully via `assumeProducible`.
 - `seedTask(...)` loads one fixture task at a given state and abort-facts
   combination into your adapter's storage, however that storage works
-  (in-memory map, pre-stubbed HTTP responses, ...).
-- `seedReply(...)` posts one pending human reply on a task, as if a human had
-  just replied in the tracker UI.
+  (in-memory map, pre-stubbed HTTP responses, ...). The title and the body of
+  `snapshot` must come back through `fetchTask` unchanged.
+- `seedReply(...)` posts one human comment on a task, as if a human had just
+  written it in the tracker UI. Whether it counts as a reply is your adapter's
+  answer (property 5 below).
 - `seedWorkingWithClaim(...)` seeds a `Working(holder)` task **with a
   resolvable claim marker** — distinct from `seedTask`, which guarantees only
   that the logical `Working` state round-trips, not that a claim marker with a
@@ -331,6 +466,24 @@ abstract class TrackerLeaseContract extends TrackerFetchContract {
   legitimate state the port reports with an absent version). The lease
   properties need an actual marker so `listOpen` reports a **non-null** claim
   version read back through the port.
+
+The other twelve let the suite play a human's part or look at what your adapter
+did. The javadoc of each seam states what it must leave untouched.
+
+| Seam                        | Declared in                      | What it does                                                                          |
+|-----------------------------|----------------------------------|---------------------------------------------------------------------------------------|
+| `returnToReady`             | `TrackerReturnedFactContract`    | A human moves a parked or a working task back to `Ready`. The task's history stays.   |
+| `reopenFinished`            | `TrackerFinishContract`          | A human moves a finished task back to `Ready`. The task's history stays.              |
+| `postedTexts`               | `TrackerFinishContract`          | Returns every text posted on a task, in posting order.                                |
+| `seedWorkingWithoutClaim`   | `TrackerShapeFactsContract`      | Seeds a working task with no trace of a claim.                                        |
+| `seedDesignatorCandidates`  | `TrackerDesignatorContract`      | Puts candidate values of a designator on a task, in your adapter's own form.          |
+| `seedWorkingWithDeadClaim`  | `TrackerRepairContract`          | Seeds a working task whose holder left a trace that no live claim backs.              |
+| `rewindIndexToWorking`      | `TrackerRepairContract`          | Sets the visible state back to working and records nothing.                           |
+| `taskReadsDuring`           | `TrackerConditionRecordContract` | Runs an action and counts the reads of single tasks your adapter made.                |
+| `closeConditionAsHuman`     | `TrackerConditionCloseContract`  | A human closes a condition task outside the port.                                     |
+| `unknownConditionRef`       | `TrackerConditionCloseContract`  | Returns a well-formed reference to a condition task the tracker does not know.        |
+| `putReadyStateOnCondition`  | `TrackerConditionContract`       | A human puts the ready state on a condition task.                                     |
+| `asTaskRef`                 | `TrackerConditionContract`       | Returns the task reference that names a condition task's tracker item.                |
 
 The properties the suite checks, verbatim:
 
@@ -349,10 +502,12 @@ The properties the suite checks, verbatim:
    contract suite's stand-in for "a different instance") observes the
    incremented count and the exact `lastAbortAt`, and the task is back in
    `Ready`.
-5. **Decision ack round-trip** — a seeded reply is returned by
-   `collectDecisions` before any ack; after `acknowledgeDecision`, the next
-   collection is empty; a later reply posted after the ack surfaces again, but
-   an already-acknowledged (stale) reply never resurfaces.
+5. **Decision ack round-trip**: a reply posted after a `park` is returned by
+   `collectDecisions` before any ack. After `acknowledgeDecision` the next
+   collection is empty, and an already-acknowledged (stale) reply never
+   resurfaces. A comment posted before the first `park`, or between an ack and
+   the next `park`, is never returned. A reply that no ack consumed survives a
+   second `park`. These properties live in `TrackerDecisionContract`.
 6. **Full fact set on `fetchTask`** — the exact snapshot id, `Working(holder)`
    or `AwaitingHuman(reason)` state, and abort facts you seeded round-trip
    unchanged.
@@ -379,8 +534,7 @@ The properties the suite checks, verbatim:
     version both return without error, at least one `Removed`, the task ends
     `Ready` exactly once).
 11. **Tenure boundary** (`TrackerTenureBoundaryContract` in `:test-fixtures`,
-    inherited by `TrackerCirculationContract`, the class both shipped adapter
-    specs extend) — after park, human return and a new claim, `fetchTask` still
+    a link of the chain) — after park, human return and a new claim, `fetchTask` still
     reports `PARK`, and still does after a second return and claim; a reaped
     claim followed by a new claim reports `STALE_CLAIM_REMOVED`; and park,
     finish, abort and stale-claim removal each report their own kind (see §5).
@@ -601,13 +755,19 @@ translation preserves the required semantics.
   persisted state after the first successful claim. Your obligation is just to
   return an accurate, non-blank `id`/`title` and a possibly-empty `body`.
 - **Decisions (`HumanReply`).** `collectDecisions` must return replies
-  strictly in posting order, and strictly those posted after the last
-  `acknowledgeDecision` call on that task. Your adapter decides its own
+  strictly in posting order, and strictly those posted after the first `park`
+  that follows the last `acknowledgeDecision` call on that task, or after its
+  first `park` when there was no such call. A comment written before the factory
+  turned to a human answers nothing. Take the first `park` and not the last one:
+  a reply the factory refused is followed by a second `park`, and the next
+  return must still find it. Your adapter writes its parks and acks itself, so
+  it can judge by their place in the thread and needs no clock. The factory
+  compares no times of its own. Your adapter decides its own
   pairing heuristic for "which comments/updates count as a human reply" (e.g.
   GitHub: any comment that is not itself a `gnomish` structural marker) — this
   heuristic is explicitly adapter freedom under the round-trip law; the
   contract suite does not prescribe how you recognize a reply, only that once
-  recognized, ordering and the ack-anchor rule hold.
+  recognized, ordering and the park and ack anchors hold.
 - **Abort facts (`AbortFacts`/`AbortRecord`).** `count` is "aborts since last
   durable progress" — it is **not** a lifetime counter; something else (core)
   resets it, your adapter just needs to make its history reconstructable so

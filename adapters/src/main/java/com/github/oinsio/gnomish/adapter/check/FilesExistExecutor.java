@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The {@code files-exist} built-in verdict executor (FR1 of migrate-verify-to-executor-contract): the
@@ -123,6 +124,8 @@ public final class FilesExistExecutor implements Executor {
                     SarifLevel.ERROR,
                     UntrustedText.manifest(reported.message()),
                     path == null ? null : UntrustedText.manifest(path),
+                    null,
+                    Optional.empty(),
                     null));
         }
         var verdict = new Answer.Verdict(List.of(new SarifRun(UntrustedText.factory(NAME), results, null)));

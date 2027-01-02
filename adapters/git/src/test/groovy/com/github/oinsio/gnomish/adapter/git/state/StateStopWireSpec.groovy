@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git.state
 import com.fasterxml.jackson.databind.exc.InvalidTypeIdException
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.ConsultOptions
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -37,10 +38,10 @@ class StateStopWireSpec extends Specification {
         (Stop.DecisionNeeded): [
             AttemptRecord.Result.DECISION_NEEDED,
             new Stop.DecisionNeeded(UntrustedText.branchDocument('Ship it?'),
-            [
+            ConsultOptions.ofGnome([
                 UntrustedText.branchDocument('yes'),
                 UntrustedText.branchDocument('no')
-            ])
+            ]))
         ],
         (Stop.CannotVerify) : [
             AttemptRecord.Result.CANNOT_VERIFY,
@@ -139,7 +140,7 @@ class StateStopWireSpec extends Specification {
 
         then:
         stop.question() == UntrustedText.branchDocument('Ship it?')
-        stop.options() == [
+        stop.options().gnome() == [
             UntrustedText.branchDocument('yes')
         ]
     }

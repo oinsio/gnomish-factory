@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.killpoint.TrackerReportRecordIdentitySpec
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import java.time.Duration
 import java.time.Instant
 import org.springframework.boot.DefaultApplicationArguments
@@ -20,7 +21,7 @@ import org.springframework.boot.DefaultApplicationArguments
 /**
  * The world of {@link FinishUsageIdentitySpec}: one task of three stages on an in-memory tracker
  * and a real repository, delivered by fresh {@code take} pickups ({@link PickupUsageWorld}), each
- * on a graph time of its own ({@link TakeCommands#slotTime}), and read back by {@code gnomish usage
+ * on a graph time of its own that stands still ({@link VirtualTimeEquipment#standing}), and read back by {@code gnomish usage
  * --markdown} ({@link UsageCommand}) over the same registered clone.
  *
  * <p>The first pickup stands at {@link TakeCommands#START}; its {@code build} round fails its check
@@ -72,7 +73,7 @@ trait FinishUsageWorld implements PickupUsageWorld {
         def command = newTakeCommand(properties, registeredClone, [github: trackerFactory], { time ->
             TakeCommandSeams.defaults(time, LiveConsoleIO.onStdout())
         },
-        SandboxLifecyclePass.NONE, TakeCommands.slotTime(at))
+        SandboxLifecyclePass.NONE, VirtualTimeEquipment.standing(at))
         runExitCode(command, takeArgs('take', REF.id(), "--dir=$projectDir"))
     }
 
